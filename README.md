@@ -62,6 +62,7 @@ uvx python -m src.cli.main build-local-preview-pack `
 - local preview pack: [docs/PREVIEW_PACK.md](docs/PREVIEW_PACK.md)
 - 現在地・判断待ち・次の一手: [CONTINUATION.md](CONTINUATION.md)
 - 編集形式の明示選択: [docs/EDITORIAL_FORM_VARIANTS.md](docs/EDITORIAL_FORM_VARIANTS.md)
+- 別端末との成果物の受け渡し（`build-` / `verify-private-artifact-transfer`）: [docs/PRIVATE_ARTIFACT_TRANSFER.md](docs/PRIVATE_ARTIFACT_TRANSFER.md)
 - 機能一覧（全件把握）: [docs/FEATURE_REGISTRY.md](docs/FEATURE_REGISTRY.md)
 - GUI MVP: [docs/GUI_MVP_SCOPE.md](docs/GUI_MVP_SCOPE.md)
 - AI エージェント入口: [AGENTS.md](AGENTS.md)
