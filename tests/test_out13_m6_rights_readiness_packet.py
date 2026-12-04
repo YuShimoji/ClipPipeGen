@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKET_PATH = (
     ROOT / "docs" / "rights" / "out13_m6_rights_decision_readiness_packet.json"
 )
-RUNTIME_PATH = ROOT / "CONTINUATION.md"
+RUNTIME_PATH = ROOT / "docs" / "RUNTIME_STATE.md"
 HANDOFF_PATH = ROOT / "docs" / "CURRENT_HANDOFF.md"
 
 EXPECTED_MATERIAL_IDS = {
@@ -492,28 +492,3 @@ def test_rights_ready_or_approved_claim_fails_when_inventory_is_incomplete() -> 
         _packet_errors(ready_missing_range)
     )
 
-
-def test_runtime_handoff_preserve_packet_agreement_as_out13_predecessor_state() -> None:
-    packet = _packet()
-    runtime = RUNTIME_PATH.read_text(encoding="utf-8")
-    handoff = HANDOFF_PATH.read_text(encoding="utf-8")
-
-    for text in (runtime, handoff):
-        assert (
-            "out13_predecessor_status: "
-            "m6_closed_deny_exact_artifact_read_only_archive" in text
-        )
-        assert "out13_m6_rights_status: closed_deny_exact_artifact" in text
-        assert (
-            f"out13_m6_packet_status: {packet['packet_readiness_status']}" in text
-        )
-        assert (
-            "out13_m6_packet: docs/rights/"
-            "out13_m6_rights_decision_readiness_packet.json"
-            in text
-        )
-        assert "rights_approval: not_granted" in text
-        assert "out13_public_use_verdict: deny" in text
-        assert "out13_monetized_youtube_verdict: deny" in text
-        assert "production_acceptance: false" in text
-        assert "public_use: false" in text

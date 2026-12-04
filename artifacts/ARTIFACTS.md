@@ -1,11 +1,13 @@
 ﻿# Artifact Registry
 
 This registry points to reviewable artifacts without pretending that ignored
-local files are portable across clones. Use `docs/RUNTIME_STATE.md` for the
-current artifact and next action; generated dashboard current-focus fields
-follow that Runtime metadata.
+local files are portable across clones. Use `CONTINUATION.md` for the
+current artifact and next action.
 
-Normal open order is `.\open-dashboard.ps1` first, then use the Runtime-driven current focus. ED-13 / S2のactive review targetは、2026-07-18と2026-07-25の大空スバル通常配信を同じframeで比較するevidence-linked explainer。machine validation complete / human editorial review pending。review packageはignored same-machine evidenceで、Gitが運ぶのはimplementation、tests、contract、identity、handoffだけであり、source mediaやfinal MP4ではない。S1 persona-led digestは未受理のまま保存されたpredecessorで、S2は変更・再受理・acceptance継承をしていない。
+ED-13 / S2 is the active review target: an evidence-linked explainer comparing the 2026-07-18 and
+2026-07-25 Oozora Subaru streams in one frame. Machine validation is complete; human editorial review
+is pending. Its review package is ignored same-machine evidence: Git carries implementation, tests,
+contract and identity only, not source media or the final MP4.
 OUT-13 candidate 005 remains accepted-internal read-only archive evidence whose
 public/monetized path was denied at M6. Candidate 004 has
 the same review-relevant media SHA and inherits the recorded internal dimensions without another full-view gate.
@@ -2800,22 +2802,6 @@ MP4/PNG/ASS files themselves. Other worktrees should treat missing
 `episodes/` proof assets as local evidence absence, not as a tracked Git
 failure.
 
-## `clip-docs-dashboard-001`
-
-| Field | Value |
-|---|---|
-| title | Docs Wiki Dashboard v1.5 |
-| purpose | Make the tracked Markdown corpus readable as a project wiki/dashboard with current focus, feature progress, active artifacts, doc-health findings, and next review items. |
-| storage class | Tracked docs artifact; portable Git evidence. |
-| repo_relative_path | `docs/dashboard/index.html` |
-| metadata_json | `docs/dashboard/project-status.json` |
-| features_index | `docs/features/index.md` |
-| open_command | `.\open-dashboard.ps1` |
-| generated_from | `build-docs-dashboard` reading tracked Markdown registries and docs. |
-| validation_command | `uvx python -m src.cli.main build-docs-dashboard --format json` plus `uvx pytest -q tests/test_docs_dashboard.py`. |
-| latest_validation_result | 2026-06-16 v1.5 slice: dashboard regenerated; `project-status.json` parsed; Chrome headless screenshot inspected as readable/nonblank; `uvx pytest -q tests/test_docs_dashboard.py tests/test_subtitle_style_spike.py tests/test_subtitle_overlay_visual_proof.py tests/test_episode_review_bundle.py tests/test_episode_status.py` -> `21 passed, 8 skipped`. |
-| review_status | Tracked dashboard entry is ready for operator navigation; not an episode media proof and not production/public acceptance. |
-| next_action | Use this as the first docs navigation surface, then improve high-friction docs from the generated doc-health findings. |
 
 ## `clip-subtitle-font-candidate-sweep-001`
 
