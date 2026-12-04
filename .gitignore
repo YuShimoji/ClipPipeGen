@@ -61,3 +61,6 @@ docs/content_planning/*.json
 !docs/content_planning/source_inspection_decisions.template.json
 !docs/content_planning/source_metadata_registry.template.json
 docs/content_planning/*.html
+
+# Recordinator のこの端末だけの Task 束縛
+.recordinator-local/
