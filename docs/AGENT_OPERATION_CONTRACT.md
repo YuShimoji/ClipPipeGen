@@ -12,7 +12,7 @@ When instructions differ, use this order:
 2. [AGENTS.md](../AGENTS.md).
 3. [docs/INVARIANTS.md](INVARIANTS.md).
 4. [docs/AUTOMATION_BOUNDARY.md](AUTOMATION_BOUNDARY.md).
-5. Active resume state in [docs/RUNTIME_STATE.md](RUNTIME_STATE.md).
+5. Active resume state in [CONTINUATION.md](../CONTINUATION.md).
 6. Feature and artifact-specific contracts, such as
    [docs/REVIEW_ARTIFACT_BUNDLE_CONTRACT.md](REVIEW_ARTIFACT_BUNDLE_CONTRACT.md)
    and [artifacts/ARTIFACTS.md](../artifacts/ARTIFACTS.md).

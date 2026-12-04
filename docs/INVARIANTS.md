@@ -76,7 +76,7 @@ Python/CLI may own reviewable generated output for diagnostic and representative
 
 - ユーザーが一度説明した非交渉条件は本ファイルに固定する。
 - 理由を「Why:」として 1 行残す。後でエッジケース判断ができるようにする。
-- 日付固定の宣言（「2026-xx-xx 固定」等）は使わない。状態は [docs/RUNTIME_STATE.md](RUNTIME_STATE.md) に置く。
+- 日付固定の宣言（「2026-xx-xx 固定」等）は使わない。状態は [CONTINUATION.md](../CONTINUATION.md) に置く。
 
 ## 意思決定注記の最小仕様
 

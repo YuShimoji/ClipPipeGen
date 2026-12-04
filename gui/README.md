@@ -74,4 +74,4 @@ CLIPPIPEGEN_PYTHON=/path/to/python npm start
 
 - [docs/GUI_MVP_SCOPE.md](../docs/GUI_MVP_SCOPE.md) — MVP 範囲
 - [docs/GUI_CONVENTIONS.md](../docs/GUI_CONVENTIONS.md) — UI 規約（NLMYTGen 整合用、整合-A）
-- [docs/RUNTIME_STATE.md](../docs/RUNTIME_STATE.md) — 現在のスライス
+- [CONTINUATION.md](../CONTINUATION.md) — 現在のスライス
