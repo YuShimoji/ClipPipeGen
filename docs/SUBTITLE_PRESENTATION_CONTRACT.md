@@ -162,7 +162,7 @@ left alignment is not a universal rule.
   where a speaker badge or left anchor is not appropriate, such as emphasized
   dialogue or a strong one-liner.
 - `reaction_caption`: punchline, surprise, or instant reaction treatment such
-  as `譚･縺ｭ縺・ｼ・ｼ～. This is tracked in the typography spike and is not the
+  as `来ねぇ！！`. This is tracked in the typography spike and is not the
   default for ordinary dialogue.
 - `speaker_badge_stack`: comparison-only placeholder stack for multi-speaker or
   future face-icon/nameplate work. It is not production speaker identity
@@ -214,7 +214,7 @@ wrapping.
 The wrapper still chooses only measured-valid candidates: punctuation,
 particle, and phrase-boundary preferences are applied after each candidate line
 passes font bbox pixel-width measurement. It also avoids one-character orphan
-lines, and now treats short suffix-only tails such as isolated `縺ｾ縺兪 or `縺義
+lines, and now treats short suffix-only tails such as isolated `ます` or `か`
 plus punctuation as suspicious when a nearby measured-safe break is available.
 Reports must read back selected `wrapped_lines`, `candidate_breaks`,
 `selected_break_reason`, `orphan_prevention_applied`,
@@ -229,7 +229,7 @@ ASS/libass, YMM4, Premiere, or production typography readiness.
 ED-10v records the current line-break behavior as accepted diagnostic readback
 for the Keifont dense/stress proof. The reviewed evidence is `cut_008` /
 `sub_096`, where the font-bbox wrapper selected two lines:
-`荳狗阜繝句他繝灘・繧ｷ繧ｿ繝弱ワ繧ｭ繧ｵ` / `繝槭き縲Ａ. The user reviewed the corrected
+`下界ニ呼ビ出シタノハキサ` / `マカ。`. The user reviewed the corrected
 multiline/dense-stress proof and said the subtitle display is good and all pass.
 This closes the current visual review loop for diagnostic dense/stress behavior,
 but it does not freeze the algorithm as final production subtitle design.
