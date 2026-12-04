@@ -105,7 +105,7 @@ FINDINGS: list[dict[str, str]] = [
     },
     {
         "id": "tri_true_episode_media_tracking_gate",
-        "file": "docs/RUNTIME_STATE.md",
+        "file": "CONTINUATION.md",
         "line_or_pattern": "Do not stage episodes/",
         "classification": "true_external_gate",
         "why_it_matters": (
@@ -456,7 +456,7 @@ FINDINGS: list[dict[str, str]] = [
     },
     {
         "id": "tri_overcapture_handoff_caveat_repetition",
-        "file": "docs/CURRENT_HANDOFF.md; docs/RUNTIME_STATE.md",
+        "file": "docs/CURRENT_HANDOFF.md; CONTINUATION.md",
         "line_or_pattern": "repeated production/public/rights/publishing/monetization caveat chains",
         "classification": "overcapture_candidate",
         "why_it_matters": (
@@ -565,7 +565,7 @@ COMPRESSION_TARGETS = [
         "keep_explicit": "Active mode contracts, dry-run, receipt, rollback, URL scrub, and tool containment.",
     },
     {
-        "target": "docs/CURRENT_HANDOFF.md and docs/RUNTIME_STATE.md",
+        "target": "docs/CURRENT_HANDOFF.md and CONTINUATION.md",
         "compress": (
             "Repeated production/public/rights/publishing caveat chains into a pointer to the thin contract."
         ),

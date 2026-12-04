@@ -11,7 +11,7 @@
 ## 再開時の read order（最小）
 
 1. [README.md](README.md) — 何のプロジェクトか
-2. [docs/RUNTIME_STATE.md](docs/RUNTIME_STATE.md) — 現在のスライス・next_action
+2. [CONTINUATION.md](CONTINUATION.md) — 現在地・判断待ち・次の一手
 3. [docs/INVARIANTS.md](docs/INVARIANTS.md) — 非交渉条件
 4. [docs/AUTOMATION_BOUNDARY.md](docs/AUTOMATION_BOUNDARY.md) — integration マップ・実装済／未実装の区分
 
@@ -108,7 +108,7 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。混同しない。
 順序：
 
 1. [README.md](README.md) を読む
-2. [docs/RUNTIME_STATE.md](docs/RUNTIME_STATE.md) の `current_slice` と `next_action` を確認
+2. [CONTINUATION.md](CONTINUATION.md) の「現在地」「次の一手」を確認
 3. 現スライスに直接関係する箇所だけ追加で読む
 4. 不明点があればユーザーに確認、推測で書かない
 

@@ -297,7 +297,7 @@ def test_registry_quarantines_rejected_predecessor_and_routes_successor() -> Non
     predecessor = (
         root / "docs" / "output_layer" / "S1_TWO_SOURCE_COMMON_CONTEXT_PROBE.md"
     ).read_text(encoding="utf-8")
-    runtime = (root / "docs" / "RUNTIME_STATE.md").read_text(encoding="utf-8")
+    runtime = (root / "CONTINUATION.md").read_text(encoding="utf-8")
     successor_section = registry.split(f"## `{digest.ARTIFACT_ID}`", 1)[1].split(
         "\n## `", 1
     )[0]

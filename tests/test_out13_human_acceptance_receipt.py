@@ -128,7 +128,7 @@ def test_future_bounded_repair_reopens_only_affected_dimension_and_timestamps() 
 
 
 def test_out13_predecessor_closure_survives_s1_without_opening_external_gates() -> None:
-    runtime = (ROOT / "docs" / "RUNTIME_STATE.md").read_text(encoding="utf-8")
+    runtime = (ROOT / "CONTINUATION.md").read_text(encoding="utf-8")
     handoff = (ROOT / "docs" / "CURRENT_HANDOFF.md").read_text(encoding="utf-8")
 
     for text in (runtime, handoff):

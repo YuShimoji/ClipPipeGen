@@ -93,7 +93,7 @@ def test_docs_dashboard_detects_unclear_and_over_guarded_docs(tmp_path: Path):
     assert focus["decision_required"] == "fixture_decision"
     assert focus["next_review_action_type"] == "review_fixture_focus"
     assert focus["next_action"] == "Review the fixture current focus."
-    assert focus["source_metadata"] == "docs/RUNTIME_STATE.md"
+    assert focus["source_metadata"] == "CONTINUATION.md"
     assert [item["command"] for item in status["open_surfaces"][:3]] == [
         ".\\open-dashboard.ps1",
         "start docs\\fixture_focus.html",
@@ -326,7 +326,7 @@ def test_current_resume_surfaces_point_to_s2_and_historical_sources_remain_linke
 
     for path in [
         REPO_ROOT / "docs" / "CURRENT_HANDOFF.md",
-        REPO_ROOT / "docs" / "RUNTIME_STATE.md",
+        REPO_ROOT / "CONTINUATION.md",
         REPO_ROOT / "docs" / "SUBTITLE_STYLE_INTENT_REGISTRY.md",
         REPO_ROOT / "docs" / "SUBTITLE_PRESENTATION_CONTRACT.md",
     ]:
@@ -344,7 +344,7 @@ def test_current_resume_surfaces_point_to_s2_and_historical_sources_remain_linke
             assert "latest_out06_complete_narrative_short" not in text
             continue
 
-        if path.name == "RUNTIME_STATE.md":
+        if path.name == "CONTINUATION.md":
             assert f"active_artifact: {current_s2_artifact}" in text
             assert (
                 "portable_entrypoint: "
@@ -1548,7 +1548,7 @@ def _write_runtime_state(base: Path, **overrides: str) -> None:
     }
     metadata.update(overrides)
     front_matter = "\n".join(f"{key}: {value}" for key, value in metadata.items())
-    (base / "docs" / "RUNTIME_STATE.md").write_text(
+    (base / "CONTINUATION.md").write_text(
         "\ufeff---\n"
         + front_matter
         + "\n---\n\n# Runtime State\n\n"

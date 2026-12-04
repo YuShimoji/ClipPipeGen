@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKET_PATH = (
     ROOT / "docs" / "rights" / "out13_m6_rights_decision_readiness_packet.json"
 )
-RUNTIME_PATH = ROOT / "docs" / "RUNTIME_STATE.md"
+RUNTIME_PATH = ROOT / "CONTINUATION.md"
 HANDOFF_PATH = ROOT / "docs" / "CURRENT_HANDOFF.md"
 
 EXPECTED_MATERIAL_IDS = {

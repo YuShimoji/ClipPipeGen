@@ -73,7 +73,7 @@
 | docs/INVARIANTS.md | 非交渉条件・責務境界 |
 | docs/LANES.md | 4レーンの責務境界詳細 |
 | docs/AUTOMATION_BOUNDARY.md | integration マップ・実装済／未実装の区分・readback の所在 |
-| docs/RUNTIME_STATE.md | 現在位置・次の手 |
+| CONTINUATION.md | 現在地・判断待ち・次の手 |
 | docs/FEATURE_REGISTRY.md | 機能一覧（全件） |
 | docs/FIRST_SLICE.md | Slice 1 設計 |
 | docs/SCHEMAS/v1/*.md | v1 schema 定義（rights_manifest / material_ledger / material_sidecar / thumbnail_patch_input / edit_pack / transcript） |

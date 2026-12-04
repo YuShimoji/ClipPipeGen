@@ -1155,7 +1155,7 @@ def _gap_rows(proof_manifest_path: str) -> list[dict[str, str]]:
         {
             "gap_id": "gap_real_source_material_absent",
             "status": "remaining_gap",
-            "evidence_path": "docs/RUNTIME_STATE.md",
+            "evidence_path": "CONTINUATION.md",
             "missing_input": "Real source_video/source_audio materials are absent from this proof.",
             "why_it_matters": "A synthetic proof does not verify pixels, audio, file metadata, or source-ledger linkage.",
             "local_vs_true_gate": "Local gap until operator-supplied material or an approved private fetch smoke exists.",

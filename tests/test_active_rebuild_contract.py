@@ -231,7 +231,7 @@ def test_active_rebuild_contract_has_no_host_secrets_or_pixel_payloads() -> None
 def test_runtime_points_to_s2_and_keeps_out13_and_out07_predecessors_parked() -> (
     None
 ):
-    runtime = (ROOT / "docs" / "RUNTIME_STATE.md").read_text(encoding="utf-8")
+    runtime = (ROOT / "CONTINUATION.md").read_text(encoding="utf-8")
 
     assert "current_slice: ED-13" in runtime
     assert "active_branch: codex/s2-evidence-linked-comparison-v1" in runtime

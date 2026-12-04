@@ -24,7 +24,7 @@ def run(argv: list[str]) -> int:
         default=DEFAULT_GENERATED_AT,
         help=(
             "Override generated_at. By default the value is derived from "
-            "docs/RUNTIME_STATE.md front matter."
+            "CONTINUATION.md front matter."
         ),
     )
     parser.add_argument("--format", choices=("text", "json"), default="text")

@@ -15,9 +15,9 @@ from typing import Any
 
 SCHEMA_ID = "clippipegen.docs_dashboard.v1_5"
 # Kept as a public import for callers that previously imported the constant.
-# A missing override now means "derive from docs/RUNTIME_STATE.md".
+# A missing override now means "derive from CONTINUATION.md".
 DEFAULT_GENERATED_AT: str | None = None
-RUNTIME_STATE_PATH = Path("docs/RUNTIME_STATE.md")
+RUNTIME_STATE_PATH = Path("CONTINUATION.md")
 FINDING_DISPLAY_LIMIT = 50
 FEATURE_DISPLAY_LIMIT = 120
 REQUIRED_FRONT_SECTIONS = {
@@ -39,7 +39,7 @@ BOUNDARY_TERMS = (
 PRIORITY_DOCS = (
     Path("README.md"),
     Path("docs/index.md"),
-    Path("docs/RUNTIME_STATE.md"),
+    Path("CONTINUATION.md"),
     Path("docs/FEATURE_REGISTRY.md"),
     Path("docs/EPISODE_REVIEW_WORKFLOW.md"),
     Path("docs/OPERATOR_REVIEW_UX.md"),
@@ -79,7 +79,7 @@ def _runtime_state_metadata(base_dir: Path) -> dict[str, str]:
     missing = [field for field in required if not metadata.get(field)]
     if missing:
         raise ValueError(
-            "docs/RUNTIME_STATE.md front matter is missing current-state fields: "
+            "CONTINUATION.md front matter is missing current-state fields: "
             + ", ".join(missing)
         )
     return metadata
@@ -96,7 +96,7 @@ def _resolved_generated_at(
     )
     if not source_value:
         raise ValueError(
-            "docs/RUNTIME_STATE.md front matter needs last_touched or "
+            "CONTINUATION.md front matter needs last_touched or "
             "last_verified_at for deterministic dashboard generation"
         )
     return source_value
@@ -815,7 +815,7 @@ def _wiki_entrypoints() -> list[dict[str, str]]:
             "role": "Status dashboard generated from project metadata.",
         },
         {
-            "path": "docs/RUNTIME_STATE.md",
+            "path": "CONTINUATION.md",
             "role": "Current resume capsule and next action.",
         },
         {
