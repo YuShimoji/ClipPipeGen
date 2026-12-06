@@ -72,6 +72,16 @@
 
 報告には internal reasoning settings、model UI terms、depth labels、unsupported claims、unverified full paths を含めない。
 
+報告の最後に、本人が次に送るとよい依頼があるときは、情報文字列 `next-prompt` を付けたコードブロックで書く。中身は本人がそのまま送れる依頼文だけにし、前置き・説明・宛名を入れない。本人の判断で分かれるときは選択肢ごとに1つずつ、最大3つ。次の依頼が無いときは書かない。依頼文が `.promptpalette/flow.json` のどの場面へ進むものか分かるときは、情報文字列に `step=<場面id>`（例 `next-prompt step=review`、別のループなら `step=<ループid>/<場面id>`。idは半角英数字と `_ . -`）を付ける。PromptPalette の補完窓がこのブロックを取り出し、その場面のPromptを並べる。
+
+## プロジェクトのワークフロー地図
+
+- 地図は `.promptpalette/flow.json`。形式と動作は PromptPalette リポジトリの `docs/completion-design.md` 11章。PromptPalette は読むだけで、登録・整理はこのリポジトリで作業するAIが行う。
+- 本人が同じ依頼を2回以上送った、または「毎回」「いつも」と言った依頼は、該当する場面の `prompts` へ登録する。名前は10文字前後。本文は本人の原文を基にし、送信・実行の意味を足さない。全体の登録Prompt（`global:<id>`）にある本文は二重に書かない。
+- 場面とつながりが実際の進め方とずれたら直す。`owner: user` のPromptの本文は変えず、変える案を報告する。
+- 秘密情報・個人情報・会話の内容を書かない（このファイルはGitで共有される）。
+- 編集したら PromptPalette リポジトリの `outputs/PromptPalette/PromptPalette.exe --check-flow .promptpalette/flow.json`（このリポジトリのルートで実行） で形式を確かめてからcommitする。出力を待つにはパイプを付ける（PowerShell は `| Out-String`、Bash は `| cat`）。終了コード0が合格。
+
 ## やってはいけないこと
 
 - NLMYTGen 側のファイル編集（CLI 呼び出しは可、編集は不可）
