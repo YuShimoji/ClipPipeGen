@@ -41,7 +41,7 @@ ED-13（S2 evidence-linked comparison）。2026-07-18 と 07-25 の大空スバ�
 
 ## 1 episode 通し手順
 
-docs/walkthrough/SLICE1_WALKTHROUGH.md — `init-episode` から `patch-thumbnail` までの 11 ステップ runbook。
+docs/walkthrough/SLICE1_WALKTHROUGH.md — `init-episode` から `patch-thumbnail` までの 11 ステップ runbook（追跡外。`git show 3f0b56d^:docs/walkthrough/SLICE1_WALKTHROUGH.md` で読める）。
 [docs/walkthrough/YMM4_THUMBNAIL_TEMPLATE_AUTHORING.md](docs/walkthrough/YMM4_THUMBNAIL_TEMPLATE_AUTHORING.md) — YMM4 上で `thumb.*` Remark 付き base template を authoring する手順。
 
 ローカル素材から制作判断面までの最小確認:

@@ -53,7 +53,7 @@ Current active artifact は `clip-ed10l-known-kirinuki-font-pack-001` です。
 ## これからどうなるか
 
 Dashboard / Wiki からはこの contract を bundle schema の正本として参照し、
-実際の現在質問は [RUNTIME_STATE.md](RUNTIME_STATE.md) と
+実際の現在質問は [../CONTINUATION.md](../CONTINUATION.md) と
 [../artifacts/ARTIFACTS.md](../artifacts/ARTIFACTS.md) から辿ります。次に
 schema を変えるなら、tests と artifact registry を同じ slice で更新します。
 
