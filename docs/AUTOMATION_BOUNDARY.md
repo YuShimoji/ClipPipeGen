@@ -39,7 +39,7 @@ Production/public operations are hard-gated beyond this boundary: upload, OAuth-
 - YMM4 サムネテンプレへの `thumb.image.*` / `thumb.text.*` slot patch（NLMYTGen CLI bridge 経由）
 - rights / sidecar status の readback（値は記録し、local CLI の hard gate にはしない）
 - 後続スライスで段階的に追加（FEATURE_REGISTRY 参照）：
-  - 元動画ダウンロード integration
+  - 元動画ダウンロード integration（`fetch-source-video --mode local-media-video` / `--mode yt-dlp-video` は実装済み）
   - source audio contract（`fetch-source-audio --mode fake`、`--mode local-media-audio`、`--mode yt-dlp-audio` は実装済み。`yt-dlp-audio` は source audio URL fetch のみに限定し、標準形は PCM WAV / mono / 16kHz / 16-bit）
   - ローカル音声ファイルからの transcript 生成（`transcribe-audio --engine fake` と optional `--engine vosk --model <path>` は実装済み。Vosk は local provider / model を明示し、fallback しない）
   - transcript からの字幕案生成（`generate-subtitles` は実装済み。OUT-01c で diagnostic overlay 接続まで実装済み。production subtitle design は後続）

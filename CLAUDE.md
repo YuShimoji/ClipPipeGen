@@ -29,7 +29,7 @@
 - **未実装機能を禁止として書かない**。必要なら FEATURE_REGISTRY に起票して実装する
 - **rights / sidecar の値だけで実行を止めない**。記録・警告・readback として扱う
 - **背景切り抜き AI・元動画取得・YouTube API は integration 境界（`src/integrations/`）の中に隔離**。本体は integration 結果を受け取る形で接続する
-- **動画レンダリング・字幕焼き込み・音声合成・完全自動サムネ合成は未実装**。必要になった時点で通常 feature として扱う
+- **音声合成・完全自動サムネ合成・production render は未実装**（診断用の動画レンダリングと字幕焼き込みは OUT-01 系で実装済み）。必要になった時点で通常 feature として扱う
 - **NLMYTGen の docs／runtime-state／INVARIANTS／コードは触らない**。再利用は CLI subprocess 経由のみ
 - **shared package 化を先回しでやらない**。CLI bridge で運用感を見てから判断する
 
@@ -80,15 +80,11 @@
 
 ## 未実装の主要機能（実装対象、起票先 [docs/FEATURE_REGISTRY.md](docs/FEATURE_REGISTRY.md)）
 
-- 動画 cut detection（ED-02）
-- 実 STT engine 接続（ED-07 successor、whisper.cpp 等）
-- 文脈チェック（ED-03）
-- 字幕案生成（ED-04）
-- NLE export（ED-06）
-- source audio / video 取得 integration（INT-02）
-- 背景切り抜き API integration（INT-04）
-- YouTube OAuth + upload + thumbnail 設定 + visibility 更新（INT-01 / PB-01..04）
-- 完全自動サムネ合成（OUT-04）
-- 動画レンダリング / 音声合成（OUT-01 / OUT-02）
+- Vosk 以外の STT engine 接続（whisper.cpp 等。未起票）
+- 背景切り抜きの受領フロー・API integration（INT-03 / INT-04）
+- YouTube OAuth + upload + thumbnail 設定 + visibility 更新（INT-01 / PB-01..04 / OUT-03）
+- episode_pack 統合 manifest（SH-02）
+- 音声合成（OUT-02）・完全自動サムネ合成（OUT-04）・`.ymmp` ゼロ生成（OUT-05）
+- 制作形式の検証（ED-14〜ED-16）
 
-未実装は実装対象として登録する。未実装イコール禁止ではない。
+cut 候補（ED-02）・文脈チェック（ED-03）・字幕案（ED-04）・NLE export（ED-06）・素材取得（INT-02）・診断レンダリング（OUT-01 系）は実装済み。状態の正本は REGISTRY で、この一覧は要約。未実装は実装対象として登録する。未実装イコール禁止ではない。

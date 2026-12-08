@@ -3,7 +3,7 @@ id: continuation
 title: Continuation - ClipPipeGen
 type: resume_surface
 status: active
-last_touched: 2026-12-05
+last_touched: 2026-12-08
 current_slice: ED-13
 phase: p1_restore_exact_s2_review_package
 active_branch: main
@@ -21,7 +21,7 @@ next_action: restore_exact_s2_review_package_then_obtain_human_editorial_verdict
 
 # CONTINUATION — ClipPipeGen
 
-最終確認: 2026-12-05（ブランチ 16 本・状態文書・Recordinator を照合し、再始動の工程 P0〜P3 を決めて P0 を完了した）
+最終確認: 2026-12-08（判断を要さない文書のずれを直し、D1・D4・D5 を Recordinator に起票した。それ以外は 12/05 から変化なし）
 
 ## 目標と完成条件
 
@@ -39,13 +39,13 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 | ID | 問い | 選択肢 | 選ぶと変わること | 止まっている作業 | Recordinator Q |
 |---|---|---|---|---|---|
-| D1 | S2 の exact review package をどう用意するか | A: Thank で `build-private-artifact-transfer` → この端末で `verify-private-artifact-transfer` / B: 素材を再取得し、新しい identity で再生成する | A は identity と検証済み hash を保てる。B は SHA が変わり、検証を取り直す | P1・P2 | 未起票 |
-| D4 | 統合済みブランチ（`docs/continuation-md-20261204`・`codex/s2-…`・`codex/s1-…` 2 本・`codex/sh10-…`・`slim/docs-cleanup` と `D:\wt-cpg`・`integrate/single-baseline-20261205`）を削除してよいか | A: 削除する / B: 残す | A なら残るブランチが保留レーン（ED-17・ED-18）と古い試作だけになる | ブランチの整理 | 未起票 |
-| D5 | 再始動の目標 | 制作形式の検証を続ける（ED-14〜） / 公開を目指す（INT-01・PB-*） / 保留レーン（ED-17・ED-18）を再開する | 公開を目指すなら rights gate が主なボトルネックになる | P3 | 未起票 |
+| D1 | S2 の exact review package をどう用意するか | A: Thank で `build-private-artifact-transfer` → この端末で `verify-private-artifact-transfer` / B: 素材を再取得し、新しい identity で再生成する | A は identity と検証済み hash を保てる。B は SHA が変わり、検証を取り直す | P1・P2 | `01M9AJ341FCCTZ8Y638J4R3W89`（d1） |
+| D4 | 統合済みブランチ（`docs/continuation-md-20261204`・`codex/s2-…`・`codex/s1-…` 2 本・`codex/sh10-…`・`slim/docs-cleanup` と `D:\wt-cpg`・`integrate/single-baseline-20261205`）を削除してよいか | A: 削除する / B: 残す | A なら残るブランチが保留レーン（ED-17・ED-18）と古い試作だけになる | ブランチの整理 | 同上（d4） |
+| D5 | 再始動の目標 | 制作形式の検証を続ける（ED-14〜） / 公開を目指す（INT-01・PB-*） / 保留レーン（ED-17・ED-18）を再開する | 公開を目指すなら rights gate が主なボトルネックになる | P3 | 同上（d5、任意） |
 
 ## 次の一手
 
-- 本人: D1 を選ぶ。A なら Thank で S2 package の transfer ZIP と receipt を作り、この端末へ渡す（手順は [docs/PRIVATE_ARTIFACT_TRANSFER.md](docs/PRIVATE_ARTIFACT_TRANSFER.md)）。
+- 本人: Recordinator の「回答待ち」で D1・D4（必須）と D5（任意）に答える。D1 を選ぶ。A なら Thank で S2 package の transfer ZIP と receipt を作り、この端末へ渡す（手順は [docs/PRIVATE_ARTIFACT_TRANSFER.md](docs/PRIVATE_ARTIFACT_TRANSFER.md)）。
 - Claude: D1 の後、verify・manifest・tree digest・MP4 SHA・ffprobe を確かめて review UI を起動する。終了条件: 本人の判定が exact artifact に記録される。
 - Claude: D4 が A なら削除前に差分を確かめて削除し、AGENTS.md の growth-baseline を実測値へ直す。
 
@@ -56,5 +56,5 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 ## 引き継ぎ
 
 - 実装 commit: S2 `3e6ebb9`、recorder `5364581`、SH-10 `fe11fcf`。HEAD: この文書を含む commit（`git log -1`）。上流: `origin/main` と一致させて push する。
-- テスト結果: 2026-12-05、統合ブランチ（文字化け修復後）で `python -m pytest -q` 全件 642 passed（3 分 22 秒）。12/04 の 712 件との差は、main 側で過去状態を固定する試験を削った分と SH-10 の 21 件の追加。未解決の失敗なし。
+- テスト結果: 2026-12-08、この端末（Planner007）の main `c38e30a` で `python -m pytest -q` 全件 642 passed（3 分 41 秒）。12/05 の統合ブランチと同数。12/04 の 712 件との差は、main 側で過去状態を固定する試験を削った分と SH-10 の 21 件の追加。未解決の失敗なし。
 - 過去の経緯: OUT-02〜OUT-13・ED-10 系は各 `docs/output_layer/*.md` と `git log`（旧 `docs/RUNTIME_STATE.md`・`docs/HANDOFF.md` は `git show edb782a:<path>` で読める）。
