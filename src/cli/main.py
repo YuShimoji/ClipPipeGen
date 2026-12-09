@@ -75,6 +75,7 @@ Subcommands:
     render-tiny-proof        OUT-01: source video/audio + edit_pack -> diagnostic video.
     generate-cuts            ED-02: transcript.json -> edit_pack.cut_candidates[].
     check-cut-context        ED-03: review cut boundaries against transcript context.
+    build-cut-selection-packet ED-20: transcript -> pause-bounded block list for choosing cuts.
     generate-subtitles       ED-04: transcript.json -> edit_pack.subtitles[] drafts.
     export-nle               ED-06: edit_pack.json -> human-readable NLE CSV cut list.
     build-local-preview-pack SH-05: local media -> read-only artifact preview pack.
@@ -130,6 +131,7 @@ from . import (
     build_subtitle_overlay_visual_proof,
     build_subtitle_typography_decoration_comparison,
     check_cut_context,
+    build_cut_selection_packet,
     export_nle,
     fetch_source_audio,
     fetch_source_video,
@@ -235,6 +237,7 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "render-tiny-proof": render_tiny_proof.run,
     "generate-cuts": generate_cuts.run,
     "check-cut-context": check_cut_context.run,
+    "build-cut-selection-packet": build_cut_selection_packet.run,
     "generate-subtitles": generate_subtitles.run,
     "export-nle": export_nle.run,
     "build-local-preview-pack": build_local_preview_pack.run,
