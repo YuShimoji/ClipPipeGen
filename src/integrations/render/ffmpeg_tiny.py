@@ -219,32 +219,47 @@ def libass_font_readback(
     text = stderr or ""
     selections: list[dict[str, Any]] = []
     seen_selections: set[tuple[str, ...]] = set()
-    for match in LIBASS_FONTSELECT_PATTERN.finditer(text):
+    glyph_fallbacks: list[dict[str, str]] = []
+    seen_glyphs: set[tuple[str, str]] = set()
+    # libass logs "Glyph ... not found, selecting one more font" and then the
+    # fontselect line of the font it falls back to. That selection is a glyph
+    # fallback for the missing characters, not a substitution of the style font.
+    events = sorted(
+        [(m.start(), "select", m) for m in LIBASS_FONTSELECT_PATTERN.finditer(text)]
+        + [(m.start(), "glyph", m) for m in LIBASS_GLYPH_FALLBACK_PATTERN.finditer(text)],
+        key=lambda event: event[0],
+    )
+    pending_glyph_fallback = False
+    for _, kind, match in events:
+        if kind == "glyph":
+            pending_glyph_fallback = True
+            codepoint = f"U+{match.group('codepoint').upper().zfill(4)}"
+            requested = match.group("requested").strip()
+            if (requested, codepoint) not in seen_glyphs:
+                seen_glyphs.add((requested, codepoint))
+                glyph_fallbacks.append(
+                    {"requested_family": requested, "codepoint": codepoint}
+                )
+            continue
         row = {
             "requested_family": match.group("requested").strip(),
             "weight": int(match.group("weight")),
             "italic": int(match.group("italic")),
             "resolved_family": match.group("resolved").strip(),
             "resolved_postscript": match.group("postscript").strip(),
+            "via_glyph_fallback": pending_glyph_fallback,
         }
+        pending_glyph_fallback = False
         key = tuple(str(value) for value in row.values())
         if key not in seen_selections:
             seen_selections.add(key)
             selections.append(row)
-    glyph_fallbacks: list[dict[str, str]] = []
-    seen_glyphs: set[tuple[str, str]] = set()
-    for match in LIBASS_GLYPH_FALLBACK_PATTERN.finditer(text):
-        codepoint = f"U+{match.group('codepoint').upper().zfill(4)}"
-        requested = match.group("requested").strip()
-        if (requested, codepoint) not in seen_glyphs:
-            seen_glyphs.add((requested, codepoint))
-            glyph_fallbacks.append(
-                {"requested_family": requested, "codepoint": codepoint}
-            )
     expected_keys = {_font_name_key(name) for name in expected_families if name}
     substitutions = []
     name_mismatches = []
     for row in selections:
+        if row["via_glyph_fallback"]:
+            continue
         resolved_keys = {
             _font_name_key(row["resolved_family"]),
             _font_name_key(row["resolved_postscript"]),

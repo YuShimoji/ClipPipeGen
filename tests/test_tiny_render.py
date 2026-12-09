@@ -1701,12 +1701,32 @@ def test_libass_font_readback_flags_substitution_against_expected_family():
         "ArialMT",
         "YuGothicUI-Semibold",
     ]
-    assert [row["requested_family"] for row in readback["substitutions"]] == [
-        "NoSuchFontXYZ",
-        "NoSuchFontXYZ",
+    # The missing family resolving to Arial is a substitution; the font chosen
+    # after "Glyph ... not found" is a glyph fallback and is reported as such.
+    assert [row["resolved_family"] for row in readback["substitutions"]] == ["ArialMT"]
+    assert [row["via_glyph_fallback"] for row in readback["selections"]] == [
+        False,
+        False,
+        True,
     ]
     assert readback["glyph_fallbacks"] == [
         {"requested_family": "NoSuchFontXYZ", "codepoint": "U+4EE3"}
+    ]
+
+
+def test_libass_font_readback_emoji_fallback_is_not_a_substitution():
+    stderr = """\
+[Parsed_ass_0 @ 0] fontselect: (Keifont, 400, 0) -> Keifont, 0, Keifont
+[Parsed_ass_0 @ 0] Glyph 0x1F604 not found, selecting one more font for (Keifont, 400, 0)
+[Parsed_ass_0 @ 0] fontselect: (Keifont, 400, 0) -> SegoeUIEmoji, 0, SegoeUIEmoji
+"""
+
+    readback = ffmpeg_tiny.libass_font_readback(stderr, expected_families=("Keifont",))
+
+    assert readback["substitutions"] == []
+    assert readback["status"] == "fallback_observed"
+    assert readback["glyph_fallbacks"] == [
+        {"requested_family": "Keifont", "codepoint": "U+1F604"}
     ]
 
 
@@ -1736,15 +1756,15 @@ def test_libass_font_readback_reports_cjk_glyph_fallback_and_empty_logs():
     fallback = ffmpeg_tiny.libass_font_readback(LIBASS_FALLBACK_STDERR)
     assert fallback["status"] == "fallback_observed"
     assert fallback["glyph_fallback_count"] == 1
-    assert fallback["name_mismatches"] == [
-        {
-            "requested_family": "Arial",
-            "weight": 400,
-            "italic": 0,
-            "resolved_family": "YuGothicUI-Regular",
-            "resolved_postscript": "YuGothicUI-Regular",
-        }
-    ]
+    assert fallback["name_mismatches"] == []
+    assert fallback["selections"][1] == {
+        "requested_family": "Arial",
+        "weight": 400,
+        "italic": 0,
+        "resolved_family": "YuGothicUI-Regular",
+        "resolved_postscript": "YuGothicUI-Regular",
+        "via_glyph_fallback": True,
+    }
 
     assert ffmpeg_tiny.libass_font_readback("")["status"] == "not_observed"
     assert ffmpeg_tiny.libass_font_readback(None)["selections"] == []

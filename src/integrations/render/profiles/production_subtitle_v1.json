@@ -1,0 +1,48 @@
+{
+  "schema_version": "clippipegen.production_subtitle_profile.v1",
+  "profile_id": "production_subtitle_v1",
+  "feature_id": "ED-21",
+  "derived_from": {
+    "artifact": "OUT-13 editorial video candidate burned subtitles (Keifont lead, bottom-center, two-line maximum)",
+    "diagnostic_acceptances": [
+      "cut_003 wrapping/readability diagnostic acceptance",
+      "cut_008 / sub_096 dense-stress diagnostic pass (ED-10v)"
+    ]
+  },
+  "font": {
+    "family": "Keifont",
+    "file_name": "keifont.ttf",
+    "sha256": "d5795bdff960c2b2ec5727ffeb79d836f8f11dac3015f6e16089a912e9cced6f",
+    "license": "Apache-2.0",
+    "source_url": "https://font.sumomo.ne.jp/font_1.html",
+    "distribution": "not_vendored_install_per_user"
+  },
+  "layout": {
+    "presentation_mode": "bottom_center",
+    "font_size_to_frame_height": 0.093,
+    "minimum_font_size_pixels": 24,
+    "outline_to_font_size": 0.08,
+    "shadow_to_font_size": 0.02,
+    "line_height_to_font_size": 1.15,
+    "horizontal_margin_to_frame_width": 0.055,
+    "bottom_margin_to_frame_height": 0.085,
+    "maximum_lines": 2
+  },
+  "colours": {
+    "text": "#ffffff",
+    "outline": "#000000",
+    "shadow": "#000000",
+    "shadow_alpha": 128
+  },
+  "timing": {
+    "replace_previous_cue_at_next_start": true,
+    "minimum_visible_seconds": 0.2
+  },
+  "text": {
+    "whitespace": "collapse_and_remove_around_japanese_punctuation",
+    "emoji_policy": "keep_monochrome",
+    "emoji_policy_options": ["keep_monochrome", "strip"],
+    "emoji_policy_decision": "pending_user_visual_review",
+    "unsupported_non_emoji_glyph": "violation"
+  }
+}
