@@ -500,3 +500,123 @@ h2 {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Episode tab: episode list + end-to-end pipeline (SH-02L stages) ---------- */
+
+.episode-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.episode-main {
+  display: grid;
+  gap: 14px;
+}
+
+.episode-main .status-grid {
+  margin-bottom: 0;
+}
+
+.episode-list-panel {
+  position: sticky;
+  top: 0;
+}
+
+.episode-list {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  max-height: 560px;
+  overflow-y: auto;
+}
+
+.episode-row {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.episode-row:hover {
+  background: var(--surface-2);
+}
+
+.episode-row.active {
+  border-color: var(--accent);
+  background: #e8f0f8;
+}
+
+.episode-row-id {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.episode-row-time {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.stage-list {
+  display: grid;
+  margin-top: 10px;
+}
+
+.stage-row {
+  display: grid;
+  grid-template-columns: 22px 116px minmax(0, 1fr) minmax(0, 260px);
+  gap: 12px;
+  align-items: start;
+  border-top: 1px solid var(--line);
+  padding: 9px 4px;
+}
+
+.stage-row.first-incomplete {
+  border-left: 4px solid var(--accent);
+  background: #f3f7fb;
+}
+
+.stage-order {
+  color: var(--muted);
+  font-size: 12px;
+  padding-top: 4px;
+  text-align: right;
+}
+
+.stage-head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.stage-detail {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.stage-evidence {
+  margin-top: 3px;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+  color: var(--accent-2);
+  overflow-wrap: anywhere;
+}
+
+.stage-command {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  padding-top: 4px;
+}

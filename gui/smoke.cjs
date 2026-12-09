@@ -72,6 +72,44 @@ for (const forbidden of [
   }
 }
 
+// Episode tab: episode list + end-to-end pipeline stages; Settings: workspace root.
+for (const marker of [
+  'id="episode-list"',
+  'id="pipeline-stages"',
+  'id="pipeline-summary"',
+  'id="workspace-content"',
+]) {
+  if (!html.includes(marker)) {
+    throw new Error(`renderer missing episode/pipeline marker ${marker}`);
+  }
+}
+
+// status-episode must return the pipeline stages the Episode tab renders.
+{
+  const { spawnSync } = require("node:child_process");
+  const run = spawnSync(
+    process.env.CLIPPIPEGEN_PYTHON || "python",
+    ["-m", "src.cli.main", "status-episode", "--episode-dir", "samples/episode_example", "--format", "json"],
+    { cwd: root, encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } },
+  );
+  if (run.status !== 0) {
+    throw new Error(`status-episode failed: ${run.error || run.stderr}`);
+  }
+  const status = JSON.parse(run.stdout);
+  const stages = status.pipeline && status.pipeline.stages;
+  if (!Array.isArray(stages) || stages.length !== 11) {
+    throw new Error("status-episode pipeline.stages must list 11 stages");
+  }
+  for (const key of ["id", "label", "state", "implemented", "feature_ids", "detail", "evidence", "next_command"]) {
+    if (!(key in stages[0])) throw new Error(`pipeline stage missing ${key}`);
+  }
+  for (const stage of stages) {
+    if (!["ready", "blocked", "manual_needed", "missing"].includes(stage.state)) {
+      throw new Error(`pipeline stage ${stage.id} uses unknown state ${stage.state}`);
+    }
+  }
+}
+
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 if (!pkg.devDependencies || !pkg.devDependencies.electron) {
   throw new Error("electron devDependency is missing");
@@ -93,6 +131,12 @@ for (const marker of ["validatePreviewManifest", "createPreviewReader", "materia
 }
 if (!preload.includes("readPreviewPack")) {
   throw new Error("preload missing readPreviewPack");
+}
+for (const marker of ["workspace:info", "episodes:list", "CLIPPIPEGEN_WORKSPACE"]) {
+  if (!main.includes(marker)) throw new Error(`main missing ${marker}`);
+}
+for (const marker of ["workspaceInfo", "listEpisodes"]) {
+  if (!preload.includes(marker)) throw new Error(`preload missing ${marker}`);
 }
 for (const marker of [
   "renderPreview",

@@ -34,7 +34,7 @@
       <main class="workspace">
         <header class="topbar">
           <div>
-            <p class="eyebrow">Slice 2 / SH-05c read-only ingest</p>
+            <p class="eyebrow" id="workspace-eyebrow">Operator console</p>
             <h2 id="view-title">Episode</h2>
           </div>
           <form id="episode-form" class="episode-form">
@@ -48,15 +48,37 @@
         <section id="error-panel" class="notice hidden"></section>
 
         <section id="view-episode" class="view active">
-          <div class="status-grid" id="status-grid"></div>
-          <section class="panel">
-            <div class="panel-head">
-              <h3>Next Action</h3>
-              <span id="next-owner" class="badge">unknown</span>
+          <div class="episode-layout">
+            <section class="panel episode-list-panel">
+              <div class="panel-head">
+                <h3>Episodes</h3>
+                <span id="episode-count" class="muted small"></span>
+              </div>
+              <div id="episode-list" class="episode-list" role="listbox" aria-label="Episodes"></div>
+            </section>
+
+            <div class="episode-main">
+              <section class="panel">
+                <div class="panel-head">
+                  <h3>Pipeline</h3>
+                  <span id="pipeline-summary" class="badge">unknown</span>
+                </div>
+                <p id="pipeline-target" class="muted small"></p>
+                <div id="pipeline-stages" class="stage-list"></div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <h3>Next Action</h3>
+                  <span id="next-owner" class="badge">unknown</span>
+                </div>
+                <p id="next-action" class="next-action">Loading...</p>
+                <p id="next-reason" class="muted"></p>
+              </section>
+
+              <div class="status-grid" id="status-grid"></div>
             </div>
-            <p id="next-action" class="next-action">Loading...</p>
-            <p id="next-reason" class="muted"></p>
-          </section>
+          </div>
         </section>
 
         <section id="view-rights" class="view">
@@ -348,6 +370,14 @@
         </section>
 
         <section id="view-settings" class="view">
+          <section class="panel">
+            <div class="panel-head">
+              <h3>Workspace</h3>
+              <span class="muted small">episodes/ and local config are read from here</span>
+            </div>
+            <div id="workspace-content" class="detail-list"></div>
+          </section>
+
           <section class="panel">
             <div class="panel-head">
               <h3>NLMYTGen Bridge</h3>

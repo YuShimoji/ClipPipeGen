@@ -1,12 +1,17 @@
 const { app, BrowserWindow, ipcMain } = require("electron");
+const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const argsBuilders = require("./args.cjs");
 const { createPreviewReader } = require("./preview_reader.cjs");
 
 const repoRoot = path.resolve(__dirname, "..");
+// Workspace root = where episodes/ and local config live. Defaults to the repo
+// checkout; CLIPPIPEGEN_WORKSPACE lets a worktree build operate on the main
+// checkout's episodes without copying them. Ledger paths are relative to it.
+const workspaceRoot = path.resolve(process.env.CLIPPIPEGEN_WORKSPACE || repoRoot);
 const smokeMode = process.argv.includes("--smoke");
-const previewReader = createPreviewReader(repoRoot);
+const previewReader = createPreviewReader(workspaceRoot);
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -30,6 +35,15 @@ function createWindow() {
 ipcMain.handle("episode:status", async (_event, episodeDir) => {
   return runStatusEpisode(episodeDir || "samples/episode_example");
 });
+
+ipcMain.handle("workspace:info", async () => ({
+  repoRoot: toSlash(repoRoot),
+  workspaceRoot: toSlash(workspaceRoot),
+  source: process.env.CLIPPIPEGEN_WORKSPACE ? "CLIPPIPEGEN_WORKSPACE" : "repo checkout (default)",
+  python: pythonExecutable(),
+}));
+
+ipcMain.handle("episodes:list", async () => listEpisodes());
 
 ipcMain.handle("preview:read", async (_event, episodeDir) => {
   return previewReader.readPreviewPack(episodeDir || "samples/episode_example");
@@ -63,10 +77,50 @@ function pythonExecutable() {
   return process.env.CLIPPIPEGEN_PYTHON || "python";
 }
 
+function toSlash(value) {
+  return String(value).replace(/\\/g, "/");
+}
+
+function listEpisodes() {
+  const out = [];
+  const episodesDir = path.join(workspaceRoot, "episodes");
+  try {
+    for (const entry of fs.readdirSync(episodesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name.startsWith("_")) continue;
+      const full = path.join(episodesDir, entry.name);
+      out.push({ id: entry.name, dir: `episodes/${entry.name}`, mtimeMs: fs.statSync(full).mtimeMs });
+    }
+  } catch (_error) {
+    // no episodes/ yet: the list stays empty and the sample row below remains.
+  }
+  out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const sample = path.join(workspaceRoot, "samples", "episode_example");
+  if (fs.existsSync(sample)) {
+    out.push({ id: "episode_example (sample)", dir: "samples/episode_example", mtimeMs: fs.statSync(sample).mtimeMs });
+  }
+  return { workspaceRoot: toSlash(workspaceRoot), episodes: out };
+}
+
+// `python -m` puts the cwd first on sys.path, so with cwd = workspace it would
+// import the workspace checkout's src/ instead of this repo's. The bootstrap
+// pins this repo first and then runs the same CLI entry point.
+const CLI_BOOTSTRAP =
+  "import sys; sys.path.insert(0, sys.argv.pop(1)); " +
+  "from src.cli.main import main; raise SystemExit(main())";
+
+function cliProcessArgs(args) {
+  if (args[0] === "-m" && args[1] === "src.cli.main") {
+    return ["-c", CLI_BOOTSTRAP, repoRoot, ...args.slice(2)];
+  }
+  return args;
+}
+
 function spawnPython(args) {
   return new Promise((resolve) => {
-    const child = spawn(pythonExecutable(), args, {
-      cwd: repoRoot,
+    // cwd = workspace so episode-relative paths resolve the same way the CLI
+    // records them in ledgers and manifests.
+    const child = spawn(pythonExecutable(), cliProcessArgs(args), {
+      cwd: workspaceRoot,
       windowsHide: true,
       env: { ...process.env, PYTHONIOENCODING: "utf-8" },
     });

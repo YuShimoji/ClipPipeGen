@@ -24,6 +24,7 @@ from .thumbnail_patch import (
     validate_thumbnail_patch_input,
 )
 from .edit_pack import load_edit_pack, validate_edit_pack
+from .episode_pipeline import build_pipeline_status
 from .transcript import (
     count_segment_review_statuses,
     load_transcript,
@@ -91,6 +92,7 @@ def build_episode_status(
 
     status["operator_review"] = _operator_review_status(ep_dir, base, status)
     status["final_cut_decision"] = _final_cut_decision_status(ep_dir, base)
+    status["pipeline"] = build_pipeline_status(ep_dir, base, status)
     status["next_action"] = _choose_next_action(status)
     return status
 
@@ -298,6 +300,7 @@ def _operator_review_status(ep_dir: Path, base: Path, status: dict[str, Any]) ->
 
     result = {
         "review_surface": "jp_pilot01r3_cut_review",
+        "surface_present": review_dir.is_dir(),
         "reviewability": "review_ready" if review_ready else "review_blocked_missing_artifacts",
         "review_ready": review_ready,
         "missing_review_artifacts": missing,

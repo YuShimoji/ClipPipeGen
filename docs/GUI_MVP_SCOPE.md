@@ -61,6 +61,8 @@ GUI 実装前に、最小の status adapter を置く。これは full `episode_
 
 full `episode_pack` は Editing / Publishing が実装されてから再評価する。
 
+追加（通し stage readback）: `status-episode` は `pipeline` キーで rights から private upload receipt までの 11 段（`src/pipeline/episode_pipeline.py`）を返す。episode 内のファイル（ledger の source media、`renders/*/*.mp4`、`exports/*/nle_cut_list.csv`、`thumbnail_patch_result.json`、`publish_draft.json`、`upload_receipt.json` 等）の有無と既存 lane の判定を並べるだけで、内容の検証・承認・gate はしない。PB 系が未実装の段は `implemented=false` で示す。GUI の Episode タブはこれを表示する。統合 manifest（`episode_pack.json`）を書く SH-02 は別 feature。
+
 CLI:
 
 ```bash

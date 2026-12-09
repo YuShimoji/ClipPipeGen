@@ -1,4 +1,6 @@
 const state = {
+  workspace: null,
+  episodes: [],
   status: null,
   preview: null,
   currentTab: "episode",
@@ -37,7 +39,7 @@ tabs.forEach((tab) => {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  await refreshStatus();
+  await Promise.all([loadEpisodeList(), refreshStatus()]);
 });
 
 function selectTab(tabName) {
@@ -123,7 +125,154 @@ function renderEditing(editing, edit_pack_artifact) {
   renderDetails("#editing-content", rows, editing.schema_issues || []);
 }
 
+// ---------- workspace and episode list ----------
+
+async function loadWorkspace() {
+  try {
+    state.workspace = await window.clipPipe.workspaceInfo();
+  } catch (error) {
+    state.workspace = null;
+  }
+  const ws = state.workspace || {};
+  document.querySelector("#workspace-eyebrow").textContent = ws.workspaceRoot
+    ? `Operator console · workspace ${ws.workspaceRoot}`
+    : "Operator console";
+  renderDetails("#workspace-content", [
+    ["workspace_root", ws.workspaceRoot || "(unknown)"],
+    ["source", ws.source || "(unknown)"],
+    ["repo_root", ws.repoRoot || "(unknown)"],
+    ["python", ws.python || "(unknown)"],
+  ]);
+}
+
+async function loadEpisodeList() {
+  let listing = { episodes: [] };
+  try {
+    listing = await window.clipPipe.listEpisodes();
+  } catch (error) {
+    listing = { episodes: [], error: String(error?.message || error) };
+  }
+  state.episodes = listing.episodes || [];
+  renderEpisodeList();
+}
+
+function normalizeDir(value) {
+  return stripPairedQuotes(value).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
+function renderEpisodeList() {
+  const container = document.querySelector("#episode-list");
+  const current = normalizeDir(episodeDirInput.value || "");
+  container.replaceChildren();
+  document.querySelector("#episode-count").textContent = `${state.episodes.length} found`;
+  if (state.episodes.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "muted small";
+    empty.textContent = "No episodes/ directory under the workspace root yet. Run init-episode first.";
+    container.append(empty);
+    return;
+  }
+  state.episodes.forEach((episode) => {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "episode-row";
+    row.setAttribute("role", "option");
+    const selected = normalizeDir(episode.dir) === current;
+    row.classList.toggle("active", selected);
+    row.setAttribute("aria-selected", selected ? "true" : "false");
+    const name = document.createElement("span");
+    name.className = "episode-row-id";
+    name.textContent = episode.id;
+    const when = document.createElement("span");
+    when.className = "episode-row-time";
+    when.textContent = episode.mtimeMs ? new Date(episode.mtimeMs).toISOString().slice(0, 10) : "";
+    row.append(name, when);
+    row.addEventListener("click", async () => {
+      episodeDirInput.value = episode.dir;
+      resetDerivedFields();
+      renderEpisodeList();
+      await loadWorkspace();
+loadEpisodeList();
+refreshStatus();
+    });
+    container.append(row);
+  });
+}
+
+function resetDerivedFields() {
+  document.querySelectorAll('[data-derived="true"]').forEach((el) => {
+    el.value = "";
+  });
+}
+
+function renderPipeline(pipeline) {
+  const summary = document.querySelector("#pipeline-summary");
+  const list = document.querySelector("#pipeline-stages");
+  list.replaceChildren();
+  if (!pipeline || !Array.isArray(pipeline.stages)) {
+    summary.textContent = "unknown";
+    summary.className = "badge missing";
+    document.querySelector("#pipeline-target").textContent =
+      "status-episode did not return pipeline stages (older CLI?).";
+    return;
+  }
+  summary.textContent = `${pipeline.ready_count}/${pipeline.stage_count} ready`;
+  summary.className = `badge ${pipeline.end_to_end_ready ? "ok" : "manual"}`;
+  const first = pipeline.first_incomplete_stage;
+  document.querySelector("#pipeline-target").textContent =
+    `Goal: ${pipeline.completion_target}. ` +
+    (first ? `First incomplete stage: ${first}.` : "Every stage is present.") +
+    " Readback only; states do not approve rights, production, or publishing.";
+  pipeline.stages.forEach((stage, index) => {
+    const row = document.createElement("div");
+    row.className = "stage-row";
+    if (stage.id === first) row.classList.add("first-incomplete");
+
+    const order = document.createElement("span");
+    order.className = "stage-order";
+    order.textContent = String(index + 1);
+
+    const badge = document.createElement("span");
+    badge.className = `badge ${stateClass(stage.state)}`;
+    badge.textContent = stage.state;
+
+    const body = document.createElement("div");
+    body.className = "stage-body";
+    const head = document.createElement("div");
+    head.className = "stage-head";
+    const label = document.createElement("strong");
+    label.textContent = stage.label;
+    const ids = document.createElement("span");
+    ids.className = "muted small";
+    ids.textContent = (stage.feature_ids || []).join(" / ") + (stage.implemented ? "" : " · not implemented yet");
+    head.append(label, ids);
+    body.append(head);
+    if (stage.detail) {
+      const detail = document.createElement("p");
+      detail.className = "stage-detail";
+      detail.textContent = stage.detail;
+      body.append(detail);
+    }
+    if ((stage.evidence || []).length > 0) {
+      const evidence = document.createElement("p");
+      evidence.className = "stage-evidence";
+      const extra = stage.evidence.length > 1 ? `  (+${stage.evidence.length - 1})` : "";
+      evidence.textContent = stage.evidence[0] + extra;
+      evidence.title = stage.evidence.join("\n");
+      body.append(evidence);
+    }
+
+    const command = document.createElement("code");
+    command.className = "stage-command";
+    command.textContent = stage.state === "ready" ? "" : stage.next_command;
+
+    row.append(order, badge, body, command);
+    list.append(row);
+  });
+}
+
 function renderEpisode(status) {
+  renderPipeline(status.pipeline);
   const grid = document.querySelector("#status-grid");
   grid.replaceChildren(
     statusCard("Rights", status.rights.state, status.artifacts.rights_manifest.path),
@@ -683,7 +832,9 @@ Object.entries(actionForms).forEach(([key, formEl]) => {
     try {
       const result = await meta.invoke(payload);
       renderActionResult(key, result);
-      await refreshStatus();
+      await loadWorkspace();
+loadEpisodeList();
+refreshStatus();
     } finally {
       submit.disabled = false;
       submit.textContent = original;
@@ -691,4 +842,6 @@ Object.entries(actionForms).forEach(([key, formEl]) => {
   });
 });
 
+loadWorkspace();
+loadEpisodeList();
 refreshStatus();

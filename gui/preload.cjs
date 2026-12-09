@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("clipPipe", {
+  workspaceInfo: () => ipcRenderer.invoke("workspace:info"),
+  listEpisodes: () => ipcRenderer.invoke("episodes:list"),
   statusEpisode: (episodeDir) => ipcRenderer.invoke("episode:status", episodeDir),
   readPreviewPack: (episodeDir) => ipcRenderer.invoke("preview:read", episodeDir),
   setCompliance: (payload) => ipcRenderer.invoke("action:setCompliance", payload),
