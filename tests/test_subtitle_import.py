@@ -320,3 +320,63 @@ def test_import_subtitle_track_cli_reads_source_audio_from_ledger(tmp_path: Path
     )
     assert stale.returncode == 1
     assert "hash does not match" in stale.stderr
+
+
+def _rolling_auto_json3() -> dict:
+    # YouTube 自動字幕の形: 行は次の行がスクロールで消すまで残り、改行は aAppend event で届く
+    return {
+        "events": [
+            {"tStartMs": 0, "dDurationMs": 4000, "wWinId": 1, "segs": [{"utf8": "[音楽]"}]},
+            {"tStartMs": 1000, "dDurationMs": 5000, "wWinId": 1,
+             "segs": [{"utf8": "みんな"}, {"utf8": "元気", "tOffsetMs": 300}]},
+            {"tStartMs": 2990, "dDurationMs": 10, "wWinId": 1, "aAppend": 1, "segs": [{"utf8": "\n"}]},
+            {"tStartMs": 3000, "dDurationMs": 4000, "wWinId": 1,
+             "segs": [{"utf8": "[拍手]"}, {"utf8": "今日は"}, {"utf8": "雑談"}]},
+            {"tStartMs": 5000, "dDurationMs": 3000, "wWinId": 1, "segs": [{"utf8": "やります"}]},
+        ]
+    }
+
+
+def _ledgerless_import(payload: dict, **kwargs):
+    return import_subtitle_track_transcript(
+        base_transcript=None,
+        episode_id="ep_auto",
+        source_audio={"path": "a.wav", "material_id": "src_audio", "sha256": "b" * 64,
+                      "duration_seconds": 10.0, "sample_rate_hz": 16000, "channels": 1},
+        subtitle_payload=payload,
+        subtitle_track_path="episodes/ep_auto/source_subs/auto.ja.json3",
+        **kwargs,
+    )
+
+
+def test_auto_caption_track_is_detected_clipped_and_cleaned():
+    result = _ledgerless_import(_rolling_auto_json3())
+    assert result.schema_issues == []
+    assert result.caption_kind == "auto"
+    segments = result.transcript["segments"]
+    assert [s["text"] for s in segments] == ["みんな元気", "今日は雑談", "やります"]
+    assert [s["id"] for s in segments] == ["seg_000001", "seg_000002", "seg_000003"]
+    # 終了時刻は次の行の開始で切られ、重なりが無くなる
+    assert [(s["start_seconds"], s["end_seconds"]) for s in segments] == [
+        (1.0, 3.0), (3.0, 5.0), (5.0, 8.0),
+    ]
+    assert result.overlapping_segment_count == 0
+    assert result.end_clipped_count == 2
+    assert "end_clipped_from=6.000" in segments[0]["notes"]
+    # 効果音注記は notes へ移り、注記だけの event は落とす
+    assert result.annotation_removed_count == 2
+    assert "removed_caption_annotations=[拍手]" in segments[1]["notes"]
+    # ASR なので segment は未レビューから始まる
+    assert {s["review_status"] for s in segments} == {"unreviewed"}
+    assert result.transcript["stt"]["params"]["caption_kind"] == "auto"
+    assert any("auto caption (ASR) track" in w for w in result.warnings)
+
+
+def test_manual_track_keeps_timing_and_accepted_default():
+    result = _ledgerless_import(_simple_json3())
+    assert result.caption_kind == "manual"
+    assert result.end_clipped_count == 0
+    assert {s["review_status"] for s in result.transcript["segments"]} == {"accepted"}
+    forced = _ledgerless_import(_simple_json3(), caption_kind="auto")
+    assert forced.caption_kind == "auto"
+    assert {s["review_status"] for s in forced.transcript["segments"]} == {"unreviewed"}

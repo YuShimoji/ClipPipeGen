@@ -54,7 +54,17 @@ def run(argv: list[str]) -> int:
     parser.add_argument(
         "--segment-review-status",
         choices=("unreviewed", "accepted", "needs_fix"),
-        default="accepted",
+        default=None,
+        help="default: accepted for manual tracks, unreviewed for auto captions",
+    )
+    parser.add_argument(
+        "--caption-kind",
+        choices=("detect", "manual", "auto"),
+        default="detect",
+        help=(
+            "auto = YouTube ASR captions (rolling lines): clip each end to the next "
+            "start and move [音楽]-style tags to notes. detect looks for rolling events"
+        ),
     )
     parser.add_argument("--reviewed-by")
     parser.add_argument("--min-alignment-overlap-seconds", type=float, default=0.05)
@@ -110,6 +120,7 @@ def run(argv: list[str]) -> int:
             segment_review_status=args.segment_review_status,
             reviewed_by=args.reviewed_by,
             min_alignment_overlap_seconds=args.min_alignment_overlap_seconds,
+            caption_kind=args.caption_kind,
         )
     except (OSError, json.JSONDecodeError, SubtitleTrackImportError) as exc:
         _print_failure(str(exc), fmt=args.format, dry_run=args.dry_run)

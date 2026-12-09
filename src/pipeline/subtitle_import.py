@@ -13,6 +13,9 @@ from .validation import ValidationIssue
 SCHEMA_VERSION = "v1"
 SUPPORTED_SOURCE_FORMATS = {"youtube-json3"}
 VALID_IMPORTED_SEGMENT_STATUSES = {"unreviewed", "accepted", "needs_fix"}
+VALID_CAPTION_KINDS = {"detect", "manual", "auto"}
+# YouTube auto captions carry bracketed sound tags such as [音楽] / [拍手] / [Music].
+_CAPTION_ANNOTATION_RE = re.compile(r"\[[^\[\]\n]{1,16}\]")
 
 
 class SubtitleTrackImportError(Exception):
@@ -31,6 +34,9 @@ class SubtitleTrackImportResult:
     schema_issues: list[ValidationIssue]
     warnings: list[str]
     alignment_mode: str = "base_transcript"
+    caption_kind: str = "manual"
+    end_clipped_count: int = 0
+    annotation_removed_count: int = 0
 
     def to_dict(self, *, dry_run: bool = False) -> dict[str, Any]:
         return {
@@ -42,6 +48,9 @@ class SubtitleTrackImportResult:
             "unaligned_segment_count": self.unaligned_segment_count,
             "overlapping_segment_count": self.overlapping_segment_count,
             "alignment_mode": self.alignment_mode,
+            "caption_kind": self.caption_kind,
+            "end_clipped_count": self.end_clipped_count,
+            "annotation_removed_count": self.annotation_removed_count,
             "review_status": (self.transcript.get("review") or {}).get("status"),
             "segment_review_counts": _segment_review_counts(self.transcript),
             "schema_ok": not self.schema_issues,
@@ -59,11 +68,12 @@ def import_subtitle_track_transcript(
     source_format: str = "youtube-json3",
     language: str | None = None,
     provider: str = "youtube_subtitles",
-    segment_review_status: str = "accepted",
+    segment_review_status: str | None = None,
     reviewed_by: str | None = None,
     min_alignment_overlap_seconds: float = 0.05,
     episode_id: str | None = None,
     source_audio: dict[str, Any] | None = None,
+    caption_kind: str = "detect",
 ) -> SubtitleTrackImportResult:
     """Build a transcript from subtitle track events and source-audio readback.
 
@@ -73,12 +83,29 @@ def import_subtitle_track_transcript(
     read from the material ledger. The second form lets an official subtitle
     track become the episode transcript without running STT first; alignment is
     then skipped (``alignment_mode="none"``).
+    YouTube auto captions (ASR; detected from rolling ``aAppend`` events, or
+    forced with ``caption_kind="auto"``) are shown as two rolling lines, so each
+    event lasts until the line scrolls away and overlaps the next one. For them
+    the end time is clipped to the next segment's start and bracketed sound tags
+    ([音楽] etc.) are moved from the text into notes. Their segments default to
+    ``unreviewed`` (manual tracks default to ``accepted``).
     It does not fetch media, call a provider, or approve production subtitles.
     """
+    if caption_kind not in VALID_CAPTION_KINDS:
+        raise SubtitleTrackImportError(
+            "caption_kind must be one of " + ", ".join(sorted(VALID_CAPTION_KINDS))
+        )
     if source_format not in SUPPORTED_SOURCE_FORMATS:
         raise SubtitleTrackImportError(
             f"unsupported subtitle source format: {source_format}"
         )
+    resolved_kind = caption_kind
+    if resolved_kind == "detect":
+        resolved_kind = (
+            "auto" if source_format == "youtube-json3" and _json3_is_rolling(subtitle_payload) else "manual"
+        )
+    if segment_review_status is None:
+        segment_review_status = "unreviewed" if resolved_kind == "auto" else "accepted"
     if segment_review_status not in VALID_IMPORTED_SEGMENT_STATUSES:
         raise SubtitleTrackImportError(
             "segment_review_status must be one of "
@@ -110,6 +137,13 @@ def import_subtitle_track_transcript(
     else:  # pragma: no cover - guarded above.
         raise SubtitleTrackImportError(f"unsupported subtitle source format: {source_format}")
 
+    annotation_removed = 0
+    end_clipped = 0
+    if resolved_kind == "auto":
+        parsed_segments, annotation_removed, dropped = _strip_caption_annotations(parsed_segments)
+        skipped += dropped
+        end_clipped = _clip_rolling_caption_ends(parsed_segments)
+
     if not parsed_segments:
         raise SubtitleTrackImportError("subtitle track did not contain importable text events")
 
@@ -136,6 +170,12 @@ def import_subtitle_track_transcript(
     warnings.append(
         "subtitle track import is a transcript alignment aid, not subtitle design or production acceptance"
     )
+    if resolved_kind == "auto":
+        warnings.append(
+            f"auto caption (ASR) track: {end_clipped} segment end(s) clipped to the next start, "
+            f"{annotation_removed} sound tag(s) moved to notes; segments start as "
+            f"{segment_review_status!r} and need review"
+        )
     if alignment_mode == "none":
         warnings.append(
             "no base transcript: source audio provenance read from material ledger; "
@@ -169,6 +209,9 @@ def import_subtitle_track_transcript(
             "source_format": source_format,
             "subtitle_track_path": subtitle_path,
             "alignment_mode": alignment_mode,
+            "caption_kind": resolved_kind,
+            "end_clipped_count": end_clipped,
+            "annotation_removed_count": annotation_removed,
             "base_transcript_engine": base_stt.get("engine"),
             "base_transcript_provider": base_stt.get("provider"),
             "base_transcript_segment_count": base_segment_count,
@@ -199,7 +242,55 @@ def import_subtitle_track_transcript(
         schema_issues=issues,
         warnings=warnings,
         alignment_mode=alignment_mode,
+        caption_kind=resolved_kind,
+        end_clipped_count=end_clipped,
+        annotation_removed_count=annotation_removed,
     )
+
+
+def _json3_is_rolling(payload: dict[str, Any]) -> bool:
+    """YouTube auto captions append line breaks as separate ``aAppend`` events."""
+    events = payload.get("events")
+    if not isinstance(events, list):
+        return False
+    return any(isinstance(e, dict) and e.get("aAppend") for e in events)
+
+
+def _strip_caption_annotations(
+    segments: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], int, int]:
+    kept: list[dict[str, Any]] = []
+    removed = 0
+    dropped = 0
+    for segment in segments:
+        tags = _CAPTION_ANNOTATION_RE.findall(segment["text"])
+        if not tags:
+            kept.append(segment)
+            continue
+        removed += len(tags)
+        text = re.sub(r"\s+", " ", _CAPTION_ANNOTATION_RE.sub(" ", segment["text"])).strip()
+        if not text:
+            dropped += 1
+            continue
+        segment["text"] = text
+        segment["notes"].append("removed_caption_annotations=" + "".join(tags))
+        kept.append(segment)
+    for index, segment in enumerate(kept, start=1):
+        segment["id"] = f"seg_{index:06d}"
+    return kept, removed, dropped
+
+
+def _clip_rolling_caption_ends(segments: list[dict[str, Any]]) -> int:
+    clipped = 0
+    for current, following in zip(segments, segments[1:]):
+        start = float(current["start_seconds"])
+        end = float(current["end_seconds"])
+        next_start = float(following["start_seconds"])
+        if start < next_start < end:
+            current["end_seconds"] = round(next_start, 6)
+            current["notes"].append(f"end_clipped_from={end:.3f}")
+            clipped += 1
+    return clipped
 
 
 def _parse_youtube_json3(
