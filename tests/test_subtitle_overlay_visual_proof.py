@@ -503,221 +503,6 @@ def test_subtitle_overlay_visual_proof_applies_selected_ed10j_biz_candidate(
         assert item["subtitle_overlay_present"] is True
 
 
-def test_subtitle_overlay_visual_proof_ed10p_keifont_profile(tmp_path: Path):
-    episode_dir = _write_episode(tmp_path)
-    review_dir = episode_dir / "review" / "jp_pilot01r3_cut_review"
-
-    result = build_subtitle_overlay_visual_proof(
-        episode_dir=episode_dir,
-        review_dir=review_dir,
-        target_cut_ids=["cut_002", "cut_003"],
-        typography_decoration_candidate_id="ed10l_keifont_pop_dialogue_candidate",
-        proof_profile="ed10p_keifont_lead_representative_proof",
-        ffmpeg_path="fake-ffmpeg",
-        ffprobe_path="fake-ffprobe",
-        base_dir=tmp_path,
-        runner=_fake_runner,
-    )
-
-    report = result["report"]
-    representative = result["representative_visual_proof_report"]
-    assert report["artifact_id"] == "clip-ed10p-keifont-lead-representative-proof-001"
-    assert report["proof_profile"] == "ed10p_keifont_lead_representative_proof"
-    assert report["source_review_artifact_id"] == (
-        "clip-ed10o-multifont-focused-review-001"
-    )
-    assert report["source_proof_artifact_id"] == (
-        "clip-ed10n-keifont-overlay-proof-001"
-    )
-    assert report["style_parameters"]["typography_decoration_candidate_id"] == (
-        "ed10l_keifont_pop_dialogue_candidate"
-    )
-    assert report["focused_proof_review"]["status"] == (
-        "representative_keifont_lead_proof_ready"
-    )
-    assert report["focused_proof_review"]["input_mode"] == "freeform"
-    assert report["focused_proof_review"]["current_lead_candidate_id"] == (
-        "ed10l_keifont_pop_dialogue_candidate"
-    )
-    assert report["outputs"]["focused_review_html"].endswith(
-        "current_proof_focused_review.html"
-    )
-    assert report["review_surface_direction"]["status"] == (
-        "accepted_as_review_direction_not_production_acceptance"
-    )
-    assert report["candidate_state"]["alternates_preserved"] == [
-        "ed10l_851_chikara_yowaku_dialogue_candidate",
-        "ed10l_yasashisa_gothic_goodfreefonts_candidate",
-    ]
-    assert report["review_debt"][0]["debt_id"] == "cut_008_dense_stress_proof"
-    assert report["production_candidate"] is False
-    assert report["rights_status"] == "pending"
-    assert representative["active_overlay_artifact_id"] == (
-        "clip-ed10p-keifont-lead-representative-proof-001"
-    )
-    assert representative["focused_proof_review"]["source_review_artifact_id"] == (
-        "clip-ed10o-multifont-focused-review-001"
-    )
-    assert representative["review_debt"][0]["status"] == "deferred_not_blocking_ed10p"
-
-    report_html = (review_dir / "subtitle_overlay_visual_proof_report.html").read_text(
-        encoding="utf-8"
-    )
-    focused_html = (review_dir / "current_proof_focused_review.html").read_text(
-        encoding="utf-8"
-    )
-    representative_html = (
-        review_dir / "representative_visual_proof_report.html"
-    ).read_text(encoding="utf-8")
-    assert result["focused_review_html_path"] == (
-        review_dir / "current_proof_focused_review.html"
-    )
-    assert "Review Focus: Current Proof" in focused_html
-    assert "Subtitle-Area Evidence" in focused_html
-    assert "Detailed Reports" in focused_html
-    assert focused_html.index("Review Focus") < focused_html.index(
-        "Subtitle-Area Evidence"
-    )
-    assert focused_html.index("Subtitle-Area Evidence") < focused_html.index(
-        "Detailed Reports"
-    )
-    assert "subtitle_overlay_visual_proof_cut_002.png" in focused_html
-    assert "subtitle_overlay_visual_proof_cut_003.png" in focused_html
-    assert (
-        'href="subtitle_multifont_focused_review/subtitle_multifont_focused_review_report.html"'
-        in focused_html
-    )
-    assert "cut_008_dense_stress_proof" in focused_html
-    assert "<tr><th>cut</th><th>status</th><th>visual</th>" not in focused_html
-    assert "Review Focus" in report_html
-    assert "Target Lines" in report_html
-    assert "clip-ed10o-multifont-focused-review-001" in report_html
-    assert "cut_008_dense_stress_proof" in report_html
-    assert "Review Focus" in representative_html
-
-
-def test_subtitle_overlay_visual_proof_ed10p_profile_requires_keifont(tmp_path: Path):
-    episode_dir = _write_episode(tmp_path)
-    review_dir = episode_dir / "review" / "jp_pilot01r3_cut_review"
-
-    with pytest.raises(SubtitleOverlayVisualProofError, match="requires"):
-        build_subtitle_overlay_visual_proof(
-            episode_dir=episode_dir,
-            review_dir=review_dir,
-            target_cut_ids=["cut_002", "cut_003"],
-            typography_decoration_candidate_id="ed10j_biz_udgothic_bold_telop_candidate",
-            proof_profile="ed10p_keifont_lead_representative_proof",
-            ffmpeg_path="fake-ffmpeg",
-            ffprobe_path="fake-ffprobe",
-            base_dir=tmp_path,
-            runner=_fake_runner,
-        )
-
-
-def test_subtitle_overlay_visual_proof_ed10r_keifont_dense_stress_profile(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-):
-    episode_dir = _write_episode(tmp_path)
-    review_dir = episode_dir / "review" / "jp_pilot01r3_cut_review"
-
-    monkeypatch.setattr(
-        overlay_proof,
-        "_resolve_candidate_font",
-        lambda candidate: (
-            "Keifont",
-            "C:/Users/PLANNER007/AppData/Local/Microsoft/Windows/Fonts/keifont.ttf",
-            "candidate_primary_font_file_found",
-        ),
-    )
-
-    result = build_subtitle_overlay_visual_proof(
-        episode_dir=episode_dir,
-        review_dir=review_dir,
-        target_cut_ids=["cut_008"],
-        typography_decoration_candidate_id="ed10l_keifont_pop_dialogue_candidate",
-        proof_profile="ed10r_keifont_dense_stress_proof",
-        ffmpeg_path="fake-ffmpeg",
-        ffprobe_path="fake-ffprobe",
-        base_dir=tmp_path,
-        runner=_fake_runner,
-    )
-
-    report = result["report"]
-    representative = result["representative_visual_proof_report"]
-    assert report["artifact_id"] == "clip-ed10r-keifont-dense-stress-proof-001"
-    assert report["proof_profile"] == "ed10r_keifont_dense_stress_proof"
-    assert report["target_cuts"] == ["cut_008"]
-    assert report["source_review_artifact_id"] == (
-        "clip-ed10p-keifont-lead-representative-proof-001"
-    )
-    assert report["source_comparison_artifact_id"] == (
-        "clip-ed10o-multifont-focused-review-001"
-    )
-    assert report["focused_proof_review"]["status"] == (
-        "dense_stress_keifont_proof_ready"
-    )
-    assert report["focused_proof_review"]["input_mode"] == (
-        "dense_stress_diagnostic_review"
-    )
-    assert report["candidate_state"][
-        "keifont_is_diagnostic_representative_normal_dialogue_provisional_baseline"
-    ] is True
-    assert report["candidate_state"]["keifont_general_acceptance_reopened"] is False
-    assert report["review_debt"][0]["status"] == "current_target"
-    assert report["production_candidate"] is False
-    assert report["production_usage_allowed"] is False
-    assert report["creative_acceptance"] is False
-    assert report["rights_status"] == "pending"
-    assert report["publish_acceptance"] is False
-    assert report["aggregate_summary"]["subtitle_overlay_available_count"] == 1
-    assert report["font_visual_evidence"]["status"] == (
-        "valid_requested_keifont_visual_evidence"
-    )
-    assert report["multiline_wrap_evidence"]["status"] == (
-        "multiline_wrap_evidence_surfaced"
-    )
-    assert report["multiline_wrap_evidence"]["multiline_item_count"] >= 1
-    assert report["multiline_wrap_evidence"]["screenshot_count"] >= 1
-    assert report["multiline_wrap_evidence"]["per_cut"]["cut_008"][
-        "evidence_items"
-    ][0]["screenshot_path"].endswith(".png")
-    assert report["review_memory"]["current_blocker"] == "none_for_font_evidence"
-    assert report["review_memory"]["font_evidence_gate"] == (
-        "valid_requested_keifont_visual_evidence"
-    )
-    assert report["review_card_status"] == "review_card_allowed_after_scope_checks"
-    assert {item["cut_id"] for item in report["cut_results"]} == {"cut_008"}
-    assert result["visual_proof_status"] == "available_requires_human_review"
-    assert representative["active_overlay_artifact_id"] == (
-        "clip-ed10r-keifont-dense-stress-proof-001"
-    )
-    assert representative["source_review_artifact_id"] == (
-        "clip-ed10p-keifont-lead-representative-proof-001"
-    )
-    assert representative["review_debt"][0]["status"] == "current_target"
-    assert representative["review_memory"]["current_blocker"] == (
-        "none_for_font_evidence"
-    )
-    assert representative["subtitle_overlay_visual_proof"]["review_card_status"] == (
-        "review_card_allowed_after_scope_checks"
-    )
-
-    focused_html = (review_dir / "current_proof_focused_review.html").read_text(
-        encoding="utf-8"
-    )
-    assert "cut_008 dense/stress diagnostic proof" in focused_html
-    assert "Multiline / Wrap Evidence" in focused_html
-    assert "multiline_wrap_evidence_surfaced" in focused_html
-    assert "wrap-evidence-frame" in focused_html
-    assert "sample_multiline_wrap_1.png" in focused_html
-    assert "subtitle_overlay_visual_proof_cut_008.png" in focused_html
-    assert "do not re-decide general Keifont acceptance" in focused_html
-    assert "Use this page for ED-10p Keifont review" not in focused_html
-    assert "subtitle_overlay_visual_proof_cut_002.png" not in focused_html
-    assert "subtitle_overlay_visual_proof_cut_003.png" not in focused_html
-
-
 def test_subtitle_overlay_visual_proof_ed10w_presentation_review_pack(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -868,327 +653,7 @@ def test_subtitle_overlay_visual_proof_ed10w_presentation_review_pack(
     assert "production subtitle design" in pack_html
 
 
-def test_subtitle_overlay_visual_proof_ed10y_consumes_candidate2_review(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-):
-    episode_dir = _write_episode(tmp_path)
-    review_dir = episode_dir / "review" / "jp_pilot01r3_cut_review"
-
-    monkeypatch.setattr(
-        overlay_proof,
-        "_resolve_candidate_font",
-        lambda candidate: (
-            "Keifont",
-            "C:/Users/PLANNER007/AppData/Local/Microsoft/Windows/Fonts/keifont.ttf",
-            "candidate_primary_font_file_found",
-        ),
-    )
-
-    result = build_subtitle_overlay_visual_proof(
-        episode_dir=episode_dir,
-        review_dir=review_dir,
-        target_cut_ids=["cut_008"],
-        typography_decoration_candidate_id="ed10l_keifont_pop_dialogue_candidate",
-        proof_profile="ed10y_candidate2_carry_forward",
-        ffmpeg_path="fake-ffmpeg",
-        ffprobe_path="fake-ffprobe",
-        base_dir=tmp_path,
-        runner=_fake_runner,
-    )
-
-    report = result["report"]
-    pack = result["subtitle_presentation_review_pack"]
-    assert report["artifact_id"] == "clip-ed10y-candidate2-carry-forward-001"
-    assert report["proof_profile"] == "ed10y_candidate2_carry_forward"
-    assert report["current_lead_candidate_id"] == "ed10w_badge_label_pressure_adjustment"
-    assert report["review_card_status"] == (
-        "withheld_review_already_consumed_candidate2_promoted"
-    )
-    assert report["review_memory"]["latest_freeform_review_consumed"] is True
-    assert report["review_memory"]["lead_candidate"] == (
-        "ed10w_badge_label_pressure_adjustment"
-    )
-    assert report["review_memory"]["fallback_reference"] == (
-        "ed10w_current_pass_reference"
-    )
-    assert report["review_memory"]["same_candidate_comparison_review_allowed"] is False
-    assert report["focused_proof_review"]["input_mode"] == (
-        "none_latest_review_already_consumed"
-    )
-
-    assert pack["artifact_id"] == "clip-ed10y-candidate2-carry-forward-001"
-    assert pack["state"] == "candidate2_carry_forward_ready"
-    assert pack["review_consumption"]["latest_review_consumed"] is True
-    assert pack["review_consumption"]["user_review_required_now"] is False
-    assert pack["review_consumption"]["same_candidate_comparison_review_allowed"] is False
-    assert pack["review_card"]["action_type"] == "NO_REVIEW_CARD_REVIEW_CONSUMED"
-    assert pack["review_card"]["status"] == "withheld_latest_review_already_consumed"
-    assert "Candidate 0-3 comparison review" in pack["review_card"]["not_asking"]
-    assert pack["operator_observation_card"]["status"] == "no_user_action_required"
-    assert pack["lead_fallback_readback"]["status"] == (
-        "candidate2_promoted_to_provisional_bounded_decoration_lead"
-    )
-    assert pack["lead_fallback_readback"]["lead_candidate"]["candidate_number"] == 2
-    assert pack["lead_fallback_readback"]["fallback_reference"]["candidate_number"] == 0
-    assert [
-        item["candidate_number"]
-        for item in pack["lead_fallback_readback"]["held_references"]
-    ] == [1, 3]
-
-    candidates_by_number = {
-        item["candidate_number"]: item for item in pack["bounded_decoration_candidates"]
-    }
-    assert candidates_by_number[2]["role_in_current_path"] == (
-        "provisional_bounded_decoration_lead"
-    )
-    assert candidates_by_number[0]["role_in_current_path"] == "fallback_reference"
-    assert candidates_by_number[1]["role_in_current_path"] == "held_reference"
-    assert candidates_by_number[3]["current_path_status"] == (
-        "held_too_thin_for_current_path"
-    )
-
-    visuals_by_number = {
-        item["candidate_number"]: item for item in pack["candidate_visual_evidence"]
-    }
-    assert visuals_by_number[2]["role_in_current_path"] == (
-        "provisional_bounded_decoration_lead"
-    )
-    assert visuals_by_number[2]["visual_delta_status"] == "visible"
-    assert visuals_by_number[0]["role_in_current_path"] == "fallback_reference"
-    assert visuals_by_number[1]["role_in_current_path"] == "held_reference"
-    assert visuals_by_number[3]["role_in_current_path"] == "held_reference"
-    assert visuals_by_number[2]["video_path"].endswith(".mp4")
-    assert (tmp_path / visuals_by_number[2]["video_path"]).exists()
-
-    render_path = pack["render_path_readiness"]
-    assert render_path["status"] == (
-        "candidate2_tiny_render_path_nearer_diagnostic_probe_completed"
-    )
-    assert render_path["candidate2_probe"]["candidate_id"] == (
-        "ed10w_badge_label_pressure_adjustment"
-    )
-    assert render_path["candidate2_probe"]["video_path"] == visuals_by_number[2][
-        "video_path"
-    ]
-    assert pack["review_surface_layout_debt"]["status"] == (
-        "recorded_minimal_primary_layout_improvement_applied"
-    )
-    assert pack["review_surface_layout_debt"]["primary_surface_policy"][
-        "primary_grid_max_columns"
-    ] == 2
-    assert pack["review_surface_layout_debt"]["primary_surface_policy"][
-        "lead_and_fallback_prominent"
-    ] is True
-    assert pack["review_surface_layout_debt"]["primary_surface_policy"][
-        "held_references_secondary_collapsible"
-    ] is True
-    assert "production render acceptance" in render_path["explicitly_not_accepted"]
-    assert pack["production_subtitle_design_acceptance"] is False
-    assert pack["production_render_acceptance"] is False
-    assert pack["production_usage_allowed"] is False
-    assert pack["rights_status"] == "pending"
-
-    persisted_pack = json.loads(
-        (review_dir / "subtitle_presentation_review_pack.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert persisted_pack["artifact_id"] == "clip-ed10y-candidate2-carry-forward-001"
-    assert persisted_pack["review_card"]["action_type"] == (
-        "NO_REVIEW_CARD_REVIEW_CONSUMED"
-    )
-    pack_html = (review_dir / "subtitle_presentation_review_pack.html").read_text(
-        encoding="utf-8"
-    )
-    assert "Candidate 2 Carry-Forward Pack" in pack_html
-    assert "Review Consumed / Operator Observation" in pack_html
-    assert "Candidate 2 Lead / Candidate 0 Fallback" in pack_html
-    assert "Review Surface Layout Debt" in pack_html
-    assert "primary-candidate" in pack_html
-    assert "secondary-held-reference" in pack_html
-    assert "candidate2_tiny_render_path_nearer_diagnostic_probe_completed" in pack_html
-    assert "promoted_to_candidate2_lead" in pack_html
-    assert "held_too_thin_for_current_path" in pack_html
-    assert "Candidate 0-3 comparison review" in pack_html
-    assert "production subtitle design" in pack_html
-
-
-def test_subtitle_overlay_visual_proof_ed10z_records_tiny_probe(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-):
-    episode_dir = _write_episode(tmp_path)
-    review_dir = episode_dir / "review" / "jp_pilot01r3_cut_review"
-
-    monkeypatch.setattr(
-        overlay_proof,
-        "_resolve_candidate_font",
-        lambda candidate: (
-            "Keifont",
-            "C:/Users/PLANNER007/AppData/Local/Microsoft/Windows/Fonts/keifont.ttf",
-            "candidate_primary_font_file_found",
-        ),
-    )
-
-    result = build_subtitle_overlay_visual_proof(
-        episode_dir=episode_dir,
-        review_dir=review_dir,
-        target_cut_ids=["cut_008"],
-        typography_decoration_candidate_id="ed10l_keifont_pop_dialogue_candidate",
-        proof_profile="ed10z_tiny_render_path_nearer_probe",
-        ffmpeg_path="fake-ffmpeg",
-        ffprobe_path="fake-ffprobe",
-        base_dir=tmp_path,
-        runner=_fake_runner,
-    )
-
-    report = result["report"]
-    pack = result["subtitle_presentation_review_pack"]
-    assert report["artifact_id"] == "clip-ed10z-tiny-render-path-nearer-probe-001"
-    assert report["proof_profile"] == "ed10z_tiny_render_path_nearer_probe"
-    assert report["source_review_artifact_id"] == (
-        "clip-ed10y-candidate2-carry-forward-001"
-    )
-    assert report["source_previous_artifact_id"] == (
-        "clip-ed10y-candidate2-carry-forward-001"
-    )
-    assert report["review_card_status"] == (
-        "withheld_tiny_render_path_nearer_probe_completed"
-    )
-    assert report["focused_proof_review"]["status"] == (
-        "tiny_render_path_nearer_probe_completed"
-    )
-    assert report["focused_proof_review"]["source_review_artifact_id"] == (
-        "clip-ed10y-candidate2-carry-forward-001"
-    )
-    assert report["review_memory"]["same_candidate_comparison_review_allowed"] is False
-
-    assert pack["artifact_id"] == "clip-ed10z-tiny-render-path-nearer-probe-001"
-    assert pack["source_previous_artifact_id"] == (
-        "clip-ed10y-candidate2-carry-forward-001"
-    )
-    assert pack["axis"] == "tiny_render_path_nearer_probe"
-    assert pack["state"] == "tiny_render_path_nearer_probe_ready"
-    assert pack["review_consumption"]["latest_review_consumed"] is True
-    assert (
-        pack["review_consumption"]["tiny_render_path_nearer_probe_completed"] is True
-    )
-    assert pack["review_card"]["action_type"] == "NO_REVIEW_CARD_REVIEW_CONSUMED"
-    assert pack["review_card"]["axis"] == "tiny_render_path_nearer_probe"
-    assert pack["lead_fallback_readback"]["status"] == (
-        "candidate2_promoted_to_tiny_render_path_nearer_probe_lead"
-    )
-
-    visuals_by_number = {
-        item["candidate_number"]: item for item in pack["candidate_visual_evidence"]
-    }
-    assert visuals_by_number[2]["role_in_current_path"] == (
-        "provisional_bounded_decoration_lead"
-    )
-    assert (tmp_path / visuals_by_number[2]["video_path"]).exists()
-
-    render_path = pack["render_path_readiness"]
-    assert render_path["status"] == "ed10z_tiny_render_path_nearer_probe_completed"
-    assert render_path["artifact_id"] == (
-        "clip-ed10z-tiny-render-path-nearer-probe-001"
-    )
-    assert render_path["source_previous_artifact_id"] == (
-        "clip-ed10y-candidate2-carry-forward-001"
-    )
-    assert render_path["recommended_minimal_next_route"] == (
-        "separate_production_limitation_lift_or_final_render_path_route"
-    )
-    assert render_path["candidate2_probe"]["video_path"] == visuals_by_number[2][
-        "video_path"
-    ]
-    assert pack["review_surface_layout_debt"]["primary_surface_policy"][
-        "full_frame_context_visible_for_lead_and_fallback"
-    ] is True
-    assert pack["production_render_acceptance"] is False
-    assert pack["production_usage_allowed"] is False
-
-    persisted_pack = json.loads(
-        (review_dir / "subtitle_presentation_review_pack.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert persisted_pack["artifact_id"] == (
-        "clip-ed10z-tiny-render-path-nearer-probe-001"
-    )
-    pack_html = (review_dir / "subtitle_presentation_review_pack.html").read_text(
-        encoding="utf-8"
-    )
-    assert "Tiny Render-Path Nearer Probe" in pack_html
-    assert "ed10z_tiny_render_path_nearer_probe_completed" in pack_html
-    assert "Review Surface Layout Debt" in pack_html
-    assert "primary-candidate" in pack_html
-    assert "secondary-held-reference" in pack_html
-    assert "Candidate 0-3 comparison review" in pack_html
-    assert "production subtitle design" in pack_html
-
-
-def test_subtitle_overlay_visual_proof_ed10r_withholds_review_without_multiline_evidence(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-):
-    episode_dir = _write_episode(tmp_path)
-    review_dir = episode_dir / "review" / "jp_pilot01r3_cut_review"
-    edit_pack_path = episode_dir / "edit_pack.json"
-    edit_pack = json.loads(edit_pack_path.read_text(encoding="utf-8"))
-    edit_pack["subtitles"] = [
-        {
-            **item,
-            "text": "short cue",
-        }
-        if item.get("cut_id") == "cut_008"
-        else item
-        for item in edit_pack["subtitles"]
-    ]
-    _write_json(edit_pack, edit_pack_path)
-
-    monkeypatch.setattr(
-        overlay_proof,
-        "_resolve_candidate_font",
-        lambda candidate: (
-            "Keifont",
-            "C:/Users/PLANNER007/AppData/Local/Microsoft/Windows/Fonts/keifont.ttf",
-            "candidate_primary_font_file_found",
-        ),
-    )
-
-    result = build_subtitle_overlay_visual_proof(
-        episode_dir=episode_dir,
-        review_dir=review_dir,
-        target_cut_ids=["cut_008"],
-        typography_decoration_candidate_id="ed10l_keifont_pop_dialogue_candidate",
-        proof_profile="ed10r_keifont_dense_stress_proof",
-        ffmpeg_path="fake-ffmpeg",
-        ffprobe_path="fake-ffprobe",
-        base_dir=tmp_path,
-        runner=_fake_runner,
-    )
-
-    report = result["report"]
-    representative = result["representative_visual_proof_report"]
-    assert result["visual_proof_status"] == "blocked_missing_multiline_wrap_evidence"
-    assert report["review_card_status"] == "withheld_multiline_wrap_evidence_missing"
-    assert report["multiline_wrap_evidence"]["status"] == (
-        "no_multiline_wrap_cues_detected"
-    )
-    assert report["multiline_wrap_evidence"]["screenshot_count"] == 0
-    assert representative["subtitle_overlay_visual_proof"]["review_card_status"] == (
-        "withheld_multiline_wrap_evidence_missing"
-    )
-
-    focused_html = (review_dir / "current_proof_focused_review.html").read_text(
-        encoding="utf-8"
-    )
-    assert "Multiline / Wrap Evidence" in focused_html
-    assert "do not use it for multiline/wrap judgement yet" in focused_html
-
-
-def test_subtitle_overlay_visual_proof_ed10r_marks_fallback_font_invalid(
+def test_subtitle_overlay_visual_proof_ed10w_marks_fallback_font_invalid(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ):
@@ -1210,7 +675,7 @@ def test_subtitle_overlay_visual_proof_ed10r_marks_fallback_font_invalid(
         review_dir=review_dir,
         target_cut_ids=["cut_008"],
         typography_decoration_candidate_id="ed10l_keifont_pop_dialogue_candidate",
-        proof_profile="ed10r_keifont_dense_stress_proof",
+        proof_profile="ed10w_subtitle_presentation_review_pack",
         ffmpeg_path="fake-ffmpeg",
         ffprobe_path="fake-ffprobe",
         base_dir=tmp_path,
@@ -1246,8 +711,6 @@ def test_subtitle_overlay_visual_proof_ed10r_marks_fallback_font_invalid(
         "withheld_font_visual_evidence_invalid"
     )
     assert report["review_memory"]["repeated_general_review"] is False
-    assert report["review_memory"]["next_nonredundant_axis"] == "dense_stress"
-    assert report["review_memory"]["current_blocker"] == "font_evidence_fallback"
     assert report["review_memory"]["font_evidence_gate"] == (
         "blocked_requested_keifont_font_missing_uses_fallback"
     )
@@ -1257,42 +720,33 @@ def test_subtitle_overlay_visual_proof_ed10r_marks_fallback_font_invalid(
     )
     assert "Font evidence warning" in focused_html
     assert "requested=Keifont; resolved=Noto Sans JP" in focused_html
-    assert "do not re-decide general Keifont acceptance" in focused_html
 
 
-def test_subtitle_overlay_visual_proof_ed10r_profile_requires_cut_008(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    "removed_profile",
+    [
+        "ed10p_keifont_lead_representative_proof",
+        "ed10r_keifont_dense_stress_proof",
+        "ed10y_candidate2_carry_forward",
+        "ed10z_tiny_render_path_nearer_probe",
+    ],
+)
+def test_subtitle_overlay_visual_proof_rejects_removed_stage_profiles(
+    tmp_path: Path, removed_profile: str
 ):
+    # SH-13 removed the historical stage profiles; only default and ed10w remain.
+    assert overlay_proof.subtitle_overlay_proof_profiles() == (
+        "default",
+        "ed10w_subtitle_presentation_review_pack",
+    )
     episode_dir = _write_episode(tmp_path)
-    review_dir = episode_dir / "review" / "jp_pilot01r3_cut_review"
-
-    with pytest.raises(SubtitleOverlayVisualProofError, match="cut_008"):
+    with pytest.raises(SubtitleOverlayVisualProofError, match="unknown subtitle overlay proof profile"):
         build_subtitle_overlay_visual_proof(
             episode_dir=episode_dir,
-            review_dir=review_dir,
-            target_cut_ids=["cut_002", "cut_003"],
-            typography_decoration_candidate_id="ed10l_keifont_pop_dialogue_candidate",
-            proof_profile="ed10r_keifont_dense_stress_proof",
-            ffmpeg_path="fake-ffmpeg",
-            ffprobe_path="fake-ffprobe",
-            base_dir=tmp_path,
-            runner=_fake_runner,
-        )
-
-
-def test_subtitle_overlay_visual_proof_ed10r_profile_requires_keifont(
-    tmp_path: Path,
-):
-    episode_dir = _write_episode(tmp_path)
-    review_dir = episode_dir / "review" / "jp_pilot01r3_cut_review"
-
-    with pytest.raises(SubtitleOverlayVisualProofError, match="requires"):
-        build_subtitle_overlay_visual_proof(
-            episode_dir=episode_dir,
-            review_dir=review_dir,
+            review_dir=episode_dir / "review" / "jp_pilot01r3_cut_review",
             target_cut_ids=["cut_008"],
-            typography_decoration_candidate_id="ed10j_biz_udgothic_bold_telop_candidate",
-            proof_profile="ed10r_keifont_dense_stress_proof",
+            typography_decoration_candidate_id="ed10l_keifont_pop_dialogue_candidate",
+            proof_profile=removed_profile,
             ffmpeg_path="fake-ffmpeg",
             ffprobe_path="fake-ffprobe",
             base_dir=tmp_path,

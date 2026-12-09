@@ -25,24 +25,14 @@ from src.pipeline.text_measure import measure_subtitle
 SCHEMA_VERSION = "v1"
 REPORT_KIND = "subtitle_overlay_visual_proof_report"
 DEFAULT_SUBTITLE_OVERLAY_PROOF_PROFILE = "default"
-ED10P_KEIFONT_LEAD_REPRESENTATIVE_PROOF_PROFILE = (
-    "ed10p_keifont_lead_representative_proof"
-)
-ED10R_KEIFONT_DENSE_STRESS_PROOF_PROFILE = "ed10r_keifont_dense_stress_proof"
 ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE = (
     "ed10w_subtitle_presentation_review_pack"
 )
-ED10Y_CANDIDATE2_CARRY_FORWARD_PROFILE = "ed10y_candidate2_carry_forward"
-ED10Z_TINY_RENDER_PATH_NEARER_PROBE_PROFILE = (
-    "ed10z_tiny_render_path_nearer_probe"
-)
+# SH-13: the historical ed10p / ed10r / ed10y / ed10z stage profiles were removed
+# (their artifacts are done and recorded); default and ed10w remain.
 SUBTITLE_OVERLAY_PROOF_PROFILES = (
     DEFAULT_SUBTITLE_OVERLAY_PROOF_PROFILE,
-    ED10P_KEIFONT_LEAD_REPRESENTATIVE_PROOF_PROFILE,
-    ED10R_KEIFONT_DENSE_STRESS_PROOF_PROFILE,
     ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE,
-    ED10Y_CANDIDATE2_CARRY_FORWARD_PROFILE,
-    ED10Z_TINY_RENDER_PATH_NEARER_PROBE_PROFILE,
 )
 ED10L_KEIFONT_CANDIDATE_ID = "ed10l_keifont_pop_dialogue_candidate"
 ED10W_CANDIDATE0_BASELINE_ID = "ed10w_current_pass_reference"
@@ -111,24 +101,6 @@ def typography_decoration_candidate_ids() -> tuple[str, ...]:
 
 def subtitle_overlay_proof_profiles() -> tuple[str, ...]:
     return SUBTITLE_OVERLAY_PROOF_PROFILES
-
-
-def _is_candidate2_lead_probe_profile(profile: str | None) -> bool:
-    return str(profile or "") in {
-        ED10Y_CANDIDATE2_CARRY_FORWARD_PROFILE,
-        ED10Z_TINY_RENDER_PATH_NEARER_PROBE_PROFILE,
-    }
-
-
-def _is_tiny_render_path_probe_profile(profile: str | None) -> bool:
-    return str(profile or "") == ED10Z_TINY_RENDER_PATH_NEARER_PROBE_PROFILE
-
-
-def _is_candidate2_lead_probe_state(state: str | None) -> bool:
-    return str(state or "") in {
-        "candidate2_carry_forward_ready",
-        "tiny_render_path_nearer_probe_ready",
-    }
 
 
 class SubtitleOverlayVisualProofError(Exception):
@@ -293,222 +265,6 @@ def _subtitle_overlay_proof_profile(
             "proof_profile": DEFAULT_SUBTITLE_OVERLAY_PROOF_PROFILE,
             "artifact_id": None,
         }
-    if profile == ED10P_KEIFONT_LEAD_REPRESENTATIVE_PROOF_PROFILE:
-        if typography_decoration_candidate_id != ED10L_KEIFONT_CANDIDATE_ID:
-            raise SubtitleOverlayVisualProofError(
-                "ed10p_keifont_lead_representative_proof requires "
-                f"--typography-decoration-candidate-id {ED10L_KEIFONT_CANDIDATE_ID}"
-            )
-        return {
-            "proof_profile": ED10P_KEIFONT_LEAD_REPRESENTATIVE_PROOF_PROFILE,
-            "artifact_id": "clip-ed10p-keifont-lead-representative-proof-001",
-            "source_review_artifact_id": "clip-ed10o-multifont-focused-review-001",
-            "source_proof_artifact_id": "clip-ed10n-keifont-overlay-proof-001",
-            "source_comparison_artifact_id": "clip-ed10l-known-kirinuki-font-pack-001",
-            "target_cuts": list(target_cut_ids),
-            "current_lead_candidate_id": ED10L_KEIFONT_CANDIDATE_ID,
-            "review_surface_direction": {
-                "status": "accepted_as_review_direction_not_production_acceptance",
-                "accepted_surface_artifact_id": "clip-ed10o-multifont-focused-review-001",
-                "accepted_surface": "same-line multi-font focused matrix",
-                "confidence": "high",
-                "not_accepted": [
-                    "final normal-dialogue baseline",
-                    "production subtitle design",
-                    "production render",
-                    "creative acceptance",
-                    "rights approval",
-                    "publishing",
-                    "public use",
-                ],
-            },
-            "candidate_state": {
-                "keifont_lead_confidence": "medium_high",
-                "keifont_is_provisional_lead": True,
-                "alternates_preserved": [
-                    "ed10l_851_chikara_yowaku_dialogue_candidate",
-                    "ed10l_yasashisa_gothic_goodfreefonts_candidate",
-                ],
-                "excluded_until_weight_style_pinned": [
-                    "ed10l_m_plus_fonts_dialogue_candidate"
-                ],
-            },
-            "focused_proof_review": {
-                "status": "representative_keifont_lead_proof_ready",
-                "target": "Keifont lead normal-dialogue representative proof",
-                "input_mode": "freeform",
-                "current_lead_candidate_id": ED10L_KEIFONT_CANDIDATE_ID,
-                "target_cuts": list(target_cut_ids),
-                "source_review_artifact_id": "clip-ed10o-multifont-focused-review-001",
-                "source_review_surface": "ED-10o focused matrix accepted as easier to see",
-                "ed10o_reference_report": (
-                    "episodes/jp_pilot01_hololive_bancho_20260525/review/"
-                    "jp_pilot01r3_cut_review/subtitle_multifont_focused_review/"
-                    "subtitle_multifont_focused_review_report.html"
-                ),
-                "look_for": [
-                    "whether Keifont works beyond the easy initial sample",
-                    "whether body thickness and outline pressure are acceptable",
-                    "whether dense/stress-like lines in the current representative proof remain readable",
-                    "whether the focused proof page remains easy to judge",
-                ],
-                "completion_signal": (
-                    "any concrete impression, concern, approval, or adjustment request"
-                ),
-            },
-            "review_debt": [
-                {
-                    "debt_id": "cut_008_dense_stress_proof",
-                    "status": "deferred_not_blocking_ed10p",
-                    "reason": (
-                        "cut_008 is the known dense/stress representative target, "
-                        "but tracked/current decision state still treats it as "
-                        "needs_adjustment before production-adjacent promotion."
-                    ),
-                    "next_action": (
-                        "create a dedicated dense/stress proof after cut_008 "
-                        "context/boundary handling is explicitly accepted or scoped"
-                    ),
-                }
-            ],
-            "production_candidate": False,
-            "production_subtitle_design_acceptance": False,
-            "production_render_acceptance": False,
-            "creative_acceptance": False,
-            "rights_status": "pending",
-            "publishing_acceptance": False,
-            "public_use_permission": False,
-        }
-    if profile == ED10R_KEIFONT_DENSE_STRESS_PROOF_PROFILE:
-        if typography_decoration_candidate_id != ED10L_KEIFONT_CANDIDATE_ID:
-            raise SubtitleOverlayVisualProofError(
-                "ed10r_keifont_dense_stress_proof requires "
-                f"--typography-decoration-candidate-id {ED10L_KEIFONT_CANDIDATE_ID}"
-            )
-        if tuple(target_cut_ids) != ("cut_008",):
-            raise SubtitleOverlayVisualProofError(
-                "ed10r_keifont_dense_stress_proof requires exactly "
-                "--target-cut cut_008; do not replay cut_002/cut_003 general "
-                "Keifont acceptance review"
-            )
-        return {
-            "proof_profile": ED10R_KEIFONT_DENSE_STRESS_PROOF_PROFILE,
-            "artifact_id": "clip-ed10r-keifont-dense-stress-proof-001",
-            "source_review_artifact_id": "clip-ed10p-keifont-lead-representative-proof-001",
-            "source_proof_artifact_id": "clip-ed10p-keifont-lead-representative-proof-001",
-            "source_comparison_artifact_id": "clip-ed10o-multifont-focused-review-001",
-            "target_cuts": list(target_cut_ids),
-            "current_lead_candidate_id": ED10L_KEIFONT_CANDIDATE_ID,
-            "review_surface_direction": {
-                "status": "keifont_provisional_baseline_not_general_acceptance_replay",
-                "accepted_surface_artifact_id": "clip-ed10o-multifont-focused-review-001",
-                "accepted_surface": "same-line multi-font focused matrix",
-                "consumed_review_history": [
-                    "ED-10n Keifont proof judged clearly improved and video-usable",
-                    "ED-10o focused review surface judged easier to see",
-                    "ED-10q was a page-format regression fix, not font-quality review",
-                ],
-                "not_reopened": [
-                    "cut_002 general Keifont acceptance",
-                    "cut_003 general Keifont acceptance",
-                ],
-                "not_accepted": [
-                    "production subtitle design",
-                    "production render",
-                    "creative acceptance",
-                    "rights approval",
-                    "publishing",
-                    "public use",
-                ],
-            },
-            "candidate_state": {
-                "keifont_baseline_confidence": "provisional",
-                "keifont_is_diagnostic_representative_normal_dialogue_provisional_baseline": True,
-                "keifont_general_acceptance_reopened": False,
-                "baseline_scope": "diagnostic_representative_normal_dialogue",
-                "dense_stress_scope": "current_proof_target_only",
-                "alternates_preserved": [
-                    "ed10l_851_chikara_yowaku_dialogue_candidate",
-                    "ed10l_yasashisa_gothic_goodfreefonts_candidate",
-                ],
-                "excluded_until_weight_style_pinned": [
-                    "ed10l_m_plus_fonts_dialogue_candidate"
-                ],
-            },
-            "review_memory": {
-                "subject": "Keifont normal-dialogue subtitle direction",
-                "prior_review_count": "2+",
-                "accepted_scope": [
-                    "diagnostic_representative_review",
-                    "provisional_normal_dialogue_baseline",
-                ],
-                "not_accepted_scope": [
-                    "production_subtitle_design",
-                    "production_render",
-                    "creative_acceptance",
-                    "rights",
-                    "publishing",
-                    "public_use",
-                ],
-                "next_nonredundant_axis": "dense_stress",
-                "repeated_general_review": False,
-                "review_reset_trigger_active": ["new_dense_stress_sample"],
-                "current_blocker": "font_evidence_fallback",
-            },
-            "focused_proof_review": {
-                "status": "dense_stress_keifont_proof_ready",
-                "target": (
-                    "cut_008 dense/stress diagnostic proof using Keifont as the "
-                    "normal-dialogue provisional baseline"
-                ),
-                "input_mode": "dense_stress_diagnostic_review",
-                "current_lead_candidate_id": ED10L_KEIFONT_CANDIDATE_ID,
-                "target_cuts": list(target_cut_ids),
-                "source_review_artifact_id": "clip-ed10p-keifont-lead-representative-proof-001",
-                "source_review_surface": (
-                    "ED-10n/ED-10o Keifont review history consumed; ED-10q page "
-                    "regression fix is not treated as font-quality feedback"
-                ),
-                "ed10o_reference_report": (
-                    "episodes/jp_pilot01_hololive_bancho_20260525/review/"
-                    "jp_pilot01r3_cut_review/subtitle_multifont_focused_review/"
-                    "subtitle_multifont_focused_review_report.html"
-                ),
-                "look_for": [
-                    "cut_008 dense subtitle wrapping and safe-area behavior",
-                    "rapid cue replacement readability under Keifont",
-                    "outline, shadow, and badge pressure only as bounded adjustment candidates",
-                    "whether any dense/stress issue blocks moving from proof debt into a bounded adjustment slice",
-                    "do not re-decide general Keifont acceptance from cut_002/cut_003",
-                ],
-                "completion_signal": (
-                    "dense/stress pass, concrete dense/stress concern, or a bounded "
-                    "adjustment request for outline/shadow/badge handling"
-                ),
-            },
-            "review_debt": [
-                {
-                    "debt_id": "cut_008_dense_stress_proof",
-                    "status": "current_target",
-                    "reason": (
-                        "Keifont normal-dialogue review history is already consumed; "
-                        "the remaining review debt is dense/stress behavior."
-                    ),
-                    "next_action": (
-                        "review cut_008 only for dense/stress readability, "
-                        "wrapping, timing replacement, and bounded style "
-                        "adjustment needs"
-                    ),
-                }
-            ],
-            "production_candidate": False,
-            "production_subtitle_design_acceptance": False,
-            "production_render_acceptance": False,
-            "creative_acceptance": False,
-            "rights_status": "pending",
-            "publishing_acceptance": False,
-            "public_use_permission": False,
-        }
     if profile == ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE:
         if typography_decoration_candidate_id != ED10L_KEIFONT_CANDIDATE_ID:
             raise SubtitleOverlayVisualProofError(
@@ -616,221 +372,6 @@ def _subtitle_overlay_proof_profile(
                     "next_action": (
                         "choose whether the next slice should run a final-path-nearer "
                         "diagnostic probe; do not claim production render acceptance"
-                    ),
-                }
-            ],
-            "production_candidate": False,
-            "production_subtitle_design_acceptance": False,
-            "production_render_acceptance": False,
-            "creative_acceptance": False,
-            "rights_status": "pending",
-            "publishing_acceptance": False,
-            "public_use_permission": False,
-        }
-    if _is_candidate2_lead_probe_profile(profile):
-        if typography_decoration_candidate_id != ED10L_KEIFONT_CANDIDATE_ID:
-            raise SubtitleOverlayVisualProofError(
-                f"{profile} requires "
-                f"--typography-decoration-candidate-id {ED10L_KEIFONT_CANDIDATE_ID}"
-            )
-        if tuple(target_cut_ids) != ("cut_008",):
-            raise SubtitleOverlayVisualProofError(
-                f"{profile} requires exactly "
-                "--target-cut cut_008; do not replay cut_002/cut_003 general "
-                "Keifont acceptance review"
-            )
-        is_ed10z = profile == ED10Z_TINY_RENDER_PATH_NEARER_PROBE_PROFILE
-        artifact_id = (
-            "clip-ed10z-tiny-render-path-nearer-probe-001"
-            if is_ed10z
-            else "clip-ed10y-candidate2-carry-forward-001"
-        )
-        source_review_artifact_id = (
-            "clip-ed10y-candidate2-carry-forward-001"
-            if is_ed10z
-            else "clip-ed10w-subtitle-presentation-review-pack-001"
-        )
-        axis = (
-            "tiny_render_path_nearer_probe"
-            if is_ed10z
-            else "candidate2_carry_forward + render_path_nearer_probe"
-        )
-        focused_status = (
-            "tiny_render_path_nearer_probe_completed"
-            if is_ed10z
-            else "candidate2_carry_forward_ready"
-        )
-        current_blocker = (
-            "none_for_tiny_render_path_nearer_probe"
-            if is_ed10z
-            else "none_for_candidate2_carry_forward"
-        )
-        return {
-            "proof_profile": profile,
-            "artifact_id": artifact_id,
-            "source_review_artifact_id": source_review_artifact_id,
-            "source_previous_artifact_id": "clip-ed10y-candidate2-carry-forward-001",
-            "source_proof_artifact_id": "clip-ed10r-keifont-dense-stress-proof-001",
-            "source_comparison_artifact_id": "clip-ed10o-multifont-focused-review-001",
-            "target_cuts": list(target_cut_ids),
-            "current_lead_candidate_id": ED10W_CANDIDATE2_BADGE_PRESSURE_ID,
-            "fallback_reference_candidate_id": ED10W_CANDIDATE0_BASELINE_ID,
-            "held_reference_candidate_ids": [
-                ED10W_CANDIDATE1_LIGHTER_OUTLINE_ID,
-                ED10W_CANDIDATE3_BALANCED_ID,
-            ],
-            "selected_typography_base": ED10L_KEIFONT_CANDIDATE_ID,
-            "review_surface_direction": {
-                "status": (
-                    "candidate2_tiny_render_path_nearer_probe_completed"
-                    if is_ed10z
-                    else "latest_review_consumed_candidate2_carry_forward"
-                ),
-                "accepted_surface_artifact_id": source_review_artifact_id,
-                "accepted_surface": (
-                    "ED-10y Candidate 2 carry-forward source state; Candidate "
-                    "2 is the bounded-decoration lead and Candidate 0 is "
-                    "fallback."
-                    if is_ed10z
-                    else "ED-10w/ED-10x crop-first pack reviewed; Candidate 2 is "
-                    "the bounded-decoration lead and Candidate 0 is fallback."
-                ),
-                "not_reopened": [
-                    "Candidate 0-3 comparison review",
-                    "cut_002 general Keifont acceptance",
-                    "cut_003 general Keifont acceptance",
-                    "same cut_008 dense/multiline pass",
-                ],
-                "not_accepted": [
-                    "production subtitle design",
-                    "production render",
-                    "creative acceptance",
-                    "rights approval",
-                    "publishing",
-                    "public use",
-                ],
-            },
-            "candidate_state": {
-                "keifont_is_diagnostic_representative_normal_dialogue_provisional_baseline": True,
-                "ed10v_dense_stress_pass_consumed": True,
-                "ed10w_review_consumed": True,
-                "ed10y_review_consumed": True,
-                "ed10z_probe_axis": axis,
-                "lead_bounded_decoration_candidate_id": ED10W_CANDIDATE2_BADGE_PRESSURE_ID,
-                "lead_candidate_label": "Candidate 2 / SPK badge / label pressure adjustment",
-                "fallback_reference_candidate_id": ED10W_CANDIDATE0_BASELINE_ID,
-                "fallback_reference_label": "Candidate 0 / current passed baseline",
-                "held_reference_candidate_ids": [
-                    ED10W_CANDIDATE1_LIGHTER_OUTLINE_ID,
-                    ED10W_CANDIDATE3_BALANCED_ID,
-                ],
-                "held_reference_reason": (
-                    "latest review says Candidate 1 and Candidate 3 read too "
-                    "thin compared with Candidate 0 and Candidate 2"
-                ),
-                "font_family_changed": False,
-                "broad_style_gallery": False,
-                "same_candidate_comparison_review_allowed": False,
-                "user_review_required_now": False,
-            },
-            "review_memory": {
-                "subject": "ED-10w bounded subtitle presentation candidates",
-                "latest_freeform_review_consumed": True,
-                "latest_freeform_review_summary": (
-                    "Candidate 0 and Candidate 2 are acceptable/good; "
-                    "Candidate 1 and Candidate 3 look too thin; full-frame "
-                    "context was still somewhat small."
-                ),
-                "lead_candidate": ED10W_CANDIDATE2_BADGE_PRESSURE_ID,
-                "fallback_reference": ED10W_CANDIDATE0_BASELINE_ID,
-                "held_references": [
-                    {
-                        "candidate_id": ED10W_CANDIDATE1_LIGHTER_OUTLINE_ID,
-                        "reason": "too_thin_compared_with_0_and_2",
-                    },
-                    {
-                        "candidate_id": ED10W_CANDIDATE3_BALANCED_ID,
-                        "reason": "too_thin_compared_with_0_and_2",
-                    },
-                ],
-                "accepted_scope": [
-                    "diagnostic_representative_review",
-                    "provisional_normal_dialogue_baseline",
-                    "diagnostic_dense_stress_pass",
-                    "diagnostic_multiline_wrap_pass",
-                    "candidate2_bounded_badge_pressure_adjustment_lead",
-                    "tiny_render_path_nearer_probe_readback",
-                ],
-                "not_accepted_scope": [
-                    "production_subtitle_design",
-                    "production_render",
-                    "creative_acceptance",
-                    "rights",
-                    "publishing",
-                    "public_use",
-                ],
-                "next_nonredundant_axis": [
-                    "production_limitation_lift",
-                    "final_render_path_probe",
-                    "future_shared_subtitle_layout_policy",
-                ],
-                "repeated_general_review": False,
-                "repeated_cut_008_review_allowed": False,
-                "same_candidate_comparison_review_allowed": False,
-                "current_blocker": current_blocker,
-            },
-            "focused_proof_review": {
-                "status": focused_status,
-                "target": (
-                    "Candidate 2 tiny render-path-nearer diagnostic probe"
-                    if is_ed10z
-                    else "Candidate 2 lead carry-forward proof surface"
-                ),
-                "input_mode": "none_latest_review_already_consumed",
-                "current_lead_candidate_id": ED10W_CANDIDATE2_BADGE_PRESSURE_ID,
-                "fallback_reference_candidate_id": ED10W_CANDIDATE0_BASELINE_ID,
-                "target_cuts": list(target_cut_ids),
-                "source_review_artifact_id": source_review_artifact_id,
-                "source_review_surface": (
-                    "ED-10y Candidate 2 carry-forward consumed the latest user "
-                    "freeform review and is now the source state"
-                    if is_ed10z
-                    else "ED-10w/ED-10x crop-first candidate pack consumed by "
-                    "latest user freeform review"
-                ),
-                "look_for": [
-                    "Candidate 2 is passed through the current FFmpeg/libass diagnostic path",
-                    "Candidate 0 remains fallback/reference only",
-                    "Candidate 1 and Candidate 3 remain held because they read too thin",
-                    "do not ask for another Candidate 0-3 comparison review",
-                ],
-                "completion_signal": (
-                    "tracked state records Candidate 2 tiny render-path-nearer "
-                    "probe readback without production acceptance"
-                ),
-            },
-            "review_debt": [
-                {
-                    "debt_id": (
-                        "production_limitation_lift"
-                        if is_ed10z
-                        else "render_path_nearer_probe"
-                    ),
-                    "status": (
-                        "not_started_after_tiny_probe"
-                        if is_ed10z
-                        else "candidate2_tiny_diagnostic_probe_included"
-                    ),
-                    "reason": (
-                        "Candidate 2 is rendered through the current FFmpeg/libass "
-                        "diagnostic path as a tiny path-nearer probe."
-                    ),
-                    "next_action": (
-                        "start a separate limitation-lift/final render-path route "
-                        "only after explicit acceptance scope is opened"
-                        if is_ed10z
-                        else "use the Candidate 2 probe readback as diagnostic evidence "
-                        "only; production render acceptance remains separate"
                     ),
                 }
             ],
@@ -978,29 +519,6 @@ def build_subtitle_overlay_visual_proof(
         updated_representative[
             "review_card_status"
         ] = "withheld_font_visual_evidence_invalid"
-    elif (
-        proof_profile_data.get("proof_profile")
-        == ED10R_KEIFONT_DENSE_STRESS_PROOF_PROFILE
-        and (report.get("multiline_wrap_evidence") or {}).get("status")
-        != "multiline_wrap_evidence_surfaced"
-    ):
-        visual_proof_status = "blocked_missing_multiline_wrap_evidence"
-        report["review_card_status"] = "withheld_multiline_wrap_evidence_missing"
-        updated_representative[
-            "review_card_status"
-        ] = "withheld_multiline_wrap_evidence_missing"
-    elif _is_candidate2_lead_probe_profile(
-        str(proof_profile_data.get("proof_profile") or "")
-    ):
-        review_card_status = (
-            "withheld_tiny_render_path_nearer_probe_completed"
-            if _is_tiny_render_path_probe_profile(
-                str(proof_profile_data.get("proof_profile") or "")
-            )
-            else "withheld_review_already_consumed_candidate2_promoted"
-        )
-        report["review_card_status"] = review_card_status
-        updated_representative["review_card_status"] = review_card_status
     else:
         report["review_card_status"] = "review_card_allowed_after_scope_checks"
         updated_representative[
@@ -1014,11 +532,7 @@ def build_subtitle_overlay_visual_proof(
     presentation_review_pack = None
     if (
         proof_profile_data.get("proof_profile")
-        in {
-            ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE,
-            ED10Y_CANDIDATE2_CARRY_FORWARD_PROFILE,
-            ED10Z_TINY_RENDER_PATH_NEARER_PROBE_PROFILE,
-        }
+        == ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE
     ):
         presentation_review_pack = _subtitle_presentation_review_pack(
             report=report,
@@ -1204,11 +718,7 @@ def _build_cut_proof(
                 presentation_items,
                 duration,
                 include_multiline_wrap_evidence=proof_profile_id
-                in {
-                    ED10R_KEIFONT_DENSE_STRESS_PROOF_PROFILE,
-                    ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE,
-                }
-                or _is_candidate2_lead_probe_profile(proof_profile_id),
+                == ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE,
             ),
             ffmpeg_path=render_result.ffmpeg_path,
             runner=runner,
@@ -1226,11 +736,7 @@ def _build_cut_proof(
                 base=base,
                 runner=runner,
             )
-            if proof_profile_id
-            in {
-                ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE,
-            }
-            or _is_candidate2_lead_probe_profile(proof_profile_id)
+            if proof_profile_id == ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE
             else []
         )
         return _cut_report(
@@ -1616,13 +1122,7 @@ def _font_visual_evidence_readback(
     resolved = str(route.get("resolved") or "")
     font_file_status = str(route.get("font_file_status") or "")
     resolved_font_file = route.get("resolved_font_file")
-    requires_keifont = profile in {
-        ED10P_KEIFONT_LEAD_REPRESENTATIVE_PROOF_PROFILE,
-        ED10R_KEIFONT_DENSE_STRESS_PROOF_PROFILE,
-        ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE,
-        ED10Y_CANDIDATE2_CARRY_FORWARD_PROFILE,
-        ED10Z_TINY_RENDER_PATH_NEARER_PROBE_PROFILE,
-    }
+    requires_keifont = profile == ED10W_SUBTITLE_PRESENTATION_REVIEW_PACK_PROFILE
     valid_keifont = (
         requested == "Keifont"
         and resolved == "Keifont"
@@ -4702,11 +4202,7 @@ def _subtitle_presentation_review_pack(
         "source_previous_artifact_id": report.get("source_previous_artifact_id"),
         "created_at": _now(),
         "episode_id": report.get("episode_id"),
-        "axis": (
-            "tiny_render_path_nearer_probe"
-            if _is_tiny_render_path_probe_profile(report.get("proof_profile"))
-            else "bounded_decoration_adjustment + render_path_readiness"
-        ),
+        "axis": "bounded_decoration_adjustment + render_path_readiness",
         "state": _subtitle_presentation_pack_state(report),
         "target_cuts": report.get("target_cuts") or [],
         "review_consumption": _subtitle_presentation_review_consumption(report),
@@ -4811,79 +4307,25 @@ def _subtitle_presentation_review_surface_layout_debt(
 
 
 def _subtitle_presentation_pack_state(report: dict[str, Any]) -> str:
-    if _is_tiny_render_path_probe_profile(report.get("proof_profile")):
-        return "tiny_render_path_nearer_probe_ready"
-    if report.get("proof_profile") == ED10Y_CANDIDATE2_CARRY_FORWARD_PROFILE:
-        return "candidate2_carry_forward_ready"
     return "one_pass_review_pending"
 
 
 def _subtitle_presentation_review_consumption(report: dict[str, Any]) -> dict[str, Any]:
-    if not _is_candidate2_lead_probe_profile(report.get("proof_profile")):
-        return {
-            "latest_review_consumed": False,
-            "user_review_required_now": True,
-            "same_candidate_comparison_review_allowed": True,
-        }
-    review_memory = report.get("review_memory") or {}
     return {
-        "latest_review_consumed": True,
-        "source_review": review_memory.get("latest_freeform_review_summary"),
-        "lead_candidate": ED10W_CANDIDATE2_BADGE_PRESSURE_ID,
-        "fallback_reference": ED10W_CANDIDATE0_BASELINE_ID,
-        "held_references": [
-            ED10W_CANDIDATE1_LIGHTER_OUTLINE_ID,
-            ED10W_CANDIDATE3_BALANCED_ID,
-        ],
-        "user_review_required_now": False,
-        "same_candidate_comparison_review_allowed": False,
-        "review_card_reemitted": False,
-        "tiny_render_path_nearer_probe_completed": _is_tiny_render_path_probe_profile(
-            report.get("proof_profile")
-        ),
+        "latest_review_consumed": False,
+        "user_review_required_now": True,
+        "same_candidate_comparison_review_allowed": True,
     }
 
 
 def _subtitle_presentation_lead_fallback_readback(
     report: dict[str, Any],
 ) -> dict[str, Any]:
-    if not _is_candidate2_lead_probe_profile(report.get("proof_profile")):
-        return {
-            "lead_candidate": None,
-            "fallback_reference": None,
-            "held_references": [],
-            "status": "not_promoted_yet",
-        }
     return {
-        "status": (
-            "candidate2_promoted_to_tiny_render_path_nearer_probe_lead"
-            if _is_tiny_render_path_probe_profile(report.get("proof_profile"))
-            else "candidate2_promoted_to_provisional_bounded_decoration_lead"
-        ),
-        "lead_candidate": {
-            "candidate_number": 2,
-            "candidate_id": ED10W_CANDIDATE2_BADGE_PRESSURE_ID,
-            "label": "SPK badge / label pressure adjustment",
-            "reason": "latest review says Candidate 0 and Candidate 2 are acceptable/good",
-        },
-        "fallback_reference": {
-            "candidate_number": 0,
-            "candidate_id": ED10W_CANDIDATE0_BASELINE_ID,
-            "label": "current passed baseline reference",
-            "reason": "latest review keeps Candidate 0 acceptable as fallback/reference",
-        },
-        "held_references": [
-            {
-                "candidate_number": 1,
-                "candidate_id": ED10W_CANDIDATE1_LIGHTER_OUTLINE_ID,
-                "reason": "too_thin_compared_with_0_and_2",
-            },
-            {
-                "candidate_number": 3,
-                "candidate_id": ED10W_CANDIDATE3_BALANCED_ID,
-                "reason": "too_thin_compared_with_0_and_2",
-            },
-        ],
+        "lead_candidate": None,
+        "fallback_reference": None,
+        "held_references": [],
+        "status": "not_promoted_yet",
     }
 
 
@@ -4891,36 +4333,6 @@ def _subtitle_presentation_review_card(report: dict[str, Any]) -> dict[str, Any]
     artifact_id = str(
         report.get("artifact_id") or "clip-ed10w-subtitle-presentation-review-pack-001"
     )
-    if _is_candidate2_lead_probe_profile(report.get("proof_profile")):
-        is_ed10z = _is_tiny_render_path_probe_profile(report.get("proof_profile"))
-        return {
-            "target": artifact_id,
-            "status": "withheld_latest_review_already_consumed",
-            "action_type": "NO_REVIEW_CARD_REVIEW_CONSUMED",
-            "axis": (
-                "tiny_render_path_nearer_probe"
-                if is_ed10z
-                else "candidate2_carry_forward + render_path_nearer_probe"
-            ),
-            "reason": (
-                "Candidate 2 has already been carried forward and this ED-10z "
-                "surface only records the tiny render-path-nearer probe; "
-                "repeating the same Candidate 0-3 review is disallowed."
-                if is_ed10z
-                else "The latest freeform review already selected Candidate 2 as "
-                "lead and kept Candidate 0 as fallback; repeating the same "
-                "Candidate 0-3 review is disallowed."
-            ),
-            "not_asking": [
-                "Candidate 0-3 comparison review",
-                "general Keifont acceptance",
-                "cut_002 / cut_003 review",
-                "same cut_008 dense/multiline pass",
-                "production subtitle design acceptance",
-            ],
-            "input_mode": "none",
-            "completion_signal": "review memory consumed; proceed from Candidate 2 lead",
-        }
     return {
         "target": artifact_id,
         "status": "emitted_nonredundant_new_axis",
@@ -4960,29 +4372,9 @@ def _subtitle_presentation_review_card(report: dict[str, Any]) -> dict[str, Any]
 def _subtitle_presentation_operator_observation_card(
     report: dict[str, Any],
 ) -> dict[str, Any]:
-    if not _is_candidate2_lead_probe_profile(report.get("proof_profile")):
-        return {
-            "status": "not_needed_review_card_emitted",
-            "reason": "ED-10w still needs one bounded presentation review.",
-        }
-    is_ed10z = _is_tiny_render_path_probe_profile(report.get("proof_profile"))
     return {
-        "status": "no_user_action_required",
-        "reason": (
-            "Latest user review is already consumed; this ED-10z surface records "
-            "the tiny diagnostic render-path-nearer probe, not another decision "
-            "request."
-            if is_ed10z
-            else "Latest user review is already consumed; this surface is a "
-            "carry-forward/readback and tiny diagnostic probe, not another "
-            "Candidate 0-3 review request."
-        ),
-        "observe": [
-            "Candidate 2 is the provisional bounded-decoration lead",
-            "Candidate 0 remains fallback/reference",
-            "Candidate 1 and Candidate 3 are held because they read too thin",
-            "production/public/rights gates remain closed",
-        ],
+        "status": "not_needed_review_card_emitted",
+        "reason": "ED-10w still needs one bounded presentation review.",
     }
 
 
@@ -4997,7 +4389,7 @@ def _subtitle_presentation_candidate_visual_evidence(
     artifacts = cut_results[0].get("generated_artifacts") or {}
     visuals = artifacts.get("ed10w_candidate_visuals") or []
     return [
-        _with_ed10y_candidate_role(item, report=report)
+        item
         for item in visuals
         if isinstance(item, dict)
     ]
@@ -5008,7 +4400,7 @@ def _subtitle_presentation_candidate_delta_readback(
 ) -> list[dict[str, Any]]:
     visuals = _subtitle_presentation_candidate_visual_evidence(report)
     return [
-        _with_ed10y_candidate_role(item["style_delta_readback"], report=report)
+        item["style_delta_readback"]
         for item in visuals
         if isinstance(item.get("style_delta_readback"), dict)
     ]
@@ -5051,62 +4443,7 @@ def _subtitle_presentation_pack_evidence(report: dict[str, Any]) -> dict[str, An
 
 def _bounded_decoration_candidates(report: dict[str, Any]) -> list[dict[str, Any]]:
     style = report.get("style_parameters") or {}
-    return [
-        _with_ed10y_candidate_role(candidate, report=report)
-        for candidate in _ed10w_bounded_decoration_candidates(style=style)
-    ]
-
-
-def _with_ed10y_candidate_role(
-    item: dict[str, Any],
-    *,
-    report: dict[str, Any],
-) -> dict[str, Any]:
-    if not _is_candidate2_lead_probe_profile(report.get("proof_profile")):
-        return item
-    candidate_number = int(item.get("candidate_number") or 0)
-    role = _ed10y_candidate_role(candidate_number)
-    updated = copy.deepcopy(item)
-    updated.update(role)
-    return updated
-
-
-def _ed10y_candidate_role(candidate_number: int) -> dict[str, Any]:
-    roles = {
-        0: {
-            "role_in_current_path": "fallback_reference",
-            "current_path_status": "retained_as_acceptable_fallback",
-            "review_consumed_reason": "Candidate 0 is acceptable/good but no longer the lead",
-            "display_priority": 2,
-        },
-        1: {
-            "role_in_current_path": "held_reference",
-            "current_path_status": "held_too_thin_for_current_path",
-            "review_consumed_reason": "Candidate 1 looked too thin compared with 0 and 2",
-            "display_priority": 3,
-        },
-        2: {
-            "role_in_current_path": "provisional_bounded_decoration_lead",
-            "current_path_status": "promoted_to_candidate2_lead",
-            "review_consumed_reason": "Candidate 2 is acceptable/good and carries the badge-pressure adjustment forward",
-            "display_priority": 1,
-        },
-        3: {
-            "role_in_current_path": "held_reference",
-            "current_path_status": "held_too_thin_for_current_path",
-            "review_consumed_reason": "Candidate 3 looked too thin compared with 0 and 2",
-            "display_priority": 4,
-        },
-    }
-    return roles.get(
-        candidate_number,
-        {
-            "role_in_current_path": "unknown",
-            "current_path_status": "unknown",
-            "review_consumed_reason": "",
-            "display_priority": 99,
-        },
-    )
+    return list(_ed10w_bounded_decoration_candidates(style=style))
 
 
 def _ed10w_bounded_decoration_candidates(
@@ -5209,57 +4546,6 @@ def _ed10w_bounded_decoration_candidates(
 
 def _render_path_decision_card(report: dict[str, Any]) -> dict[str, Any]:
     renderer = report.get("renderer_path_audit") or {}
-    if _is_candidate2_lead_probe_profile(report.get("proof_profile")):
-        is_ed10z = _is_tiny_render_path_probe_profile(report.get("proof_profile"))
-        lead_visual = next(
-            (
-                item
-                for item in _subtitle_presentation_candidate_visual_evidence(report)
-                if int(item.get("candidate_number") or 0) == 2
-            ),
-            {},
-        )
-        return {
-            "status": (
-                "ed10z_tiny_render_path_nearer_probe_completed"
-                if is_ed10z
-                else "candidate2_tiny_render_path_nearer_diagnostic_probe_completed"
-            ),
-            "safe_existing_path_available": True,
-            "current_renderer_path": (
-                renderer.get("renderer_path") or "ffmpeg_libass_diagnostic_overlay"
-            ),
-            "recommended_minimal_next_route": (
-                "separate_production_limitation_lift_or_final_render_path_route"
-                if is_ed10z
-                else "candidate2_probe_completed_no_production_claim"
-            ),
-            "artifact_id": report.get("artifact_id"),
-            "source_previous_artifact_id": report.get("source_previous_artifact_id"),
-            "candidate2_probe": {
-                "candidate_id": ED10W_CANDIDATE2_BADGE_PRESSURE_ID,
-                "source_cut": lead_visual.get("source_cut"),
-                "source_subtitle_id": lead_visual.get("source_subtitle_id"),
-                "video_path": lead_visual.get("video_path"),
-                "image_path": lead_visual.get("image_path"),
-                "crop_images": lead_visual.get("crop_images") or {},
-                "image_status": lead_visual.get("image_status"),
-                "style_delta_readback": lead_visual.get("style_delta_readback") or {},
-            },
-            "next_route": (
-                "open_separate_scope_for_limitation_lift_or_final_render_path_only"
-                if is_ed10z
-                else "production_limitation_lift_or_final_render_path_probe_only_after_explicit_acceptance"
-            ),
-            "explicitly_not_accepted": [
-                "production subtitle design acceptance",
-                "production render acceptance",
-                "creative acceptance",
-                "rights clearance",
-                "publishing acceptance",
-                "public-use permission",
-            ],
-        }
     return {
         "status": "decision_card_included_no_production_claim",
         "safe_existing_path_available": True,
@@ -5302,13 +4588,7 @@ def _subtitle_presentation_review_pack_html(pack: dict[str, Any]) -> str:
     candidate_delta_readback = pack.get("candidate_delta_readback") or []
     review_card = pack.get("review_card") or {}
     render_card = pack.get("render_path_readiness") or {}
-    pack_state = str(pack.get("state") or "")
-    if pack_state == "tiny_render_path_nearer_probe_ready":
-        title = "Tiny Render-Path Nearer Probe"
-    elif pack_state == "candidate2_carry_forward_ready":
-        title = "Candidate 2 Carry-Forward Pack"
-    else:
-        title = "Subtitle Presentation Review Pack"
+    title = "Subtitle Presentation Review Pack"
     baseline_frame = evidence.get("baseline_frame")
     multiline_frame = evidence.get("multiline_screenshot")
     candidate_rows = "\n".join(
@@ -5358,7 +4638,6 @@ def _subtitle_presentation_review_pack_html(pack: dict[str, Any]) -> str:
     )
     layout_debt_section = _subtitle_presentation_layout_debt_section_html(pack)
     review_action_section = _subtitle_presentation_review_action_section_html(pack)
-    lead_summary = _subtitle_presentation_lead_summary_html(pack)
     return f"""<!doctype html>
 <html lang="ja">
 <head>
@@ -5406,7 +4685,7 @@ def _subtitle_presentation_review_pack_html(pack: dict[str, Any]) -> str:
     <p class="warning">Diagnostic review only. This page does not approve production subtitle design, production render, creative use, rights, publishing, or public use.</p>
   </section>
 {review_action_section}
-{lead_summary}
+
 {layout_debt_section}
   <section>
     <h2>Evidence</h2>
@@ -5456,20 +4735,6 @@ def _subtitle_presentation_review_action_section_html(pack: dict[str, Any]) -> s
     not_asking = "\n".join(
         f"<li>{escape(str(item))}</li>" for item in review_card.get("not_asking") or []
     )
-    if _is_candidate2_lead_probe_state(pack.get("state")):
-        observation = pack.get("operator_observation_card") or {}
-        observe = "\n".join(
-            f"<li>{escape(str(item))}</li>" for item in observation.get("observe") or []
-        )
-        return f"""  <section>
-    <h2>Review Consumed / Operator Observation</h2>
-    <p><strong>Status:</strong> {escape(str(review_card.get("status") or ""))}</p>
-    <p>{escape(str(review_card.get("reason") or observation.get("reason") or ""))}</p>
-    <h3>Current readback</h3>
-    <ul>{observe}</ul>
-    <h3>Not asking</h3>
-    <ul>{not_asking}</ul>
-  </section>"""
     decides = "\n".join(
         f"<li>{escape(str(item))}</li>"
         for item in review_card.get("what_this_review_decides") or []
@@ -5507,69 +4772,7 @@ def _subtitle_presentation_layout_debt_section_html(pack: dict[str, Any]) -> str
   </section>"""
 
 
-def _subtitle_presentation_lead_summary_html(pack: dict[str, Any]) -> str:
-    if not _is_candidate2_lead_probe_state(pack.get("state")):
-        return ""
-    readback = pack.get("lead_fallback_readback") or {}
-    visuals = {
-        int(item.get("candidate_number") or 0): item
-        for item in pack.get("candidate_visual_evidence") or []
-        if isinstance(item, dict)
-    }
-    lead = readback.get("lead_candidate") or {}
-    fallback = readback.get("fallback_reference") or {}
-    held = readback.get("held_references") or []
-    held_items = "\n".join(
-        "<li>"
-        f"Candidate {escape(str(item.get('candidate_number')))} / "
-        f"{escape(str(item.get('candidate_id') or ''))}: "
-        f"{escape(str(item.get('reason') or ''))}"
-        "</li>"
-        for item in held
-        if isinstance(item, dict)
-    )
-    return f"""  <section>
-    <h2>Candidate 2 Lead / Candidate 0 Fallback</h2>
-    <div class="lead-grid">
-{_subtitle_presentation_lead_tile_html(lead, visuals.get(2), role="Lead")}
-{_subtitle_presentation_lead_tile_html(fallback, visuals.get(0), role="Fallback")}
-    </div>
-    <h3>Held references</h3>
-    <ul>{held_items}</ul>
-  </section>"""
-
-
-def _subtitle_presentation_lead_tile_html(
-    readback: dict[str, Any],
-    visual: dict[str, Any] | None,
-    *,
-    role: str,
-) -> str:
-    crop_images = (visual or {}).get("crop_images") or {}
-    crops = _subtitle_presentation_candidate_crop_images_html(crop_images)
-    return (
-        '      <article class="lead-tile">'
-        f"<h3>{escape(role)}: Candidate {escape(str(readback.get('candidate_number') or ''))}</h3>"
-        f"<p>{escape(str(readback.get('label') or readback.get('candidate_id') or ''))}</p>"
-        f"<p class=\"candidate-change\">{escape(str(readback.get('reason') or ''))}</p>"
-        f"{crops}"
-        "</article>"
-    )
-
-
 def _subtitle_presentation_candidate_visual_intro(pack: dict[str, Any]) -> str:
-    if pack.get("state") == "tiny_render_path_nearer_probe_ready":
-        return (
-            "Candidate 2 is the lead treatment passed through the current "
-            "diagnostic render path. Candidate 0 remains fallback/reference; "
-            "Candidate 1 and Candidate 3 stay held from the consumed review."
-        )
-    if pack.get("state") == "candidate2_carry_forward_ready":
-        return (
-            "Candidate 2 is the lead treatment and Candidate 0 is the fallback "
-            "reference. Compact crops are shown first; full-frame context is "
-            "available at a larger size inside each details block."
-        )
     return (
         "Same cut/cue comparison for the bounded decoration candidates. Compact "
         "crops are the default evidence; full-frame context stays behind "
