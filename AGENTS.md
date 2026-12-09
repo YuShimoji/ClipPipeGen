@@ -142,4 +142,4 @@ cross-project 作業の冒頭 1 行 scope 宣言 (例: `Scope: NLMYTGen / Writin
 
 共通の開発思想は `~/.claude/docs/ops/principles.md`（正本は Recordinator の `docs/PRINCIPLES.md`）。文書・作業場所を増やす前に読む。
 
-growth-baseline: files=309 md=48 worktrees=9
+growth-baseline: files=324 md=51 worktrees=9

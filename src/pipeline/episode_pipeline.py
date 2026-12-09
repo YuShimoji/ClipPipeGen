@@ -33,7 +33,7 @@ def build_pipeline_status(ep_dir: Path, base: Path, status: dict[str, Any]) -> d
         _subtitles_stage(status),
         _render_stage(ep_dir, base),
         _nle_export_stage(ep_dir, base),
-        _thumbnail_stage(status),
+        _thumbnail_stage(status, ep_dir, base),
         _file_stage(
             ep_dir,
             base,
@@ -140,7 +140,7 @@ def _source_media_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
     else:
         state = "ready"
         detail = f"kinds={','.join(sorted(kinds))}; fetch_receipts={len(receipts)}"
-    return _stage(
+    stage = _stage(
         "source_media",
         "Source media",
         state,
@@ -149,6 +149,15 @@ def _source_media_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
         detail=detail,
         evidence=evidence,
     )
+    stage["materials"] = [
+        {
+            "id": entry.get("id"),
+            "kind": entry.get("kind"),
+            "path": str(entry.get("file_path") or "").replace("\\", "/"),
+        }
+        for entry in entries
+    ]
+    return stage
 
 
 def _transcript_stage(status: dict[str, Any]) -> dict[str, Any]:
@@ -272,7 +281,7 @@ def _nle_export_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
     )
 
 
-def _thumbnail_stage(status: dict[str, Any]) -> dict[str, Any]:
+def _thumbnail_stage(status: dict[str, Any], ep_dir: Path, base: Path) -> dict[str, Any]:
     thumb = status.get("thumbnail") or {}
     artifacts = status.get("artifacts") or {}
     result = artifacts.get("thumbnail_patch_result") or {}
@@ -284,13 +293,23 @@ def _thumbnail_stage(status: dict[str, Any]) -> dict[str, Any]:
     else:
         state = "missing"
     evidence = [a["path"] for a in (inp, result) if a.get("exists")]
+    detail = "patch result present" if result.get("exists") else ("input present; patch not run" if inp.get("exists") else "")
+    export = ep_dir / "thumbnail_export.json"
+    if export.is_file():
+        evidence.append(_display(export, base))
+        exported = _load_json(export)
+        image = (exported.get("output_image") or {}) if isinstance(exported.get("output_image"), dict) else {}
+        if exported.get("errors"):
+            detail = f"{detail}; finalize-thumbnail reported errors".strip("; ")
+        elif image:
+            detail = f"{detail}; final image {image.get('width')}x{image.get('height')}".strip("; ")
     return _stage(
         "thumbnail",
         "Thumbnail patch",
         state,
-        feature_ids=["TH-01"],
-        next_command="patch-thumbnail",
-        detail="patch result present" if result.get("exists") else ("input present; patch not run" if inp.get("exists") else ""),
+        feature_ids=["TH-01", "TH-02"],
+        next_command="patch-thumbnail / finalize-thumbnail",
+        detail=detail,
         evidence=evidence,
     )
 

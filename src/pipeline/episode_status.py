@@ -39,6 +39,7 @@ def build_episode_status(
     episode_dir: str | Path,
     base_dir: str | Path = ".",
     bridge_config_path: str | Path = bridge.CONFIG_PATH_DEFAULT,
+    include_pack: bool = True,
 ) -> dict[str, Any]:
     """Return a compact status object for one episode directory."""
     base = Path(base_dir)
@@ -93,8 +94,41 @@ def build_episode_status(
     status["operator_review"] = _operator_review_status(ep_dir, base, status)
     status["final_cut_decision"] = _final_cut_decision_status(ep_dir, base)
     status["pipeline"] = build_pipeline_status(ep_dir, base, status)
+    status["decisions"] = _decision_receipts_status(ep_dir, base)
+    if include_pack:
+        status["episode_pack"] = _episode_pack_status(ep_dir, base)
     status["next_action"] = _choose_next_action(status)
     return status
+
+
+def _decision_receipts_status(ep_dir: Path, base: Path) -> list[dict[str, Any]]:
+    """SH-11 receipts under review/decisions/, each re-verified (current / stale / invalid)."""
+    from .episode_pack import DECISIONS_DIR, collect_decisions
+
+    if not (ep_dir / DECISIONS_DIR).is_dir():
+        return []
+    return collect_decisions(ep_dir, base)
+
+
+def _episode_pack_status(ep_dir: Path, base: Path) -> dict[str, Any]:
+    """SH-02 readback: is there an episode_pack.json and is it still current?"""
+    from .episode_pack import PACK_FILENAME, EpisodePackError, validate_episode_pack
+
+    pack_path = ep_dir / PACK_FILENAME
+    if not pack_path.is_file():
+        return {"state": "missing", "path": _display_path(pack_path, base)}
+    try:
+        result = validate_episode_pack(pack_path=pack_path, base_dir=base)
+    except EpisodePackError as exc:
+        return {"state": "invalid", "path": _display_path(pack_path, base), "reason": str(exc)}
+    return {
+        "state": result["state"],
+        "path": _display_path(pack_path, base),
+        "reason": result.get("reason"),
+        "generated_at": result.get("generated_at"),
+        "changes": result.get("changes") or [],
+        "completeness": result.get("completeness"),
+    }
 
 
 def _artifact(path: Path, base: Path) -> dict[str, Any]:
