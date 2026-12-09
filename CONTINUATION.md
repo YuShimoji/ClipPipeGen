@@ -16,17 +16,17 @@ rights_approval: not_granted
 production_acceptance: false
 public_use: false
 upload_attempted: false
-next_action: restore_exact_s2_review_package_then_obtain_human_editorial_verdict
+next_action: run_seven_system_sessions_then_collect_proposed_approval
 ---
 
 # CONTINUATION — ClipPipeGen
 
-最終確認: 2026-12-08（判断を要さない文書のずれを直し、D1・D4・D5 を Recordinator に起票した。それ以外は 12/05 から変化なし）
+最終確認: 2026-12-09（D5 に本人回答。完成の定義を private upload までに確定し、系統別の評価・開発セッションを起動した）
 
 ## 目標と完成条件
 
 VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ・投稿の4レーンの半自動化）。成功定義 v1 は [CLAUDE.md](CLAUDE.md)、現スライスの詳細は [docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md](docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md)。
-再始動の完成条件: P0 で main を 1 本の基準にし、P1〜P2 で S2（`clip-s2-subaru-evidence-linked-comparison-v1-002`）の人間判定を `record-evidence-linked-comparison-decision` で記録する。そのあと P3 で次の制作形式を選ぶ。
+再始動の完成条件: P0 で main を 1 本の基準にし、P1〜P2 で S2（`clip-s2-subaru-evidence-linked-comparison-v1-002`）の人間判定を `record-evidence-linked-comparison-decision` で記録する。そのあと P3 で次の制作形式を選ぶ。プロジェクト全体の完成条件は、1 episode が YouTube private upload と receipt まで通ること（D5、2026-12-09）。
 
 ## 現在地
 
@@ -34,6 +34,8 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 - P0 で直したこと: 状態文書を本書 1 本にした（`CURRENT_HANDOFF`・`SUPERVISOR_STATUS_REPORT`・dashboard は削除）。[docs/FEATURE_REGISTRY.md](docs/FEATURE_REGISTRY.md) の文字化け（2026-06-25 の `c18281b` 由来、117 行）を壊れる前の版から復元した。未統合ブランチの ID 重複は ED-17・ED-18 の `hold` 行として登録した。
 - S2: コード・試験は揃っている。exact review package（MP4 SHA `a959dc50…c72d00f`）は source host（Thank）でだけ検証済みで、この端末の `episodes/` には無い。
 - 権限: rights / production / public / monetized / upload はすべて未承認。OUT-13 Candidate 005 は M6 deny の読み取り専用 archive。
+- 完成の定義（D5、本人回答 2026-12-09）: 元動画→素材→rights 記録→編集→字幕→render→サムネ→YouTube **private** upload と receipt が 1 episode で通る状態。proposed 機能は計画提示後に本人が承認した分だけ approved にして実装する。
+- 進行中（2026-12-09〜）: 完成に必要な 11 系統を 7 セッション（rights-publish / source-transcript / editorial-forms / subtitle-render / thumbnail / episode-gui / platform-health）で評価・計画・実装中。各セッションは自分のワークツリーとブランチで作業し、本書・REGISTRY・AGENTS・CLAUDE・AUTOMATION_BOUNDARY・INVARIANTS は調整役だけが書く。Recordinator 親 Task `f33a4df6-15e6-592e-bfec-789691aab0f6`。
 
 ## 判断待ち
 
@@ -41,11 +43,11 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 |---|---|---|---|---|---|
 | D1 | S2 の exact review package をどう用意するか | A: Thank で `build-private-artifact-transfer` → この端末で `verify-private-artifact-transfer` / B: 素材を再取得し、新しい identity で再生成する | A は identity と検証済み hash を保てる。B は SHA が変わり、検証を取り直す | P1・P2 | `01M9AJ341FCCTZ8Y638J4R3W89`（d1） |
 | D4 | 統合済みブランチ（`docs/continuation-md-20261204`・`codex/s2-…`・`codex/s1-…` 2 本・`codex/sh10-…`・`slim/docs-cleanup` と `D:\wt-cpg`・`integrate/single-baseline-20261205`）を削除してよいか | A: 削除する / B: 残す | A なら残るブランチが保留レーン（ED-17・ED-18）と古い試作だけになる | ブランチの整理 | 同上（d4） |
-| D5 | 再始動の目標 | 制作形式の検証を続ける（ED-14〜） / 公開を目指す（INT-01・PB-*） / 保留レーン（ED-17・ED-18）を再開する | 公開を目指すなら rights gate が主なボトルネックになる | P3 | 同上（d5、任意） |
 
 ## 次の一手
 
-- 本人: Recordinator の「回答待ち」で D1・D4（必須）と D5（任意）に答える。D1 を選ぶ。A なら Thank で S2 package の transfer ZIP と receipt を作り、この端末へ渡す（手順は [docs/PRIVATE_ARTIFACT_TRANSFER.md](docs/PRIVATE_ARTIFACT_TRANSFER.md)）。
+- Claude（調整役）: 7 系統セッションの返却を照合し、proposed 機能の承認表を本人へ出す。承認分を各セッションへ実装に回し、ブランチ統合は本人確認のうえ行う。
+- 本人: Recordinator の「回答待ち」で D1・D4 に答える（D5 は 12/09 にチャットで回答済み）。D1 を選ぶ。A なら Thank で S2 package の transfer ZIP と receipt を作り、この端末へ渡す（手順は [docs/PRIVATE_ARTIFACT_TRANSFER.md](docs/PRIVATE_ARTIFACT_TRANSFER.md)）。
 - Claude: D1 の後、verify・manifest・tree digest・MP4 SHA・ffprobe を確かめて review UI を起動する。終了条件: 本人の判定が exact artifact に記録される。
 - Claude: D4 が A なら削除前に差分を確かめて削除し、AGENTS.md の growth-baseline を実測値へ直す。
 
