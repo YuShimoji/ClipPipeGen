@@ -1,4 +1,4 @@
-﻿# Feature Registry
+# Feature Registry
 
 ## Current slice registration
 
@@ -92,9 +92,9 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
 | INT-01 | YouTube OAuth（desktop loopback＋PKCE）`youtube-auth` | in_progress | 認可 URL 生成・state 検証・code 交換・refresh・token の repo 外保存・`--status`（期限、Testing 7 日の警告）。fake で試験、実認可は本人。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `20a1775`）、残: 本人の OAuth 認可と実 upload |
-| INT-02i | `fetch-source-subtitles`（yt-dlp の更新を含む） | in_progress | yt-dlp -J で手動/自動字幕を判定し json3 を `materials/<id>/` へ取得、receipt・sidecar・ledger kind=subtitle_track。`import-subtitle-track` が台帳から caption_kind を読む。JP pilot（手動）と配信アーカイブ（自動）で取得→取込→validate OK→字幕案>0・重なり 0。yt-dlp 2026.03.17 は長尺アーカイブで 403 のため更新を含む。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `d87d86d`）、残: 本人のダウンロード承認と実測 |
-| INT-04 | bg_removal API 呼び出し | in_progress | INT-03 の能動版。provider / 入出力 / receipt を integration として実装。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `4fa6a1a`）、残: 本人のダウンロード承認と実測 |
-| INT-05 | whisper.cpp STT adapter | in_progress | Vosk 以外の STT engine 接続。`src/integrations/stt/` に adapter。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `7373402`）、残: 本人のダウンロード承認と実測 |
+| INT-02i | `fetch-source-subtitles`（yt-dlp の更新を含む） | done | yt-dlp -J で手動/自動字幕を判定し json3 を `materials/<id>/` へ取得、receipt・sidecar・ledger kind=subtitle_track。`import-subtitle-track` が台帳から caption_kind を読む。JP pilot（手動）と配信アーカイブ（自動）で取得→取込→validate OK→字幕案>0・重なり 0。yt-dlp 2026.03.17 は長尺アーカイブで 403 のため更新を含む。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `d87d86d`）。実測（12/09、yt-dlp 2026.12.06）: 長尺アーカイブの 403 解消、1h45m 音声全編 30 秒・1080p60 映像 2 分区間 83 秒 |
+| INT-04 | bg_removal API 呼び出し | done | INT-03 の能動版。provider / 入出力 / receipt を integration として実装。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `4fa6a1a`・`2dce9db`）。実測（12/09、rembg 2.0.90＋isnet-anime）: 1080p フレーム 77 秒 |
+| INT-05 | whisper.cpp STT adapter | in_progress | Vosk 以外の STT engine 接続。`src/integrations/stt/` に adapter。根拠: 本人回答 2026-12-09。実装済み（commit `7373402`・`2dce9db`・`0bf53e1`）。実測（12/09、b5907＋large-v3-turbo-q5_0＋Silero VAD）: JP pilot の CER 0.483（Vosk 0.762、目標 0.25 未達。正解の手動字幕が逐語でないため測り方を本人判断）、長尺 52 分で 1453 segment。残: CER の測り方の決定、render 系 REAL_TRANSCRIPT_SOURCES への追加（subtitle-render） |
 
 ### Output / Render
 
