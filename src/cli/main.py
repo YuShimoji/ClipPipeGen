@@ -13,6 +13,8 @@ Subcommands:
     patch-thumbnail          Apply thumbnail_patch_input end-to-end (rights readback + material + NLMYTGen patch).
     finalize-thumbnail       TH-02: validate/re-encode a YMM4-exported still to YouTube thumbnail requirements.
     status-episode           Summarize one episode's Slice 1 artifact status for the GUI MVP.
+    record-decision          SH-11: bind one human verdict to exact subject SHA-256s in an immutable receipt.
+    verify-decision          SH-11: re-hash a decision receipt's subjects (current / stale / invalid).
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
     validate-edit-pack       Validate edit_pack.json against schema v1.
@@ -86,6 +88,7 @@ from __future__ import annotations
 import sys
 from typing import Callable
 
+from . import record_decision
 from . import (
     add_cut_candidate,
     apply_boundary_recommendation,
@@ -241,6 +244,8 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "generate-subtitles": generate_subtitles.run,
     "export-nle": export_nle.run,
     "build-local-preview-pack": build_local_preview_pack.run,
+    "record-decision": record_decision.run,
+    "verify-decision": record_decision.run_verify,
 }
 
 def main(argv: list[str] | None = None) -> int:
