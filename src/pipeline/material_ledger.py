@@ -30,6 +30,7 @@ VALID_KINDS = {
     "bgm",
     "se",
     "attribution_text",
+    "subtitle_track",
     "other",
 }
 
@@ -40,6 +41,7 @@ VALID_INTENDED_USES = {
     "editing_audio",
     "editing_video",
     "description_text",
+    "transcript_source",
     "reference_only",
 }
 

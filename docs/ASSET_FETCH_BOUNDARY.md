@@ -1,4 +1,4 @@
-# Asset Fetch Boundary — INT-02b / INT-02c / INT-02d / INT-02e / INT-02f / INT-02g / INT-02h
+# Asset Fetch Boundary — INT-02b / INT-02c / INT-02d / INT-02e / INT-02f / INT-02g / INT-02h / INT-02i
 
 INT-02b は **spec only**。実 downloader は実装しない。目的は、yt-dlp / FFmpeg を `asset_fetch` integration の内側に閉じ込め、Editing core / STT / GUI に漏らさないこと。OUT-01 以降の diagnostic render は `src/integrations/render/` に分離し、asset_fetch には入れない。
 
@@ -12,7 +12,9 @@ INT-02f は `fetch-source-video --mode local-media-video` を追加し、既存�
 
 INT-02g は **spec only**。`yt-dlp-video` の URL source video fetch contract を仕様化するが、yt-dlp 実行、network fetch、CLI mode 追加は行わない。詳細は [YTDLP_VIDEO_SPEC.md](YTDLP_VIDEO_SPEC.md) を正本とする。
 
-INT-02h は INT-02g の contract に従い、`fetch-source-video --mode yt-dlp-video` を source video URL fetch のみに限定して実装済み。yt-dlp は `src/integrations/asset_fetch/yt_dlp_video.py` 内で URL から `source_video.<ext>` を取得し、許容 container（mp4 / mkv / webm）外は failure cleanup する。FFprobe は metadata readback のみ。FFmpeg normalize は使わず、yt-dlp 出力をそのまま source_video として保存する。default format selector は `bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b`（映像と音声の別 stream を yt-dlp が `--merge-output-format mp4/mkv` で stream copy 結合する。2026-12-09 に YouTube が単一ファイル形式へ HTTP 403 を返すことを確認し、旧 default `bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b`（別 stream を stream copy 結合） から変更）、CLI `--format-selector` で operator が上書き可。archive.org `BigBuckBunny_124` で actual operator URL smoke 完了済み。
+INT-02h は INT-02g の contract に従い、`fetch-source-video --mode yt-dlp-video` を source video URL fetch のみに限定して実装済み。yt-dlp は `src/integrations/asset_fetch/yt_dlp_video.py` 内で URL から `source_video.<ext>` を取得し、許容 container（mp4 / mkv / webm）外は failure cleanup する。FFprobe は metadata readback のみ。FFmpeg normalize は使わず、yt-dlp 出力をそのまま source_video として保存する。default format selector は `bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b`（映像と音声の別 stream を yt-dlp が `--merge-output-format mp4/mkv` で stream copy 結合する。2026-12-09 に YouTube が単一ファイル形式へ HTTP 403 を返すことを確認し、旧 default `best[ext=mp4]/best[ext=mkv]/best[ext=webm]/best` から変更）、CLI `--format-selector` で operator が上書き可。archive.org `BigBuckBunny_124` で actual operator URL smoke 完了済み。
+
+INT-02i（2026-12-09）は `fetch-source-subtitles` を追加し、URL の字幕トラック 1 本だけを JSON3 で取得して素材登録する。実装は `src/integrations/asset_fetch/yt_dlp_subtitles.py`。手順は (1) `yt-dlp --no-playlist --skip-download -J` で `subtitles`（手動）と `automatic_captions`（自動・ASR）を一覧し、(2) `--prefer manual|auto|manual-only|auto-only`（既定 manual）と `--lang`（既定 ja）で 1 本選び（手動は `ja` → `ja-*`、自動は `ja-orig` → `ja`。`live_chat` は除外）、(3) `--skip-download --write-subs|--write-auto-subs --sub-langs ^<key>$ --sub-format json3` で取得する。映像・音声はダウンロードしない（receipt の `media_downloaded=false`）。出力は `materials/<id>/source_subtitles.<key>.json3`・`sidecar.json`（`subtitle_track` readback）・`fetch_receipt.json`（一覧・選択・コマンド要約・rollback）で、台帳には `kind="subtitle_track"`・`subkind="youtube_json3_<manual|auto>"`・`intended_uses=["transcript_source"]` で登録する。自動トラックには ASR である旨の warning を付ける。取込は `import-subtitle-track --subtitle-material-id <id>` が台帳の `caption_kind` を使う。2026-12-09 に公式切り抜き（手動 ja、105 events）と 1h45m 配信アーカイブ（自動 ja-orig、4210 events → 2014 segments、重なり 0）で実取得と取込を確認済み。
 
 OUT-01 はこの asset_fetch 境界の外側で `render-tiny-proof` を追加し、取得済み source_video / source_audio / edit_pack selected cut から diagnostic rendered artifact を作る。OUT-01c では `edit_pack.subtitles[]` 由来の diagnostic subtitle overlay、OUT-01d では subtitle timing / filter failure detail readback も同じ render integration に閉じ込める。これは asset acquisition ではなく output proof であり、source-video URL fetch、GUI action、production render acceptance、subtitle design acceptance には進まない。
 
@@ -31,6 +33,7 @@ SH-05 local-preview-pack は INT-02 の実 downloader ではない。既存 `fet
 | INT-02f | done | `fetch-source-video --mode local-media-video`。local source video をコピー登録し、FFprobe metadata / receipt / sidecar / ledger readback を確認 |
 | INT-02g | done | `yt-dlp-video` boundary spec only。URL fetch / network / yt-dlp / FFprobe metadata readback / receipt / rights / human / GUI / render / STT の責務を分離。詳細は [YTDLP_VIDEO_SPEC.md](YTDLP_VIDEO_SPEC.md) |
 | INT-02h | done | `fetch-source-video --mode yt-dlp-video`。source video URL fetch のみに限定して実装済み。許容 container は mp4 / mkv / webm、default format selector は `bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b`（別 stream を stream copy 結合）、URL scrub と partial download cleanup を持つ。`source_video.<ext>` / sidecar / receipt / ledger entry を生成し、rights snapshot は `hard_gate=false` / `production_acceptance=false`。archive.org `BigBuckBunny_124` で actual operator URL smoke 完了済み |
+| INT-02i | done | `fetch-source-subtitles`。字幕トラック 1 本（手動または自動字幕）を JSON3 で取得し `subtitle_track` 素材として登録。映像・音声は取得しない |
 
 ## Tool 責務
 

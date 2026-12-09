@@ -67,7 +67,10 @@ JSON。配置は `episodes/<episode_id>/material_ledger.json`、または projec
 | `bgm` | BGM 素材 |
 | `se` | 効果音 |
 | `attribution_text` | 出典テキスト素材 |
+| `subtitle_track` | 元動画の字幕トラック（INT-02i。YouTube JSON3、subkind `youtube_json3_manual` / `youtube_json3_auto`） |
 | `other` | その他（subkind で詳細） |
+
+`subtitle_track` の entry は `subtitle_track` object（`caption_kind` / `track_key` / `language` / `track_name` / `source_format` / `event_count`）を持つ。`import-subtitle-track --subtitle-material-id` はこの `caption_kind` と `hash_sha256` を読む。
 
 ### `source_audio` 標準（INT-02a）
 
@@ -118,6 +121,7 @@ JSON。配置は `episodes/<episode_id>/material_ledger.json`、または projec
 | `editing_bg` | 動画編集中の背景 |
 | `editing_audio` | 動画編集中の音声 |
 | `editing_video` | 動画編集中の映像 source |
+| `transcript_source` | transcript の元データ（字幕トラック等） |
 | `description_text` | 概要欄テキスト |
 | `reference_only` | 参考のみ（最終出力に含めない） |
 
