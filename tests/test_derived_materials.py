@@ -197,3 +197,34 @@ def test_frame_capture_failure_is_reported(tmp_path):
                                    ffmpeg_path="fake", runner=failing)
     with pytest.raises(ffmpeg_frame.FrameCaptureError, match=">= 0"):
         ffmpeg_frame.capture_frame(video=video, at_seconds=-1, output=tmp_path / "f.png", ffmpeg_path="fake")
+
+
+def test_list_and_archive_materials(tmp_path, monkeypatch, capsys):
+    from src.cli import list_materials, remove_material
+
+    episode = _episode(tmp_path, monkeypatch)
+    opaque = _png(tmp_path / "in" / "cut.png", alpha=0)
+    assert receive_bg_removed_image.run(
+        ["--episode-id", "ep_img", "--original-material-id", "src_video", "--material-id", "char_m",
+         "--file", str(opaque)]
+    ) == 0
+    capsys.readouterr()
+    assert list_materials.run(["--episode-id", "ep_img", "--kind", "character_image", "--format", "json"]) == 0
+    listed = json.loads(capsys.readouterr().out)
+    assert [m["id"] for m in listed["materials"]] == ["char_m"]
+    assert listed["materials"][0]["derived_from"] == "src_video"
+
+    assert remove_material.run(["--episode-id", "ep_img", "--material-id", "src_video", "--reason", "wrong clip"]) == 0
+    assert "char_m is derived from src_video" in capsys.readouterr().err
+    assert remove_material.run(["--episode-id", "ep_img", "--material-id", "src_video"]) == 1
+    ledger = load_ledger(episode / "material_ledger.json")
+    assert ledger["materials"][0]["archived"]["reason"] == "wrong clip"
+    assert Path(ledger["materials"][0]["file_path"]).is_file()
+    assert audit_ledger(ledger, base_dir=Path(".")) == []
+
+    capsys.readouterr()
+    assert list_materials.run(["--episode-id", "ep_img", "--format", "json"]) == 0
+    listed = json.loads(capsys.readouterr().out)
+    assert [m["id"] for m in listed["materials"]] == ["char_m"] and listed["archived_hidden"] == 1
+    assert remove_material.run(["--episode-id", "ep_img", "--material-id", "src_video", "--restore"]) == 0
+    assert "archived" not in load_ledger(episode / "material_ledger.json")["materials"][0]
