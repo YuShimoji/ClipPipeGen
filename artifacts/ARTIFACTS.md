@@ -8,6 +8,10 @@ ED-13 / S2 is the active review target: an evidence-linked explainer comparing t
 2026-07-25 Oozora Subaru streams in one frame. Machine validation is complete; human editorial review
 is pending. Its review package is ignored same-machine evidence: Git carries implementation, tests,
 contract and identity only, not source media or the final MP4.
+
+Note: entries below that list `docs/output_layer/`, `docs/style_intent/`, `docs/integration/`,
+`docs/content_planning/` or `tools/` paths describe past work removed in `c1363bf` (2026-11-10).
+Read them with `git show c1363bf^:<path>`; the paths no longer exist in the working tree.
 OUT-13 candidate 005 remains accepted-internal read-only archive evidence whose
 public/monetized path was denied at M6. Candidate 004 has
 the same review-relevant media SHA and inherits the recorded internal dimensions without another full-view gate.

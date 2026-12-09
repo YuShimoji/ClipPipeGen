@@ -36,7 +36,6 @@ ClipPipeGen/
 │   ├── INVARIANTS.md
 │   ├── LANES.md
 │   ├── AUTOMATION_BOUNDARY.md
-│   ├── RUNTIME_STATE.md
 │   ├── FEATURE_REGISTRY.md
 │   ├── FIRST_SLICE.md
 │   └── SCHEMAS/v1/

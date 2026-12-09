@@ -41,7 +41,7 @@ Subcommands:
     build-episode-review-bundle SH-08: existing artifacts -> single diagnostic review bundle.
     build-human-preview-session SH-08: alias for the single human preview session bundle.
     build-external-source-registry HUB-01: local RSS/manual fixtures -> source registry.
-    build-output-layer-gap-report OUT-02: output fixture proof package and gap log.
+    build-evidence-linked-comparison S2: evidence-linked explainer comparison package.
     build-selected-cut-proof OUT-03: one real-local selected-cut playable review proof.
     build-editorial-sequence OUT-04: one real-local ordered multi-cut editorial sequence.
     build-vertical-short-candidate OUT-05: one accepted-timeline internal 1080x1920 candidate.
@@ -254,13 +254,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _print_help() -> None:
-    help_text = __doc__ or ""
-    if "build-evidence-linked-comparison" not in help_text:
-        help_text += (
-            "\n    build-evidence-linked-comparison "
-            "S2: local sources -> concurrent evidence comparison.\n"
-        )
-    print(help_text)
+    print(__doc__ or "")
 
 
 if __name__ == "__main__":
