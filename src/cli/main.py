@@ -11,6 +11,7 @@ Subcommands:
     audit-material-ledger    Integrity check for an episode material_ledger.json.
     audit-thumbnail          Audit YMM4 thumbnail template via NLMYTGen subprocess (read-only).
     patch-thumbnail          Apply thumbnail_patch_input end-to-end (rights readback + material + NLMYTGen patch).
+    finalize-thumbnail       TH-02: validate/re-encode a YMM4-exported still to YouTube thumbnail requirements.
     status-episode           Summarize one episode's Slice 1 artifact status for the GUI MVP.
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
@@ -89,6 +90,7 @@ from . import (
     apply_boundary_recommendation,
     audit_material_ledger,
     audit_thumbnail,
+    finalize_thumbnail,
     build_editorial_sequence,
     build_complete_narrative_short,
     build_real_unused_range_short_minibatch,
@@ -167,6 +169,7 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "audit-material-ledger": audit_material_ledger.run,
     "audit-thumbnail": audit_thumbnail.run,
     "patch-thumbnail": patch_thumbnail.run,
+    "finalize-thumbnail": finalize_thumbnail.run,
     "status-episode": status_episode.run,
     "measure-subtitle-width": measure_subtitle_width.run,
     "init-edit-pack": init_edit_pack.run,
