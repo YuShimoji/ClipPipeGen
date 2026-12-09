@@ -16,6 +16,24 @@ from src.integrations.bg_removal import rembg_adapter
 from src.pipeline.material_ledger import audit_ledger, compute_sha256, load_ledger, register_material, save_ledger, build_skeleton
 
 
+@pytest.fixture(autouse=True)
+def _isolate_installed_tools(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hide real installs (LOCALAPPDATA tools dir, env overrides, PATH) so results do not depend on this machine."""
+
+    import shutil
+
+    from src.integrations.bg_removal import rembg_adapter as _rembg
+    from src.integrations.stt import whisper_cpp_adapter as _wc
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path_factory.mktemp("empty_localappdata")))
+    monkeypatch.delenv(_wc.ENV_BINARY, raising=False)
+    monkeypatch.delenv(_rembg.ENV_BINARY, raising=False)
+    monkeypatch.delenv("U2NET_HOME", raising=False)
+    hidden = set(_wc.BINARY_NAMES) | {"rembg", "rembg.exe"}
+    real_which = shutil.which
+    monkeypatch.setattr(shutil, "which", lambda name, *a, **k: None if name in hidden else real_which(name, *a, **k))
+
+
 def _png(path: Path, *, alpha: int | None) -> Path:
     """2x2 PNG. alpha=None -> RGB (no alpha channel); else RGBA with that alpha on half the pixels."""
 
