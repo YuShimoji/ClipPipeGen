@@ -31,6 +31,8 @@ SAFE_IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 REAL_TRANSCRIPT_SOURCES = {
     ("subtitle_track", "youtube_subtitles"),
     ("vosk", "vosk"),
+    # INT-05 `transcribe-audio --engine whisper-cpp` writes stt.engine/provider = whisper_cpp.
+    ("whisper_cpp", "whisper_cpp"),
 }
 REAL_SUBTITLE_SOURCE_TYPES = {
     "imported_subtitle_track",
