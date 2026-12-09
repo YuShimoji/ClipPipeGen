@@ -928,15 +928,15 @@ def _cut_report(
             "video": cut_paths["video"].exists(),
             "frame": cut_paths["frame"].exists(),
             "sample_frames": {
-                str(extract.get("role") or extract.get("sample_id") or ""): Path(
-                    str(extract.get("path") or "")
-                ).exists()
+                str(extract.get("role") or extract.get("sample_id") or ""): _artifact_exists(
+                    extract.get("path"), base
+                )
                 for extract in sample_frame_extracts
             },
             "ed10w_candidate_visuals": {
-                str(item.get("candidate_number")): Path(
-                    str(item.get("image_path") or "")
-                ).exists()
+                str(item.get("candidate_number")): _artifact_exists(
+                    item.get("image_path"), base
+                )
                 for item in candidate_visuals
             },
             "diagnostic_subtitle_file": cut_paths["burned_in_subtitle_file"].exists(),
@@ -5526,6 +5526,22 @@ def _srt_time(seconds: float) -> str:
     mins = total_minutes % 60
     hours = total_minutes // 60
     return f"{hours:02d}:{mins:02d}:{secs:02d},{ms:03d}"
+
+
+def _artifact_exists(value: Any, base: Path) -> bool:
+    """Existence of a recorded artifact path, independent of the process cwd.
+
+    Paths in the report are written relative to ``base`` by ``_display_path``;
+    resolving them against the cwd made the readback depend on where the
+    command was started (e.g. a checkout that happens to hold real episodes/).
+    """
+    text = str(value or "")
+    if not text:
+        return False
+    path = Path(text)
+    if not path.is_absolute():
+        path = base / path
+    return path.exists()
 
 
 def _display_path(path: Path, base: Path) -> str:

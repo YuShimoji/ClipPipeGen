@@ -147,7 +147,7 @@ OVERLAY_DIGESTS = {
     "OVERLAY_ED10G": "6526a6abb22f98d5ab157823ae0789f5af20bfa9cd181b2a643d9e4dd1ccc54f",
     "OVERLAY_ED10I": "90a018dfd65409740ead79ffbfbe0ea49c6e8bc78af2ea79183df8ec1ee09136",
     "OVERLAY_ED10J": "3afe2a05407178ff97aeda415b7133d2ec971a0b2c11a77fc6ee89eb420999f5",
-    "OVERLAY_ED10W": "6c74ca9d37bf09f240704058c1415d1fe5eb110545771b018b9bf8bf46f9941e",
+    "OVERLAY_ED10W": "099abb9a93709c8ddb84b632e36b3e110315eb20410fd33916f7a7ed70ff1732",
 }
 
 
@@ -162,10 +162,13 @@ def _overlay_tree_sha(root: Path) -> dict[str, str]:
     return digests
 
 
+@pytest.mark.parametrize("cwd_mode", ["empty_cwd", "cwd_holds_same_relative_paths"])
 @pytest.mark.parametrize("case", sorted(OVERLAY_PROFILE_CASES))
 def test_overlay_proof_outputs_are_unchanged(
-    case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    case: str, cwd_mode: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The readback must not depend on the process cwd: a checkout that holds
+    # real episodes/ at the same relative paths once flipped artifact_exists.
     from tests import test_subtitle_overlay_visual_proof as overlay_tests
 
     kwargs, target_cuts, digest_key = OVERLAY_PROFILE_CASES[case]
@@ -178,6 +181,9 @@ def test_overlay_proof_outputs_are_unchanged(
         )
     root = tmp_path / OVERLAY_ROOT_TOKEN
     root.mkdir()
+    empty_cwd = tmp_path / "empty_cwd"
+    empty_cwd.mkdir()
+    monkeypatch.chdir(root if cwd_mode == "cwd_holds_same_relative_paths" else empty_cwd)
     episode_dir = overlay_tests._write_episode(root)
     overlay.build_subtitle_overlay_visual_proof(
         episode_dir=episode_dir,
