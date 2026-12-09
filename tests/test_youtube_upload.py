@@ -88,14 +88,24 @@ def draft_path(tmp_path: Path) -> Path:
     return path
 
 
-def _verifier_for(draft_path: Path, *, state="current", kind="rights_acceptance", decision="accept", sha=None):
+def _verifier_for(
+    draft_path: Path, *, state="current", kind="rights_acceptance", verdict="accept",
+    scope="private_upload", sha=None, role="publish_draft",
+):
+    """SH-11 verify_decision と同じ形の返り値を返す fake。"""
     calls = []
 
-    def verify(path, *, base_dir=None):
-        calls.append(path)
+    def verify(*, receipt_path, base_dir=None):
+        calls.append((receipt_path, base_dir))
+        recorded = sha or pd.sha256_file(draft_path)
+        current = pd.sha256_file(draft_path)
         return {
-            "state": state, "kind": kind, "decision": decision,
-            "artifacts": [{"role": "publish_draft", "path": str(draft_path), "sha256": sha or pd.sha256_file(draft_path)}],
+            "state": state, "reason": None, "kind": kind, "verdict": verdict, "reviewer": "user:tester",
+            "scope": scope,
+            "subjects": [{
+                "role": role, "path": str(draft_path), "recorded_sha256": recorded,
+                "current_sha256": current, "exists": True, "match": recorded == current,
+            }],
         }
 
     verify.calls = calls  # type: ignore[attr-defined]
@@ -145,8 +155,10 @@ def test_interrupted_upload_resumes_from_reported_range(draft_path: Path):
     [
         ({"state": "stale"}, "not current"),
         ({"kind": "render"}, "kind"),
-        ({"decision": "reject"}, "accept"),
+        ({"verdict": "reject"}, "needs accept"),
         ({"sha": "0" * 64}, "different publish_draft"),
+        ({"role": "rights_manifest"}, "does not bind a publish_draft"),
+        ({"scope": "none"}, "does not cover"),
     ],
 )
 def test_rights_acceptance_must_be_current_accept_for_this_draft(draft_path: Path, kw, reason):
@@ -282,3 +294,199 @@ def test_urllib_transport_streams_file_put_and_returns_308_without_following(tmp
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# --------------------------------------------------------------------------- CR-02 × SH-11 結合（実 record/verify）
+
+
+def _record_acceptance(draft_path: Path, base: Path, *, verdict="accept", scope="private_upload", name="acc.json"):
+    from src.pipeline.decision_receipt import record_decision
+
+    ep = draft_path.parent
+    out = ep / "decisions" / name
+    record_decision(
+        kind="rights_acceptance",
+        decision={"verdict": verdict, "reviewer": "user:tester", "reviewed_at": "2026-12-09T10:00:00+09:00", "scope": scope},
+        subjects=[("rights_manifest", ep / "rights_manifest.json"), ("publish_draft", draft_path)],
+        output_path=out,
+        base_dir=base,
+    )
+    return out
+
+
+def _real_upload(draft_path: Path, decision: Path, base: Path, yt: FakeYouTube, **kw):
+    return up.run_upload(
+        draft_path, decision_path=decision, access_token_provider=lambda: "at-1",
+        transport=yt, sleep=lambda _s: None, decision_base_dir=base, **kw,
+    )
+
+
+def test_real_decision_receipt_allows_upload(draft_path: Path, tmp_path: Path):
+    decision = _record_acceptance(draft_path, tmp_path)
+    record = _real_upload(draft_path, decision, tmp_path, FakeYouTube())
+    assert record["state"] == "uploaded"
+    gate = record["rights_acceptance"]
+    assert gate["ok"] is True and gate["state"] == "current" and gate["scope"] == "private_upload"
+    assert gate["publish_draft_subject"]["recorded_sha256"] == pd.sha256_file(draft_path)
+
+
+def test_real_decision_goes_stale_when_draft_changes(draft_path: Path, tmp_path: Path):
+    decision = _record_acceptance(draft_path, tmp_path)
+    draft = json.loads(draft_path.read_text(encoding="utf-8"))
+    draft["snippet"]["title"] = "changed after acceptance"
+    pd.save_publish_draft(draft, draft_path)
+    yt = FakeYouTube()
+    with pytest.raises(up.UploadError, match="not current"):
+        _real_upload(draft_path, decision, tmp_path, yt)
+    assert yt.calls == []
+
+
+def test_real_reject_verdict_blocks_upload(draft_path: Path, tmp_path: Path):
+    decision = _record_acceptance(draft_path, tmp_path, verdict="reject")
+    with pytest.raises(up.UploadError, match="needs accept"):
+        _real_upload(draft_path, decision, tmp_path, FakeYouTube())
+
+
+def test_real_private_scope_does_not_cover_unlisted(draft_path: Path, tmp_path: Path):
+    draft = json.loads(draft_path.read_text(encoding="utf-8"))
+    draft["status"]["privacyStatus"] = "unlisted"
+    pd.save_publish_draft(draft, draft_path)
+    narrow = _record_acceptance(draft_path, tmp_path, scope="private_upload", name="narrow.json")
+    pre = up.build_preflight(
+        draft_path, decision_path=narrow, receipt_path=draft_path.parent / "r.json", decision_base_dir=tmp_path
+    )
+    assert pre["ready"] is False and "does not cover" in pre["rights_acceptance"]["reason"]
+    wide = _record_acceptance(draft_path, tmp_path, scope="unlisted_upload", name="wide.json")
+    pre = up.build_preflight(
+        draft_path, decision_path=wide, receipt_path=draft_path.parent / "r.json", decision_base_dir=tmp_path
+    )
+    assert pre["ready"] is True
+
+
+def test_rights_acceptance_requires_publish_draft_subject(draft_path: Path, tmp_path: Path):
+    from src.pipeline.decision_receipt import DecisionError, record_decision
+
+    with pytest.raises(DecisionError):
+        record_decision(
+            kind="rights_acceptance",
+            decision={"verdict": "accept", "reviewer": "user:t", "reviewed_at": "2026-12-09T10:00:00+09:00", "scope": "private_upload"},
+            subjects=[("rights_manifest", draft_path.parent / "rights_manifest.json")],
+            output_path=draft_path.parent / "decisions" / "x.json",
+            base_dir=tmp_path,
+        )
+
+
+def test_wrong_decision_base_dir_does_not_pass(draft_path: Path, tmp_path: Path):
+    decision = _record_acceptance(draft_path, tmp_path)
+    pre = up.build_preflight(
+        draft_path, decision_path=decision, receipt_path=draft_path.parent / "r.json",
+        decision_base_dir=draft_path.parent / "elsewhere",
+    )
+    assert pre["ready"] is False
+
+
+# --------------------------------------------------------------------------- OUT-15 receipt / TH-02 export 契約
+
+
+def _production_package(root: Path, data: bytes = MEDIA) -> Path:
+    pkg = root / "render"
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / "final_video.mp4").write_bytes(data)
+    (pkg / "production_render_receipt.json").write_text(json.dumps({
+        "schema_version": pd.PRODUCTION_RENDER_RECEIPT_SCHEMA,
+        "feature_id": "OUT-15",
+        "artifact": {"path": "final_video.mp4", "sha256": pd.sha256_file(pkg / "final_video.mp4")},
+    }), encoding="utf-8")
+    return pkg
+
+
+def _thumbnail_export(ep: Path, *, errors=(), findings=()) -> Path:
+    img = ep / "thumbnail.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xe0" + b"\x07" * 600)
+    path = ep / "thumbnail_export.json"
+    path.write_text(json.dumps({
+        "output_image": {"path": str(img), "format": "jpeg", "width": 1280, "height": 720,
+                          "size_bytes": img.stat().st_size, "sha256": pd.sha256_file(img)},
+        "findings": list(findings), "errors": list(errors),
+    }), encoding="utf-8")
+    return path
+
+
+def _draft_from_contracts(ep: Path, pkg: Path, export: Path) -> dict:
+    media, render_ref = pd.media_from_production_render(pkg)
+    thumb, export_ref = pd.thumbnail_from_export(export)
+    return pd.build_publish_draft(
+        episode_dir=ep, media_path=media, thumbnail_path=thumb, production_render=render_ref,
+        thumbnail_export=export_ref, title="t", description="d", made_for_kids=False,
+        contains_synthetic_media=False,
+    )
+
+
+def test_draft_binds_production_render_receipt_and_thumbnail_export(draft_path: Path):
+    ep = draft_path.parent
+    pkg = _production_package(ep)
+    draft = _draft_from_contracts(ep, pkg, _thumbnail_export(ep))
+    assert draft["media"]["sha256"] == pd.sha256_file(pkg / "final_video.mp4")
+    assert draft["media"]["production_render"]["feature_id"] == "OUT-15"
+    assert draft["thumbnail"]["thumbnail_export"]["sha256"] == pd.sha256_file(ep / "thumbnail_export.json")
+    assert not [i for i in pd.validate_publish_draft(draft, draft_dir=ep) if i.severity == "error"]
+    # receipt が書き換わったら draft の検証で止まる
+    receipt = pkg / "production_render_receipt.json"
+    receipt.write_text(receipt.read_text(encoding="utf-8") + " ", encoding="utf-8")
+    codes = {i.code for i in pd.validate_publish_draft(draft, draft_dir=ep)}
+    assert "PRODUCTION_RENDER_RECEIPT_CHANGED" in codes
+
+
+def test_production_render_video_must_match_receipt(draft_path: Path):
+    pkg = _production_package(draft_path.parent)
+    (pkg / "final_video.mp4").write_bytes(b"re-encoded")
+    with pytest.raises(pd.PublishDraftError, match="does not match its receipt"):
+        pd.media_from_production_render(pkg)
+
+
+@pytest.mark.parametrize(
+    "kw, match",
+    [
+        ({"errors": ["OUTPUT_FAILS_YOUTUBE_REQUIREMENTS"]}, "has errors"),
+        ({"findings": [{"code": "SIZE_TOO_LARGE", "severity": "error"}]}, "error findings"),
+    ],
+)
+def test_thumbnail_export_contract_rejects_errors(draft_path: Path, kw, match):
+    export = _thumbnail_export(draft_path.parent, **kw)
+    with pytest.raises(pd.PublishDraftError, match=match):
+        pd.thumbnail_from_export(export)
+
+
+def test_thumbnail_export_warning_findings_are_allowed(draft_path: Path):
+    export = _thumbnail_export(draft_path.parent, findings=[{"code": "NOT_1280x720", "severity": "warning"}])
+    image, ref = pd.thumbnail_from_export(export)
+    assert image.name == "thumbnail.jpg" and ref["export_sha256"] == pd.sha256_file(export)
+
+
+def test_thumbnail_changed_during_upload_is_not_sent(draft_path: Path):
+    thumb = draft_path.parent / "thumb.png"
+
+    class SwapDuringUpload(FakeYouTube):
+        def _done(self):
+            thumb.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x09" * 512)  # 送信中に差し替わった
+            return super()._done()
+
+    yt = SwapDuringUpload()
+    record = _upload(draft_path, yt)
+    assert record["state"] == "uploaded_thumbnail_failed"
+    assert "changed since the upload preflight" in record["thumbnail_result"]["error"]
+    assert yt.thumbnail_bytes is None
+
+
+def test_production_acceptance_is_readback_not_blocker(draft_path: Path, tmp_path: Path):
+    ep = draft_path.parent
+    pkg = _production_package(ep)
+    draft = _draft_from_contracts(ep, pkg, _thumbnail_export(ep))
+    pd.save_publish_draft(draft, draft_path)
+    decision = _record_acceptance(draft_path, tmp_path)
+    pre = up.build_preflight(
+        draft_path, decision_path=decision, receipt_path=ep / "r.json", decision_base_dir=tmp_path
+    )
+    assert pre["ready"] is True
+    assert pre["production_render_acceptance"]["state"] == "pending"
+    assert any("production render acceptance is pending" in w for w in pre["warnings"])

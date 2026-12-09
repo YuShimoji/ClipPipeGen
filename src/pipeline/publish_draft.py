@@ -47,6 +47,9 @@ VIDEO_MIME_BY_SUFFIX = {
 
 DEFAULT_CATEGORY_ID = "24"  # Entertainment
 
+# OUT-15 render-production が書く receipt（src/integrations/render/production_render.py）
+PRODUCTION_RENDER_RECEIPT_NAME = "production_render_receipt.json"
+PRODUCTION_RENDER_RECEIPT_SCHEMA = "clippipegen.production_render_receipt.v1"
 
 class PublishDraftError(ValueError):
     """publish_draft を作れない入力（ファイル不在・型違い等）。"""
@@ -98,6 +101,63 @@ def _file_entry(path: Path, base: Path, mime: str) -> dict[str, Any]:
     }
 
 
+def media_from_production_render(package_dir: Path) -> tuple[Path, dict[str, Any]]:
+    """OUT-15 の production render package から送る動画を決め、receipt の sha256 と実ファイルを突き合わせる。"""
+    package = Path(package_dir)
+    receipt_path = package / PRODUCTION_RENDER_RECEIPT_NAME
+    if not receipt_path.is_file():
+        raise PublishDraftError(f"production render receipt not found: {receipt_path}")
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    if receipt.get("schema_version") != PRODUCTION_RENDER_RECEIPT_SCHEMA:
+        raise PublishDraftError(f"not a production render receipt: {receipt_path}")
+    artifact = receipt.get("artifact") or {}
+    video = package / str(artifact.get("path") or "")
+    if not video.is_file():
+        raise PublishDraftError(f"production render video not found: {video}")
+    actual = sha256_file(video)
+    if actual != artifact.get("sha256"):
+        raise PublishDraftError(
+            f"production render video does not match its receipt (receipt {artifact.get('sha256')}, actual {actual})"
+        )
+    return video, {
+        "receipt_path": receipt_path,
+        "receipt_sha256": sha256_file(receipt_path),
+        "video_sha256": actual,
+        "feature_id": receipt.get("feature_id"),
+    }
+
+
+def thumbnail_from_export(export_path: Path) -> tuple[Path, dict[str, Any]]:
+    """TH-02 thumbnail_export.json から送るサムネを決める。
+
+    契約: errors == [] かつ findings に severity=error が無いこと。output_image.sha256 と実ファイルを照合する。
+    """
+    export_path = Path(export_path)
+    data = json.loads(export_path.read_text(encoding="utf-8"))
+    if data.get("errors"):
+        raise PublishDraftError(f"thumbnail_export has errors: {data['errors']}")
+    image = data.get("output_image") or {}
+    blocking = [
+        f.get("code")
+        for f in list(data.get("findings") or []) + list(image.get("findings") or [])
+        if isinstance(f, dict) and f.get("severity") == "error"
+    ]
+    if blocking:
+        raise PublishDraftError(f"thumbnail_export has error findings: {blocking}")
+    image_path = Path(image.get("path") or "")
+    if not image_path.is_absolute():
+        # finalize-thumbnail は --output をそのまま記録する（実行フォルダ基準）。無ければ export の隣を見る
+        candidates = [Path.cwd() / image_path, export_path.parent / image_path, export_path.parent / image_path.name]
+        image_path = next((c for c in candidates if c.is_file()), candidates[0])
+    if not image_path.is_file():
+        raise PublishDraftError(f"thumbnail_export output_image not found: {image_path}")
+    if not image.get("sha256"):
+        raise PublishDraftError("thumbnail_export output_image has no sha256")
+    if sha256_file(image_path) != image["sha256"]:
+        raise PublishDraftError("thumbnail_export output_image changed after export")
+    return image_path, {"export_path": export_path, "export_sha256": sha256_file(export_path)}
+
+
 def append_disclosures(description: str, disclosures: Iterable[str]) -> tuple[str, list[str]]:
     """本文に無い表記だけを末尾へ足す。返り値は (新しい本文, 足した表記)。"""
     added: list[str] = []
@@ -130,6 +190,8 @@ def build_publish_draft(
     embeddable: bool = True,
     include_disclosures: bool = True,
     rights_manifest_path: Path | None = None,
+    production_render: dict[str, Any] | None = None,
+    thumbnail_export: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """episode の rights_manifest と実ファイルから publish_draft を組み立てる（書き込みはしない）。"""
     episode_dir = Path(episode_dir)
@@ -156,10 +218,22 @@ def build_publish_draft(
         description, added = append_disclosures(description, disclosures)
 
     video_mime = VIDEO_MIME_BY_SUFFIX.get(media_path.suffix.lower(), "video/*")
+    media = _file_entry(media_path, base, video_mime)
+    if production_render:
+        media["production_render"] = {
+            "receipt_path": _rel_or_abs(Path(production_render["receipt_path"]), base),
+            "receipt_sha256": production_render["receipt_sha256"],
+            "feature_id": production_render.get("feature_id"),
+        }
     thumbnail = None
     if thumbnail_path is not None:
         mime = THUMBNAIL_MIME_BY_SUFFIX.get(thumbnail_path.suffix.lower(), "application/octet-stream")
         thumbnail = _file_entry(thumbnail_path, base, mime)
+        if thumbnail_export:
+            thumbnail["thumbnail_export"] = {
+                "path": _rel_or_abs(Path(thumbnail_export["export_path"]), base),
+                "sha256": thumbnail_export["export_sha256"],
+            }
 
     snippet: dict[str, Any] = {
         "title": title,
@@ -176,7 +250,7 @@ def build_publish_draft(
         "kind": KIND,
         "episode_id": rights.get("episode_id"),
         "created_at": now,
-        "media": _file_entry(media_path, base, video_mime),
+        "media": media,
         "thumbnail": thumbnail,
         "rights": {
             "rights_manifest_path": _rel_or_abs(rights_path, base),
@@ -246,9 +320,13 @@ def validate_publish_draft(
     if check_files and draft_dir is not None:
         if isinstance(media, dict):
             issues.extend(_check_file(media, "media", draft_dir))
+            if isinstance(media.get("production_render"), dict):
+                issues.extend(_check_production_render(media, draft_dir))
         if isinstance(thumb, dict):
             issues.extend(_check_file(thumb, "thumbnail", draft_dir))
             issues.extend(_check_thumbnail(thumb))
+            if isinstance(thumb.get("thumbnail_export"), dict):
+                issues.extend(_check_thumbnail_export(thumb, draft_dir))
         rights = draft.get("rights")
         if isinstance(rights, dict) and rights.get("rights_manifest_path"):
             issues.extend(_check_rights_current(rights, draft_dir))
@@ -361,6 +439,40 @@ def _check_thumbnail(entry: dict[str, Any]) -> list[ValidationIssue]:
         issues.append(_issue("THUMBNAIL_TOO_LARGE", "thumbnail.size_bytes", "over 50 MiB"))
     elif size > THUMBNAIL_RECOMMENDED_MAX_BYTES:
         issues.append(_issue("THUMBNAIL_OVER_2MB", "thumbnail.size_bytes", "over 2 MiB; rejected for Movies category and above YouTube's recommendation", "warning"))
+    return issues
+
+
+def _check_production_render(media: dict[str, Any], draft_dir: Path) -> list[ValidationIssue]:
+    ref = media["production_render"]
+    path = resolve_draft_path(str(ref.get("receipt_path") or ""), draft_dir)
+    if not path.is_file():
+        return [_issue("PRODUCTION_RENDER_RECEIPT_NOT_FOUND", "media.production_render.receipt_path", f"not found: {path}")]
+    receipt = json.loads(path.read_text(encoding="utf-8"))
+    if (receipt.get("artifact") or {}).get("sha256") != media.get("sha256"):
+        return [
+            _issue("PRODUCTION_RENDER_SHA256_MISMATCH", "media.sha256", "media is not the video recorded in the production render receipt")
+        ]
+    if sha256_file(path) != ref.get("receipt_sha256"):
+        return [
+            _issue("PRODUCTION_RENDER_RECEIPT_CHANGED", "media.production_render.receipt_sha256", "production render receipt changed after the draft was built")
+        ]
+    return []
+
+
+def _check_thumbnail_export(thumb: dict[str, Any], draft_dir: Path) -> list[ValidationIssue]:
+    ref = thumb["thumbnail_export"]
+    path = resolve_draft_path(str(ref.get("path") or ""), draft_dir)
+    if not path.is_file():
+        return [_issue("THUMBNAIL_EXPORT_NOT_FOUND", "thumbnail.thumbnail_export.path", f"not found: {path}")]
+    try:
+        image_path, _ = thumbnail_from_export(path)
+    except PublishDraftError as exc:
+        return [_issue("THUMBNAIL_EXPORT_NOT_USABLE", "thumbnail.thumbnail_export", str(exc))]
+    issues: list[ValidationIssue] = []
+    if sha256_file(image_path) != thumb.get("sha256"):
+        issues.append(_issue("THUMBNAIL_EXPORT_IMAGE_MISMATCH", "thumbnail.sha256", "thumbnail is not the image recorded in thumbnail_export"))
+    if sha256_file(path) != ref.get("sha256"):
+        issues.append(_issue("THUMBNAIL_EXPORT_CHANGED", "thumbnail.thumbnail_export.sha256", "thumbnail_export changed after the draft was built"))
     return issues
 
 

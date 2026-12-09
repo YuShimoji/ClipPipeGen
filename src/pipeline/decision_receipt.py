@@ -101,7 +101,8 @@ _BUILTIN_KINDS: tuple[DecisionKind, ...] = (
         feature_id="CR-02",
         description="Human rights acceptance for one episode, limited to an explicit scope.",
         verdicts=("accept", "reject"),
-        required_roles=("rights_manifest",),
+        # publish_draft は upload で送る metadata・動画・サムネの hash を束ねる（PB-02 が照合する）
+        required_roles=("rights_manifest", "publish_draft"),
         scopes=("private_upload", "unlisted_upload", "public_upload", "monetized"),
         verdict_meanings={
             "accept": "the operator accepts the rights position for the given scope",

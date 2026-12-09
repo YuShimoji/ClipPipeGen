@@ -168,11 +168,13 @@ def test_rights_acceptance_needs_scope_but_pending_rights_values_never_block(tmp
         json.dumps({"compliance_check": {"status": "pending"}, "source_video": {"vod_status": "unknown"}}),
         encoding="utf-8",
     )
+    draft = tmp_path / "publish_draft.json"
+    draft.write_text(json.dumps({"kind": "clippipegen.publish_draft"}), encoding="utf-8")
     with pytest.raises(DecisionError) as exc:
         record_decision(
             kind="rights_acceptance",
             decision=_decision(),
-            subjects=[("rights_manifest", str(rights))],
+            subjects=[("rights_manifest", str(rights)), ("publish_draft", str(draft))],
             output_path=tmp_path / "no_scope.json",
             base_dir=tmp_path,
         )
@@ -181,7 +183,7 @@ def test_rights_acceptance_needs_scope_but_pending_rights_values_never_block(tmp
     result = record_decision(
         kind="rights_acceptance",
         decision=_decision(scope="private_upload"),
-        subjects=[("rights_manifest", str(rights))],
+        subjects=[("rights_manifest", str(rights)), ("publish_draft", str(draft))],
         output_path=tmp_path / "rights_receipt.json",
         base_dir=tmp_path,
     )
