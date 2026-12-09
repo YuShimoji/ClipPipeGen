@@ -130,6 +130,77 @@ def test_context_check_selected_scope_leaves_other_cuts_unchanged():
     assert result.edit_pack["cut_candidates"][1]["context_check"]["status"] == "needs_review"
 
 
+def _sequence_pack(second_start: float) -> dict:
+    pack = build_edit_skeleton("ep_ctx_001")
+    pack["cut_candidates"] = [
+        {
+            "id": "cut_a",
+            "start_seconds": 0.0,
+            "end_seconds": 20.0,
+            "source": "manual",
+            "context_check": {"status": "not_checked", "notes": []},
+            "source_segment_ids": ["seg_001", "seg_002"],
+        },
+        {
+            "id": "cut_b",
+            "start_seconds": second_start,
+            "end_seconds": 28.5,
+            "source": "manual",
+            "context_check": {"status": "not_checked", "notes": []},
+        },
+    ]
+    pack["selected_cut_ids"] = ["cut_a", "cut_b"]
+    return pack
+
+
+def test_context_check_treats_speech_kept_in_next_selected_cut_as_continuity():
+    # seg_003 starts 0.5s after cut_a, but cut_b keeps it: only the pause is trimmed.
+    result = check_cut_context(_sequence_pack(20.5), _transcript(close_next=True))
+
+    cut_a = result.edit_pack["cut_candidates"][0]
+    assert cut_a["context_check"]["status"] == "passed"
+    assert any(
+        "kept in selected cut cut_b (pause trimmed)" in note
+        for note in cut_a["context_check"]["notes"]
+    )
+    cut_b = result.edit_pack["cut_candidates"][1]
+    assert cut_b["context_check"]["status"] == "passed"
+    assert any("kept in selected cut cut_a" in note for note in cut_b["context_check"]["notes"])
+
+
+def test_context_check_still_flags_speech_dropped_between_selected_cuts():
+    # cut_b starts mid-way through seg_003's neighbourhood but omits seg_003 itself.
+    transcript = _transcript(close_next=True)
+    transcript["segments"].append(
+        {
+            "id": "seg_004",
+            "start_seconds": 29.0,
+            "end_seconds": 33.0,
+            "text": "締めです",
+            "confidence": 0.9,
+            "speaker": None,
+            "review_status": "unreviewed",
+        }
+    )
+    pack = _sequence_pack(29.0)
+    pack["cut_candidates"][1]["end_seconds"] = 33.0
+
+    result = check_cut_context(pack, transcript)
+
+    cut_a = result.edit_pack["cut_candidates"][0]
+    assert cut_a["context_check"]["status"] == "needs_review"
+    assert any("next segment seg_003" in note for note in cut_a["context_check"]["notes"])
+
+
+def test_context_check_unselected_cut_is_not_sequence_aware():
+    pack = _sequence_pack(20.5)
+    pack["selected_cut_ids"] = ["cut_b"]
+
+    result = check_cut_context(pack, _transcript(close_next=True), cut_id="cut_a")
+
+    assert result.edit_pack["cut_candidates"][0]["context_check"]["status"] == "needs_review"
+
+
 def test_context_check_rejects_unknown_cut_id():
     with pytest.raises(ContextCheckError, match="cut_id not found"):
         check_cut_context(_pack_with_cuts(), _transcript(), cut_id="cut_missing")
