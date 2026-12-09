@@ -51,7 +51,7 @@ NLMYTGen 側にも同じ語彙を提案する（lane / readback 状態表示の�
 
 ## 5. 実行操作の取扱い
 
-- 未実装の upload / bg-removal は、実装されるまで button を置かない。これは禁止ではなく、実体がない操作を置かないという UI 原則。asset fetch（INT-02）は実装済みなので Episode タブの stage ボタンに置く（SH-03d）。
+- 未実装の bg-removal は、実装されるまで button を置かない。YouTube upload は `upload-youtube --dry-run` のボタンだけを置く（`--dry-run` は固定引数で外せない）。これは禁止ではなく、実体がない操作を置かないという UI 原則。asset fetch（INT-02）は実装済みなので Episode タブの stage ボタンに置く（SH-03d）。
 - ローカル操作（`set-compliance`、`register-material`、`patch-thumbnail`）は **確認 dialog** を経由する（Phase 2 / SH-03b）。dialog には次の3要素を出す:
   - **command 文字列**（`python -m src.cli.main <subcommand>` と渡す引数の要約）
   - **summary**（ローカル CLI かどうか、network call の有無）

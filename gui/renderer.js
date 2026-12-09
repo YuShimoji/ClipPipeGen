@@ -276,6 +276,7 @@ const DECISION_KIND_BY_STAGE = {
   subtitles: "editorial",
   render: "production_render",
   nle_export: "editorial",
+  publish_draft: "rights_acceptance",
 };
 
 const stageActionPanel = document.querySelector("#stage-action-panel");
@@ -339,6 +340,12 @@ function stageActionsCell(stage) {
   return cell;
 }
 
+function latestDecisionPath(kind) {
+  const current = (state.status?.decisions || []).filter((d) => d.kind === kind && d.state === "current");
+  current.sort((a, b) => String(b.reviewed_at || "").localeCompare(String(a.reviewed_at || "")));
+  return current[0]?.path || "";
+}
+
 function episodeContext() {
   const raw = stripPairedQuotes(episodeDirInput.value || "samples/episode_example").replace(/\\/g, "/").replace(/\/+$/, "");
   const parts = raw.split("/");
@@ -360,6 +367,7 @@ function episodeContext() {
     sourceAudio: audio.path || "",
     sourceAudioId: audio.id || "",
     latestRender: (stages.render?.evidence || [])[0] || "",
+    latestRightsDecision: latestDecisionPath("rights_acceptance"),
     rightsManifest: state.status?.artifacts?.rights_manifest?.path || `${raw}/rights_manifest.json`,
     stamp,
   };
@@ -438,10 +446,12 @@ function openStageAction(spec) {
     const value = field.type === "checkbox" ? field.default === true : expandTemplate(field.default, ctx);
     stageActionForm.append(fieldRow(field, fieldControl(field, value)));
   });
-  if (spec.fixed.length > 0) {
+  if (spec.fixed.length > 0 || (spec.fixedFlags || []).length > 0) {
     const fixed = document.createElement("p");
     fixed.className = "muted small";
-    fixed.textContent = "Fixed: " + spec.fixed.map(([flag, tpl]) => `${flag} ${expandTemplate(tpl, ctx)}`).join("  ");
+    fixed.textContent =
+      "Fixed: " +
+      [...spec.fixed.map(([flag, tpl]) => `${flag} ${expandTemplate(tpl, ctx)}`), ...(spec.fixedFlags || [])].join("  ");
     stageActionForm.append(fixed);
   }
   stageActionRun.textContent = `Run ${spec.command}`;
@@ -470,6 +480,7 @@ async function openDecisionForm(stageId) {
 function decisionSubjectDefault(role, ctx) {
   if (role === "rights_manifest") return ctx.rightsManifest;
   if (role === "rendered_video" || role === "artifact") return ctx.latestRender;
+  if (role === "publish_draft") return `${ctx.epDir}/publish_draft.json`;
   return "";
 }
 
@@ -539,7 +550,11 @@ async function runActiveAction() {
     const fixedValues = Object.fromEntries(spec.fixed.map(([flag, tpl]) => [flag, expandTemplate(tpl, ctx)]));
     const missing = spec.fields.filter((f) => f.required && f.type !== "checkbox" && !values[f.name]).map((f) => f.name);
     if (missing.length > 0) return showLocalError(`missing required fields: ${missing.join(", ")}`);
-    summaryLines = [...Object.entries(fixedValues).map(([k, v]) => `  ${k} ${v}`), ...summarisePayload(values).split("\n")];
+    summaryLines = [
+      ...Object.entries(fixedValues).map(([k, v]) => `  ${k} ${v}`),
+      ...(spec.fixedFlags || []).map((flag) => `  ${flag}`),
+      ...summarisePayload(values).split("\n"),
+    ];
     commandLine = `python -m src.cli.main ${spec.command}`;
     title = `Run ${spec.command}`;
     reason = `${spec.reason} Network: ${spec.network}.`;
@@ -591,16 +606,38 @@ async function runActiveAction() {
       `exit: ${result.code === null || result.code === undefined ? "(not started)" : result.code}`,
     ];
     if (result.error) lines.push(`error: ${result.error}`);
-    if (result.stdout) lines.push("--- stdout ---", tail(result.stdout, 40));
+    const verdict = jsonVerdict(result.stdout);
+    if (verdict) lines.push(verdict);
+    if (result.stdout) lines.push("--- stdout ---", headAndTail(result.stdout, 15, 30));
     if (result.stderr) lines.push("--- stderr ---", tail(result.stderr, 40));
     stageActionLog.textContent = lines.join("\n");
     stageActionLog.classList.add(result.ok ? "ok" : "fail");
+    // The command, exit code and verdict sit at the top; show them first.
+    stageActionLog.scrollTop = 0;
   } finally {
     activeRunId = null;
     stageActionRun.disabled = false;
     stageActionCancel.hidden = true;
     await Promise.all([loadEpisodeList(), refreshStatus()]);
   }
+}
+
+// One-line summary for CLIs that print a JSON object with a `ready` or `state`
+// verdict (upload-youtube --dry-run, record-decision, validate-*).
+function jsonVerdict(stdout) {
+  let data;
+  try {
+    data = JSON.parse(stdout || "");
+  } catch (_error) {
+    return "";
+  }
+  if (!data || typeof data !== "object") return "";
+  if (typeof data.ready === "boolean") {
+    const blockers = Array.isArray(data.blockers) && data.blockers.length > 0 ? data.blockers.join("; ") : "none";
+    return `ready: ${data.ready} · blockers: ${blockers}`;
+  }
+  if (typeof data.state === "string") return `state: ${data.state}`;
+  return "";
 }
 
 function showLocalError(message) {
@@ -1074,6 +1111,15 @@ function renderActionResult(actionKey, result) {
     lines.push(tail(result.stderr, 30));
   }
   pre.textContent = lines.join("\n");
+}
+
+// Keeps the first and last lines of long output: JSON results (e.g. a dry-run's
+// "ready" / "blockers") put the verdict at the top, logs put it at the bottom.
+function headAndTail(text, headLines, tailLines) {
+  const arr = (text || "").split(/\r?\n/);
+  if (arr.length <= headLines + tailLines + 1) return arr.join("\n");
+  const omitted = arr.length - headLines - tailLines;
+  return [...arr.slice(0, headLines), `…(${omitted} lines omitted)`, ...arr.slice(arr.length - tailLines)].join("\n");
 }
 
 function tail(text, maxLines) {

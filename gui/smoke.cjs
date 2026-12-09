@@ -125,13 +125,17 @@ for (const marker of [
     const values = {};
     for (const field of spec.fields) {
       if (field.type === "checkbox") values[field.name] = false;
-      else if (field.type === "select") values[field.name] = field.options[0];
+      else if (field.type === "select") values[field.name] = field.options.find((option) => option !== "");
       else if (field.type === "number") values[field.name] = "1";
       else values[field.name] = "x";
     }
     const fixedValues = Object.fromEntries(spec.fixed.map(([flag]) => [flag, "v"]));
     const args = buildStageActionArgs(spec.id, values, fixedValues);
     if (args[0] !== spec.command) throw new Error(`stage action ${spec.id} built ${args[0]}`);
+    // The GUI never performs a real YouTube upload: upload-youtube is dry-run only.
+    if (spec.command === "upload-youtube" && !args.includes("--dry-run")) {
+      throw new Error(`stage action ${spec.id} must always pass --dry-run`);
+    }
   }
   for (const [label, run] of [
     ["unknown action", () => buildStageActionArgs("rm-rf", {}, {})],

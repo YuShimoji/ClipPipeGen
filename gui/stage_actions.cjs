@@ -208,6 +208,38 @@ const STAGE_ACTIONS = [
     ],
   },
   {
+    id: "build-publish-draft",
+    stage: "publish_draft",
+    label: "Build publish draft",
+    command: "build-publish-draft",
+    network: "local only (does not contact YouTube)",
+    reason: "Writes publish_draft.json with the YouTube title/description/privacy and the SHA-256 of the video, thumbnail, and rights_manifest. made-for-kids and synthetic-media are your own declarations.",
+    fixed: [["--episode-dir", "{epDir}"]],
+    fields: [
+      { name: "media", flag: "--media", type: "text", default: "{latestRender}", required: true, label: "video file to upload" },
+      { name: "thumbnail", flag: "--thumbnail", type: "text", label: "thumbnail image (.jpg / .png, optional)" },
+      { name: "title", flag: "--title", type: "text", required: true },
+      { name: "description", flag: "--description", type: "textarea" },
+      { name: "privacy", flag: "--privacy", type: "select", options: ["private", "unlisted"], default: "private", required: true },
+      { name: "made_for_kids", flag: "--made-for-kids", type: "select", options: ["", "no", "yes"], required: true, label: "made for kids (your declaration)" },
+      { name: "synthetic_media", flag: "--synthetic-media", type: "select", options: ["", "no", "yes"], required: true, label: "synthetic media (your declaration)" },
+      { name: "force", flag: "--force", type: "checkbox", label: "overwrite publish_draft.json" },
+    ],
+  },
+  {
+    id: "upload-youtube-dry-run",
+    stage: "upload_receipt",
+    label: "Upload dry-run",
+    command: "upload-youtube",
+    network: "none (--dry-run only checks; the GUI has no real upload button)",
+    reason: "Checks the publish draft and the rights_acceptance decision without contacting YouTube and prints ready / blockers. Exit 1 means not ready.",
+    fixed: [["--publish-draft", "{epDir}/publish_draft.json"]],
+    fixedFlags: ["--dry-run"],
+    fields: [
+      { name: "rights_acceptance", flag: "--rights-acceptance", type: "text", default: "{latestRightsDecision}", required: true, label: "rights_acceptance receipt" },
+    ],
+  },
+  {
     id: "build-episode-pack",
     stage: "pack",
     label: "Build episode_pack",
@@ -236,6 +268,7 @@ function buildStageActionArgs(actionId, values = {}, fixedValues = {}) {
     if (isBlank(value)) throw new Error(`missing required value for ${flag}`);
     args.push(flag, String(value));
   }
+  for (const flag of spec.fixedFlags || []) args.push(flag);
   for (const field of spec.fields) {
     const value = values[field.name];
     if (field.type === "checkbox") {
