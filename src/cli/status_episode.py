@@ -70,6 +70,11 @@ def _print_text(status: dict) -> None:
         )
     operator = status.get("operator_review") or {}
     if operator.get("surface_present"):
+        others = len(operator.get("surfaces") or []) - 1
+        print(
+            f"review surface: {operator.get('review_surface_path') or operator.get('review_surface')}"
+            + (f" (+{others} other)" if others > 0 else "")
+        )
         print(
             "reviewability: "
             f"{operator.get('reviewability', 'unknown')} "

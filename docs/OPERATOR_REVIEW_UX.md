@@ -25,6 +25,13 @@ creative acceptance, rights approval, publishing acceptance, public-use
 permission, source mutation, transcript mutation, and credential/OAuth work out
 of routine review responses unless that exact slice has been authorized.
 
+`status-episode.operator_review` reads the review surface chosen by the same
+discovery (`review_surface`, `review_surface_path`, `surface_source` =
+`discovered` or `default`, and every surface found under `surfaces`). The JP
+pilot keeps reading `review/jp_pilot01r3_cut_review` and its R3 wording; other
+episodes are named by their own surface directory. The GUI Episode tab shows
+the chosen surface and its reviewability under "Episode pack and decisions".
+
 ## Reviewability States
 
 Use these states before listing proof commands or recovery commands.
