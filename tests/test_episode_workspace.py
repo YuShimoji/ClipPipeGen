@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -154,8 +153,6 @@ def test_build_episode_workspace_plan_cli_writes_outputs(tmp_path: Path):
         check=False,
         capture_output=True,
         text=True,
-        encoding="utf-8",
-        env={**os.environ, "PYTHONUTF8": "1"},
     )
 
     assert completed.returncode == 0, completed.stderr
@@ -278,8 +275,6 @@ def test_init_episode_workspace_cli_materializes_tempdir_skeleton(tmp_path: Path
         check=False,
         capture_output=True,
         text=True,
-        encoding="utf-8",
-        env={**os.environ, "PYTHONUTF8": "1"},
     )
 
     assert completed.returncode == 0, completed.stderr
@@ -415,8 +410,6 @@ def test_inspect_episode_workspace_cli_emits_parseable_json(tmp_path: Path):
         check=False,
         capture_output=True,
         text=True,
-        encoding="utf-8",
-        env={**os.environ, "PYTHONUTF8": "1"},
     )
 
     assert completed.returncode == 0, completed.stderr
@@ -568,8 +561,6 @@ def test_record_source_identity_decision_cli_accepts_ok_with_reviewer(tmp_path: 
         check=False,
         capture_output=True,
         text=True,
-        encoding="utf-8",
-        env={**os.environ, "PYTHONUTF8": "1"},
     )
 
     assert completed.returncode == 0, completed.stderr
@@ -737,8 +728,6 @@ def test_plan_source_fetch_prep_cli_emits_parseable_json_for_blocked_decision(
         check=False,
         capture_output=True,
         text=True,
-        encoding="utf-8",
-        env={**os.environ, "PYTHONUTF8": "1"},
     )
 
     assert completed.returncode == 0, completed.stderr
