@@ -351,9 +351,15 @@ The ED-10y pack may include a tiny FFmpeg/libass diagnostic render-path-nearer
 probe for Candidate 2. That probe is readback only; it does not lift production
 render or public-use gates.
 
-## Current ED-10z Tiny Render-Path-Nearer Probe
+## ED-10z Tiny Render-Path-Nearer Probe (historical)
 
-ED-10z preserves `clip-ed10y-candidate2-carry-forward-001` as the
+SH-13 (2026-12-09) removed the ed10p / ed10r / ed10y / ed10z proof profiles
+from `build-subtitle-overlay-visual-proof`; only `default` and
+`ed10w_subtitle_presentation_review_pack` remain. The production subtitle
+route is ED-21 (`production_subtitles.py`). The paragraphs below record what
+the removed ED-10z profile did.
+
+ED-10z preserved `clip-ed10y-candidate2-carry-forward-001` as the
 source/previous artifact and records `clip-ed10z-tiny-render-path-nearer-probe-001`
 as the current local diagnostic readback. The profile
 `ed10z_tiny_render_path_nearer_probe` keeps Candidate 2

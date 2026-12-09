@@ -108,6 +108,42 @@ def test_build_selected_cut_proof_rejects_unapproved_transcript_provider(
         _build(tmp_path, inputs)
 
 
+def test_build_selected_cut_proof_accepts_whisper_cpp_transcript(tmp_path: Path):
+    # INT-05 `transcribe-audio --engine whisper-cpp` writes engine/provider = whisper_cpp.
+    inputs = _write_inputs(tmp_path)
+    transcript = _read(inputs["episode"] / "transcript.json")
+    transcript["stt"]["engine"] = "whisper_cpp"
+    transcript["stt"]["provider"] = "whisper_cpp"
+    _write_json(inputs["episode"] / "transcript.json", transcript)
+
+    readback = _build(tmp_path, inputs)["readback"]
+
+    assert readback["transcript"]["engine"] == "whisper_cpp"
+    assert readback["transcript"]["provider"] == "whisper_cpp"
+
+
+@pytest.mark.parametrize(
+    ("engine", "provider"),
+    [
+        ("whisper_cpp", "vosk"),
+        ("vosk", "whisper_cpp"),
+        ("whisper-cpp", "whisper-cpp"),
+        ("whisper", "openai"),
+    ],
+)
+def test_build_selected_cut_proof_rejects_unknown_engine_provider_pairs(
+    tmp_path: Path, engine: str, provider: str
+):
+    inputs = _write_inputs(tmp_path)
+    transcript = _read(inputs["episode"] / "transcript.json")
+    transcript["stt"]["engine"] = engine
+    transcript["stt"]["provider"] = provider
+    _write_json(inputs["episode"] / "transcript.json", transcript)
+
+    with pytest.raises(SelectedCutProofError, match="allowed real source"):
+        _build(tmp_path, inputs)
+
+
 def test_build_selected_cut_proof_rejects_subtitle_outside_cut(tmp_path: Path):
     inputs = _write_inputs(tmp_path)
     edit_pack = _read(inputs["episode"] / "edit_pack.json")

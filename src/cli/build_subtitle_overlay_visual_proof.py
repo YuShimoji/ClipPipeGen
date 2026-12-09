@@ -49,10 +49,10 @@ def run(argv: list[str]) -> int:
         default="default",
         help=(
             "Optional proof metadata profile. Use "
-            "ed10p_keifont_lead_representative_proof to consume the ED-10o "
-            "review-surface acceptance and produce the next Keifont lead proof; "
-            "use ed10r_keifont_dense_stress_proof with --target-cut cut_008 "
-            "after Keifont is treated as the provisional normal-dialogue baseline."
+            "ed10w_subtitle_presentation_review_pack with --target-cut cut_008 "
+            "and the ED-10l Keifont candidate for the bounded-decoration review "
+            "pack. The historical ed10p / ed10r / ed10y / ed10z stage profiles "
+            "were removed (SH-13)."
         ),
     )
     parser.add_argument("--dry-run", action="store_true")

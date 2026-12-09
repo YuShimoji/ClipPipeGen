@@ -275,7 +275,9 @@ def test_cli_exposes_direction_proxy_without_replacing_exact_route(
 
 def test_contract_snapshot_contains_no_caption_plaintext() -> None:
     contract = json.loads(
-        Path("artifacts/ACTIVE_REBUILD.json").read_text(encoding="utf-8")
+        (Path(__file__).resolve().parents[1] / "artifacts/ACTIVE_REBUILD.json").read_text(
+            encoding="utf-8"
+        )
     )
     row = next(
         item
