@@ -25,6 +25,7 @@ from .thumbnail_patch import (
 )
 from .edit_pack import load_edit_pack, validate_edit_pack
 from .episode_pipeline import build_pipeline_status
+from .review_surface import LEGACY_SURFACE_NAME, discover_review_surfaces, resolve_review_surface
 from .transcript import (
     count_segment_review_statuses,
     load_transcript,
@@ -286,7 +287,9 @@ def _fill_thumbnail_result_status(status: dict[str, Any], result_path: Path) -> 
 
 
 def _operator_review_status(ep_dir: Path, base: Path, status: dict[str, Any]) -> dict[str, Any]:
-    review_dir = ep_dir / "review" / "jp_pilot01r3_cut_review"
+    review_dir, surface_source = resolve_review_surface(ep_dir)
+    legacy = review_dir.name == LEGACY_SURFACE_NAME
+    label = "R3" if legacy else f"{review_dir.name} review"
     required = {
         "cut_review_report": review_dir / "cut_review_report.html",
         "evidence_summary": review_dir / "evidence_summary.html",
@@ -316,7 +319,7 @@ def _operator_review_status(ep_dir: Path, base: Path, status: dict[str, Any]) ->
 
     if review_ready:
         next_human_action = (
-            "Parse current R3 JSON/HTML readbacks first; if a human visual judgment remains, "
+            f"Parse current {label} JSON/HTML readbacks first; if a human visual judgment remains, "
             "ask for one targeted cut/context inspection with the minimum report path and exact question."
         )
     elif blocked_by == "representative_visual_proof" and visual_proof.get("report_html_exists"):
@@ -328,13 +331,19 @@ def _operator_review_status(ep_dir: Path, base: Path, status: dict[str, Any]) ->
         )
     else:
         next_human_action = (
-            "Restore or regenerate ignored R3 review artifacts before final cut/context review; "
-            "Git alone cannot start R3 review."
+            f"Restore or regenerate ignored {label} artifacts before final cut/context review; "
+            f"Git alone cannot start {label}."
         )
 
     result = {
-        "review_surface": "jp_pilot01r3_cut_review",
+        "review_surface": review_dir.name,
+        "review_surface_path": _display_path(review_dir, base),
+        "surface_source": surface_source,
         "surface_present": review_dir.is_dir(),
+        "surfaces": [
+            {"name": item["name"], "path": _display_path(item["path"], base), "markers": item["markers"]}
+            for item in discover_review_surfaces(ep_dir)
+        ],
         "reviewability": "review_ready" if review_ready else "review_blocked_missing_artifacts",
         "review_ready": review_ready,
         "missing_review_artifacts": missing,
@@ -447,7 +456,7 @@ def _resolve_report_path(value: str, base: Path) -> Path:
 
 
 def _final_cut_decision_status(ep_dir: Path, base: Path) -> dict[str, Any]:
-    review_dir = ep_dir / "review" / "jp_pilot01r3_cut_review"
+    review_dir, _source = resolve_review_surface(ep_dir)
     packet_path = review_dir / "cut_decision_packet.json"
     report_path = review_dir / "cut_decision_report.html"
     artifacts = {

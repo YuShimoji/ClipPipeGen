@@ -16,6 +16,8 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
+from .review_surface import resolve_review_surface
+
 SCHEMA_VERSION = "v1"
 BUNDLE_KIND = "human_preview_session_bundle"
 DEFAULT_REVIEW_DIR_NAME = "jp_pilot01r3_cut_review"
@@ -51,7 +53,7 @@ def build_episode_review_bundle(
     review_dir = (
         _resolve_existing_or_candidate(review_dir, base)
         if review_dir
-        else episode_dir / "review" / DEFAULT_REVIEW_DIR_NAME
+        else resolve_review_surface(episode_dir)[0]
     )
     output_dir = output_dir or review_dir / DEFAULT_OUTPUT_DIR_NAME
 

@@ -161,7 +161,7 @@ for (const marker of [
     throw new Error("buildRecordDecisionArgs produced an unexpected argv");
   }
 }
-for (const marker of ['id="stage-action-panel"', 'id="pack-state"', 'id="decision-list"']) {
+for (const marker of ['id="stage-action-panel"', 'id="pack-state"', 'id="decision-list"', 'id="review-surface"']) {
   if (!html.includes(marker)) throw new Error(`renderer missing SH-03d/SH-11 marker ${marker}`);
 }
 

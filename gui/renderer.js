@@ -624,7 +624,22 @@ document.querySelector("#pack-build").addEventListener("click", () => {
   if (spec) openStageAction(spec);
 });
 
+function renderReviewSurface(operator) {
+  const el = document.querySelector("#review-surface");
+  if (!operator || !operator.surface_present) {
+    el.textContent = "Review surface: none under review/ (cut review reports appear here once generated).";
+    return;
+  }
+  const missing = (operator.missing_review_artifacts || []).length;
+  const others = (operator.surfaces || []).length - 1;
+  el.textContent =
+    `Review surface: ${operator.review_surface_path || operator.review_surface} · ${operator.reviewability}` +
+    (missing ? ` · ${missing} missing` : "") +
+    (others > 0 ? ` · ${others} other surface(s)` : "");
+}
+
 function renderPackAndDecisions(status) {
+  renderReviewSurface(status.operator_review);
   const pack = status.episode_pack || { state: "missing" };
   const badge = document.querySelector("#pack-state");
   badge.textContent = pack.state || "missing";
