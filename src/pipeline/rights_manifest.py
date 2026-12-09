@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -29,6 +31,16 @@ VALID_DISCLOSURE_KINDS = {
 }
 
 VOD_STATUS_REVIEW_NOTE = {"private", "members_only", "deleted"}
+
+# compliance_check が記録時に束縛した manifest 本文の hash。
+# compliance_check 自身と updated_at は記録のたびに変わるので hash に含めない。
+CONTENT_HASH_EXCLUDED_KEYS = ("compliance_check", "updated_at")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+BINDING_CURRENT = "current"
+BINDING_STALE = "stale"
+BINDING_UNBOUND = "unbound"
+BINDING_NOT_APPLICABLE = "not_applicable"
 
 
 class ComplianceGateError(Exception):
@@ -399,8 +411,63 @@ def _validate_compliance_check(cc: Any) -> list[ValidationIssue]:
                 message="review_version is required",
             )
         )
+    content_sha = cc.get("content_sha256")
+    if content_sha is not None and (
+        not isinstance(content_sha, str) or not _SHA256_RE.match(content_sha)
+    ):
+        issues.append(
+            ValidationIssue(
+                code="COMPLIANCE_CONTENT_SHA256_INVALID",
+                field="compliance_check.content_sha256",
+                message="content_sha256 must be 64 lowercase hex characters",
+            )
+        )
 
     return issues
+
+
+def compute_manifest_content_sha256(manifest: dict[str, Any]) -> str:
+    """compliance_check と updated_at を除いた manifest 本文の正規化 SHA-256。
+
+    キー順と空白に依存しないよう sort_keys・最小区切りで直列化する。
+    """
+    body = {
+        k: v for k, v in manifest.items() if k not in CONTENT_HASH_EXCLUDED_KEYS
+    }
+    canonical = json.dumps(
+        body, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def evaluate_compliance_binding(manifest: dict[str, Any]) -> dict[str, Any]:
+    """compliance_check が今の manifest 本文に対する記録かどうかを返す（readback）。
+
+    state:
+      - not_applicable: status=pending（まだ判定が記録されていない）
+      - unbound: 判定はあるが content_sha256 が無い（この版より前の記録）
+      - current: 判定時の本文と今の本文が一致
+      - stale: 判定後に本文が変わった。判定は今の内容を見ていない
+    """
+    cc = manifest.get("compliance_check")
+    cc = cc if isinstance(cc, dict) else {}
+    status = cc.get("status")
+    recorded = cc.get("content_sha256")
+    current = compute_manifest_content_sha256(manifest)
+    if status == "pending" or status not in VALID_COMPLIANCE_STATUS:
+        state = BINDING_NOT_APPLICABLE
+    elif not recorded:
+        state = BINDING_UNBOUND
+    elif recorded == current:
+        state = BINDING_CURRENT
+    else:
+        state = BINDING_STALE
+    return {
+        "state": state,
+        "compliance_status": status,
+        "recorded_content_sha256": recorded,
+        "current_content_sha256": current,
+    }
 
 
 def evaluate_compliance_auto_fail(manifest: dict[str, Any]) -> list[ValidationIssue]:
@@ -409,7 +476,30 @@ def evaluate_compliance_auto_fail(manifest: dict[str, Any]) -> list[ValidationIs
     The function name is kept for CLI/GUI compatibility, but these issues are
     informational readback now. They must not prevent status changes or
     downstream local processing.
+
+    Besides the value-based notes, a recorded passed/failed status whose
+    content binding is stale is reported as ``COMPLIANCE_BINDING_STALE``.
     """
+    issues = _value_review_notes(manifest)
+    binding = evaluate_compliance_binding(manifest)
+    if binding["state"] == BINDING_STALE:
+        issues.append(
+            ValidationIssue(
+                code="COMPLIANCE_BINDING_STALE",
+                field="compliance_check.content_sha256",
+                message=(
+                    f"compliance_check.status={binding['compliance_status']} was "
+                    "recorded for different manifest content; re-run set-compliance "
+                    "after reviewing the current content"
+                ),
+                severity="warning",
+            )
+        )
+    return issues
+
+
+def _value_review_notes(manifest: dict[str, Any]) -> list[ValidationIssue]:
+    """Review notes derived from rights values only (VOD status, third party IP)."""
     issues: list[ValidationIssue] = []
 
     sv = manifest.get("source_video", {}) if isinstance(manifest.get("source_video"), dict) else {}
@@ -459,7 +549,8 @@ def set_compliance_status(
     if not checked_by:
         raise ValueError("checked_by is required")
 
-    review_notes = evaluate_compliance_auto_fail(manifest)
+    review_notes = _value_review_notes(manifest)
+    schema_notes = _schema_notes_at_check(manifest)
 
     new = dict(manifest)
     new["compliance_check"] = {
@@ -468,11 +559,39 @@ def set_compliance_status(
         "checked_by": checked_by,
         "errors": [e.to_dict() for e in (errors or [])],
         "warnings": [w.to_dict() for w in (warnings or [])]
-        + [n.to_dict() for n in review_notes],
+        + [n.to_dict() for n in review_notes]
+        + [n.to_dict() for n in schema_notes],
         "review_version": REVIEW_VERSION,
+        "content_sha256": compute_manifest_content_sha256(manifest),
     }
     new["updated_at"] = new["compliance_check"]["checked_at"]
     return new
+
+
+def _schema_notes_at_check(manifest: dict[str, Any]) -> list[ValidationIssue]:
+    """判定を記録した時点で本文に schema 不備があったことを warning に残す。
+
+    compliance_check 自身の不備は記録で上書きされるので数えない。
+    """
+    body_issues = [
+        i
+        for i in validate_rights_manifest(manifest)
+        if not i.field.startswith("compliance_check")
+    ]
+    if not body_issues:
+        return []
+    fields = ", ".join(i.field for i in body_issues)
+    return [
+        ValidationIssue(
+            code="MANIFEST_SCHEMA_INVALID_AT_CHECK",
+            field="compliance_check.status",
+            message=(
+                f"status was recorded while the manifest had {len(body_issues)} "
+                f"schema issue(s): {fields}"
+            ),
+            severity="warning",
+        )
+    ]
 
 
 def assert_compliance_passed(manifest: dict[str, Any]) -> None:

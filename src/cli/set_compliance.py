@@ -50,8 +50,13 @@ def run(argv: list[str]) -> int:
         return 1
 
     save_rights_manifest(updated, args.rights_manifest)
+    cc = updated["compliance_check"]
     print(
         f"compliance_check.status -> {args.status} "
-        f"(checked_by={args.checked_by})"
+        f"(checked_by={args.checked_by}, "
+        f"content_sha256={cc['content_sha256'][:12]}...)"
     )
+    for w in cc["warnings"]:
+        if w.get("code") == "MANIFEST_SCHEMA_INVALID_AT_CHECK":
+            print(f"warning: {w['message']}", file=sys.stderr)
     return 0

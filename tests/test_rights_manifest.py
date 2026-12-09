@@ -13,7 +13,9 @@ from pathlib import Path
 from src.pipeline.rights_manifest import (
     assert_compliance_passed,
     build_skeleton,
+    compute_manifest_content_sha256,
     evaluate_compliance_auto_fail,
+    evaluate_compliance_binding,
     set_compliance_status,
     validate_rights_manifest,
 )
@@ -157,3 +159,67 @@ def test_cli_init_episode_and_validate_roundtrip(tmp_path: Path):
     payload = json.loads(val.stdout)
     assert payload["schema_ok"] is False
     assert any(i["code"] == "TALENTS_EMPTY" for i in payload["schema_issues"])
+
+
+# --- compliance_check content binding (readback, non-blocking) ---
+
+
+def test_set_compliance_binds_current_manifest_content():
+    m = _hololive_passable()
+    updated = set_compliance_status(m, status="passed", checked_by="user:tester")
+    cc = updated["compliance_check"]
+    assert cc["content_sha256"] == compute_manifest_content_sha256(m)
+    assert evaluate_compliance_binding(updated)["state"] == "current"
+    assert validate_rights_manifest(updated) == []
+
+
+def test_editing_manifest_after_passed_marks_binding_stale_without_blocking():
+    m = _hololive_passable()
+    updated = set_compliance_status(m, status="passed", checked_by="user:tester")
+    updated["third_party_ip"] = [
+        {"kind": "music", "name": "BGM", "rights_holder": "x", "permitted": True}
+    ]
+    binding = evaluate_compliance_binding(updated)
+    assert binding["state"] == "stale"
+    notes = evaluate_compliance_auto_fail(updated)
+    assert any(n.code == "COMPLIANCE_BINDING_STALE" for n in notes)
+    # still a readback: re-recording works and becomes current again
+    again = set_compliance_status(updated, status="passed", checked_by="user:tester")
+    assert evaluate_compliance_binding(again)["state"] == "current"
+    assert not any(
+        w["code"] == "COMPLIANCE_BINDING_STALE"
+        for w in again["compliance_check"]["warnings"]
+    )
+
+
+def test_binding_ignores_updated_at_and_key_order():
+    m = _hololive_passable()
+    updated = set_compliance_status(m, status="failed", checked_by="user:tester")
+    reordered = dict(reversed(list(updated.items())))
+    reordered["updated_at"] = "2099-01-01T00:00:00+00:00"
+    assert evaluate_compliance_binding(reordered)["state"] == "current"
+
+
+def test_legacy_record_without_hash_is_unbound_and_pending_not_applicable():
+    m = _hololive_passable()
+    assert evaluate_compliance_binding(m)["state"] == "not_applicable"
+    legacy = set_compliance_status(m, status="passed", checked_by="user:tester")
+    del legacy["compliance_check"]["content_sha256"]
+    assert evaluate_compliance_binding(legacy)["state"] == "unbound"
+    assert validate_rights_manifest(legacy) == []
+
+
+def test_passed_on_schema_invalid_manifest_is_recorded_with_warning():
+    m = build_skeleton("ep_test_002")  # empty source_video / talents
+    updated = set_compliance_status(m, status="passed", checked_by="user:tester")
+    assert updated["compliance_check"]["status"] == "passed"
+    codes = [w["code"] for w in updated["compliance_check"]["warnings"]]
+    assert "MANIFEST_SCHEMA_INVALID_AT_CHECK" in codes
+
+
+def test_malformed_content_sha256_is_schema_issue():
+    m = _hololive_passable()
+    updated = set_compliance_status(m, status="passed", checked_by="user:tester")
+    updated["compliance_check"]["content_sha256"] = "XYZ"
+    issues = validate_rights_manifest(updated)
+    assert any(i.code == "COMPLIANCE_CONTENT_SHA256_INVALID" for i in issues)
