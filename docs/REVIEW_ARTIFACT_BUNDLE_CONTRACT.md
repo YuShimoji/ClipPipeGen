@@ -307,6 +307,15 @@ uvx python -m src.cli.main build-human-preview-session `
 builder. The default generated directory is
 `episodes/<episode_id>/review/<review_id>/human_preview_session/`.
 
+When `--review-dir` is omitted, `<review_id>` is discovered under
+`episodes/<episode_id>/review/` (`src/pipeline/review_surface.py`, SH-07b): a
+directory counts as a review surface when it holds a review report such as
+`cut_review_report.html`, `evidence_summary.html`, `cut_decision_packet.json`, or
+`review_surface.json`. `jp_pilot01r3_cut_review` is preferred when present, then
+the surface with the newest report. `review/decisions/` (SH-11 receipts) is never
+a surface. With no surface the legacy name is used, so missing-artifact readback
+keeps its paths.
+
 The session writes:
 
 - `index.html` as the single human entry point.

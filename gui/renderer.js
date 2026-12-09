@@ -1,4 +1,6 @@
 const state = {
+  actionSpecs: [],
+  decisionKinds: null,
   workspace: null,
   episodes: [],
   status: null,
@@ -191,9 +193,7 @@ function renderEpisodeList() {
       episodeDirInput.value = episode.dir;
       resetDerivedFields();
       renderEpisodeList();
-      await loadWorkspace();
-loadEpisodeList();
-refreshStatus();
+      await refreshStatus();
     });
     container.append(row);
   });
@@ -262,17 +262,461 @@ function renderPipeline(pipeline) {
       body.append(evidence);
     }
 
+    row.append(order, badge, body, stageActionsCell(stage));
+    list.append(row);
+  });
+}
+
+// ---------- SH-03d stage actions / SH-11 decision form ----------
+
+const DECISION_KIND_BY_STAGE = {
+  rights: "rights_acceptance",
+  cuts: "editorial",
+  context_check: "editorial",
+  subtitles: "editorial",
+  render: "production_render",
+  nle_export: "editorial",
+  publish_draft: "rights_acceptance",
+};
+
+const stageActionPanel = document.querySelector("#stage-action-panel");
+const stageActionForm = document.querySelector("#stage-action-form");
+const stageActionLog = document.querySelector("#stage-action-log");
+const stageActionRun = document.querySelector("#stage-action-run");
+const stageActionCancel = document.querySelector("#stage-action-cancel");
+let activeAction = null; // { type: "stage" | "decision", spec?, kind? }
+let activeRunId = null;
+
+window.clipPipe.onActionOutput(({ runId, stream, chunk }) => {
+  if (runId !== activeRunId) return;
+  stageActionLog.hidden = false;
+  stageActionLog.textContent = tail(`${stageActionLog.textContent}${chunk}`, 200);
+  stageActionLog.scrollTop = stageActionLog.scrollHeight;
+});
+
+async function loadActionSpecs() {
+  try {
+    state.actionSpecs = await window.clipPipe.stageActionSpecs();
+  } catch (_error) {
+    state.actionSpecs = [];
+  }
+  if (state.status) renderPipeline(state.status.pipeline);
+}
+
+async function loadDecisionKinds() {
+  if (state.decisionKinds) return state.decisionKinds;
+  const response = await window.clipPipe.decisionKinds();
+  if (!response.ok) throw new Error(response.error || "could not read decision kinds");
+  state.decisionKinds = response.kinds;
+  return state.decisionKinds;
+}
+
+function stageActionsCell(stage) {
+  const cell = document.createElement("div");
+  cell.className = "stage-actions";
+  const specs = (state.actionSpecs || []).filter((spec) => spec.stage === stage.id);
+  specs.forEach((spec) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn-small";
+    button.textContent = spec.label;
+    button.addEventListener("click", () => openStageAction(spec));
+    cell.append(button);
+  });
+  if (DECISION_KIND_BY_STAGE[stage.id]) {
+    const decide = document.createElement("button");
+    decide.type = "button";
+    decide.className = "btn-small btn-decision";
+    decide.textContent = "Record decision";
+    decide.addEventListener("click", () => openDecisionForm(stage.id));
+    cell.append(decide);
+  }
+  if (specs.length === 0 && stage.state !== "ready") {
     const command = document.createElement("code");
     command.className = "stage-command";
-    command.textContent = stage.state === "ready" ? "" : stage.next_command;
+    command.textContent = stage.next_command;
+    cell.append(command);
+  }
+  return cell;
+}
 
-    row.append(order, badge, body, command);
+function latestDecisionPath(kind) {
+  const current = (state.status?.decisions || []).filter((d) => d.kind === kind && d.state === "current");
+  current.sort((a, b) => String(b.reviewed_at || "").localeCompare(String(a.reviewed_at || "")));
+  return current[0]?.path || "";
+}
+
+function episodeContext() {
+  const raw = stripPairedQuotes(episodeDirInput.value || "samples/episode_example").replace(/\\/g, "/").replace(/\/+$/, "");
+  const parts = raw.split("/");
+  const epId = parts[parts.length - 1] || "";
+  const epRoot = parts.slice(0, -1).join("/") || ".";
+  const stages = Object.fromEntries(((state.status?.pipeline?.stages) || []).map((s) => [s.id, s]));
+  const materials = stages.source_media?.materials || [];
+  const video = materials.find((m) => m.kind === "source_video") || {};
+  const audio = materials.find((m) => m.kind === "source_audio") || {};
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return {
+    epDir: raw,
+    epId,
+    epRoot,
+    sourceVideo: video.path || "",
+    sourceVideoId: video.id || "",
+    sourceAudio: audio.path || "",
+    sourceAudioId: audio.id || "",
+    latestRender: (stages.render?.evidence || [])[0] || "",
+    latestRightsDecision: latestDecisionPath("rights_acceptance"),
+    rightsManifest: state.status?.artifacts?.rights_manifest?.path || `${raw}/rights_manifest.json`,
+    stamp,
+  };
+}
+
+function expandTemplate(template, ctx) {
+  return String(template ?? "").replace(/\{(\w+)\}/g, (_m, key) => (ctx[key] ?? ""));
+}
+
+function fieldControl(field, value) {
+  let control;
+  if (field.type === "select") {
+    control = document.createElement("select");
+    field.options.forEach((option) => {
+      const opt = document.createElement("option");
+      opt.value = option;
+      opt.textContent = option;
+      control.append(opt);
+    });
+    control.value = value || field.options[0];
+  } else if (field.type === "checkbox") {
+    control = document.createElement("input");
+    control.type = "checkbox";
+    control.checked = value === true;
+  } else if (field.type === "textarea") {
+    control = document.createElement("textarea");
+    control.rows = 3;
+    control.value = value || "";
+  } else {
+    control = document.createElement("input");
+    control.type = field.type === "number" ? "number" : "text";
+    if (field.type === "number") control.step = "any";
+    control.spellcheck = false;
+    control.value = value ?? "";
+  }
+  if (field.placeholder) control.placeholder = field.placeholder;
+  control.dataset.field = field.name;
+  return control;
+}
+
+function fieldRow(field, control) {
+  const wrap = document.createElement("div");
+  wrap.className = "field";
+  const label = document.createElement("label");
+  if (field.type === "checkbox") {
+    label.append(control, ` ${field.label || field.name}`);
+    wrap.append(label);
+    return wrap;
+  }
+  label.textContent = field.label || field.name;
+  if (field.required) {
+    const req = document.createElement("span");
+    req.className = "muted small";
+    req.textContent = " (required)";
+    label.append(req);
+  }
+  wrap.append(label, control);
+  return wrap;
+}
+
+function showActionPanel(title, reason) {
+  document.querySelector("#stage-action-title").textContent = title;
+  document.querySelector("#stage-action-reason").textContent = reason;
+  stageActionLog.hidden = true;
+  stageActionLog.textContent = "";
+  stageActionLog.classList.remove("ok", "fail");
+  stageActionPanel.classList.remove("hidden");
+  stageActionPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function openStageAction(spec) {
+  const ctx = episodeContext();
+  activeAction = { type: "stage", spec, ctx };
+  stageActionForm.replaceChildren();
+  spec.fields.forEach((field) => {
+    const value = field.type === "checkbox" ? field.default === true : expandTemplate(field.default, ctx);
+    stageActionForm.append(fieldRow(field, fieldControl(field, value)));
+  });
+  if (spec.fixed.length > 0 || (spec.fixedFlags || []).length > 0) {
+    const fixed = document.createElement("p");
+    fixed.className = "muted small";
+    fixed.textContent =
+      "Fixed: " +
+      [...spec.fixed.map(([flag, tpl]) => `${flag} ${expandTemplate(tpl, ctx)}`), ...(spec.fixedFlags || [])].join("  ");
+    stageActionForm.append(fixed);
+  }
+  stageActionRun.textContent = `Run ${spec.command}`;
+  showActionPanel(spec.label, `${spec.reason} Network: ${spec.network}.`);
+}
+
+async function openDecisionForm(stageId) {
+  let kinds;
+  try {
+    kinds = await loadDecisionKinds();
+  } catch (error) {
+    showActionPanel("Record decision", String(error.message || error));
+    stageActionForm.replaceChildren();
+    return;
+  }
+  const ctx = episodeContext();
+  activeAction = { type: "decision", ctx, stageId };
+  renderDecisionForm(kinds, DECISION_KIND_BY_STAGE[stageId] || kinds[0].kind, ctx, {});
+  stageActionRun.textContent = "Record decision";
+  showActionPanel(
+    "Record decision",
+    "Records your verdict bound to the SHA-256 of the files below (record-decision). Only a person fills this in; the receipt is never overwritten and goes stale if the files change.",
+  );
+}
+
+function decisionSubjectDefault(role, ctx) {
+  if (role === "rights_manifest") return ctx.rightsManifest;
+  if (role === "rendered_video" || role === "artifact") return ctx.latestRender;
+  if (role === "publish_draft") return `${ctx.epDir}/publish_draft.json`;
+  return "";
+}
+
+function renderDecisionForm(kinds, kindName, ctx, keep) {
+  const kind = kinds.find((k) => k.kind === kindName) || kinds[0];
+  activeAction.kind = kind;
+  stageActionForm.replaceChildren();
+  const kindField = { name: "kind", type: "select", options: kinds.map((k) => k.kind), label: "kind", required: true };
+  const kindControl = fieldControl(kindField, kind.kind);
+  kindControl.addEventListener("change", () => {
+    renderDecisionForm(kinds, kindControl.value, ctx, collectDecisionValues());
+  });
+  stageActionForm.append(fieldRow(kindField, kindControl));
+  const desc = document.createElement("p");
+  desc.className = "muted small";
+  desc.textContent = `${kind.feature_id}: ${kind.description}`;
+  stageActionForm.append(desc);
+  stageActionForm.append(
+    fieldRow({ name: "verdict", label: "verdict", required: true }, fieldControl({ name: "verdict", type: "select", options: kind.verdicts }, keep.verdict)),
+  );
+  if ((kind.scopes || []).length > 0) {
+    stageActionForm.append(
+      fieldRow({ name: "scope", label: "scope", required: true }, fieldControl({ name: "scope", type: "select", options: kind.scopes }, keep.scope)),
+    );
+  }
+  stageActionForm.append(
+    fieldRow(
+      { name: "reviewer", label: "reviewer (your name)", required: true },
+      fieldControl({ name: "reviewer", type: "text", placeholder: "user:yourname" }, keep.reviewer || ""),
+    ),
+  );
+  stageActionForm.append(fieldRow({ name: "notes", label: "notes" }, fieldControl({ name: "notes", type: "textarea" }, keep.notes || "")));
+  const roles = kind.required_roles.length > 0 ? kind.required_roles : ["artifact"];
+  roles.forEach((role) => {
+    const name = `subject:${role}`;
+    stageActionForm.append(
+      fieldRow({ name, label: `subject ${role} (file path)`, required: true }, fieldControl({ name, type: "text" }, decisionSubjectDefault(role, ctx))),
+    );
+  });
+  const output = `${ctx.epDir}/review/decisions/${kind.kind}_${ctx.stamp}.json`;
+  stageActionForm.append(fieldRow({ name: "output", label: "receipt path", required: true }, fieldControl({ name: "output", type: "text" }, output)));
+}
+
+function collectFormValues() {
+  const values = {};
+  stageActionForm.querySelectorAll("[data-field]").forEach((el) => {
+    values[el.dataset.field] = el.type === "checkbox" ? el.checked : el.value.trim();
+  });
+  return values;
+}
+
+function collectDecisionValues() {
+  return collectFormValues();
+}
+
+async function runActiveAction() {
+  if (!activeAction || activeRunId) return;
+  const values = collectFormValues();
+  let summaryLines;
+  let invoke;
+  let title;
+  let reason;
+  let commandLine;
+  const runId = `run_${Date.now()}`;
+  if (activeAction.type === "stage") {
+    const { spec, ctx } = activeAction;
+    const fixedValues = Object.fromEntries(spec.fixed.map(([flag, tpl]) => [flag, expandTemplate(tpl, ctx)]));
+    const missing = spec.fields.filter((f) => f.required && f.type !== "checkbox" && !values[f.name]).map((f) => f.name);
+    if (missing.length > 0) return showLocalError(`missing required fields: ${missing.join(", ")}`);
+    summaryLines = [
+      ...Object.entries(fixedValues).map(([k, v]) => `  ${k} ${v}`),
+      ...(spec.fixedFlags || []).map((flag) => `  ${flag}`),
+      ...summarisePayload(values).split("\n"),
+    ];
+    commandLine = `python -m src.cli.main ${spec.command}`;
+    title = `Run ${spec.command}`;
+    reason = `${spec.reason} Network: ${spec.network}.`;
+    invoke = () => window.clipPipe.runStageAction({ runId, actionId: spec.id, values, fixedValues });
+  } else {
+    const kind = activeAction.kind;
+    const subjects = Object.entries(values)
+      .filter(([k]) => k.startsWith("subject:"))
+      .map(([k, v]) => ({ role: k.slice("subject:".length), path: v }));
+    const payload = {
+      kind: kind.kind,
+      verdict: values.verdict,
+      scope: values.scope,
+      reviewer: values.reviewer,
+      notes: values.notes,
+      reviewed_at: new Date().toISOString(),
+      subjects,
+      output: values.output,
+    };
+    const missing = ["verdict", "reviewer", "output"].filter((k) => !payload[k]);
+    if (subjects.some((s) => !s.path)) missing.push("subject path");
+    if ((kind.scopes || []).length > 0 && !payload.scope) missing.push("scope");
+    if (missing.length > 0) return showLocalError(`missing required fields: ${missing.join(", ")}`);
+    summaryLines = summarisePayload({ ...payload, subjects: subjects.map((s) => `${s.role}=${s.path}`) }).split("\n");
+    commandLine = "python -m src.cli.main record-decision";
+    title = "Record decision";
+    reason = "Writes an immutable decision receipt bound to the SHA-256 of each subject file. It does not approve anything outside its kind and scope.";
+    invoke = () => window.clipPipe.recordDecision({ runId, payload });
+  }
+
+  const ok = await showConfirm({
+    title,
+    summary: activeAction.type === "stage" ? `About to run this CLI in the workspace. ${activeAction.spec.network}.` : "About to record your decision locally. No network call.",
+    command: `${commandLine}\n${summaryLines.join("\n")}`,
+    reason,
+  });
+  if (!ok) return;
+
+  activeRunId = runId;
+  stageActionRun.disabled = true;
+  stageActionCancel.hidden = false;
+  stageActionLog.hidden = false;
+  stageActionLog.classList.remove("ok", "fail");
+  stageActionLog.textContent = "";
+  try {
+    const result = await invoke();
+    const lines = [
+      `$ ${(result.command || []).join(" ")}`,
+      `exit: ${result.code === null || result.code === undefined ? "(not started)" : result.code}`,
+    ];
+    if (result.error) lines.push(`error: ${result.error}`);
+    const verdict = jsonVerdict(result.stdout);
+    if (verdict) lines.push(verdict);
+    if (result.stdout) lines.push("--- stdout ---", headAndTail(result.stdout, 15, 30));
+    if (result.stderr) lines.push("--- stderr ---", tail(result.stderr, 40));
+    stageActionLog.textContent = lines.join("\n");
+    stageActionLog.classList.add(result.ok ? "ok" : "fail");
+    // The command, exit code and verdict sit at the top; show them first.
+    stageActionLog.scrollTop = 0;
+  } finally {
+    activeRunId = null;
+    stageActionRun.disabled = false;
+    stageActionCancel.hidden = true;
+    await Promise.all([loadEpisodeList(), refreshStatus()]);
+  }
+}
+
+// One-line summary for CLIs that print a JSON object with a `ready` or `state`
+// verdict (upload-youtube --dry-run, record-decision, validate-*).
+function jsonVerdict(stdout) {
+  let data;
+  try {
+    data = JSON.parse(stdout || "");
+  } catch (_error) {
+    return "";
+  }
+  if (!data || typeof data !== "object") return "";
+  if (typeof data.ready === "boolean") {
+    const blockers = Array.isArray(data.blockers) && data.blockers.length > 0 ? data.blockers.join("; ") : "none";
+    return `ready: ${data.ready} · blockers: ${blockers}`;
+  }
+  if (typeof data.state === "string") return `state: ${data.state}`;
+  return "";
+}
+
+function showLocalError(message) {
+  stageActionLog.hidden = false;
+  stageActionLog.classList.remove("ok");
+  stageActionLog.classList.add("fail");
+  stageActionLog.textContent = message;
+}
+
+stageActionRun.addEventListener("click", runActiveAction);
+stageActionCancel.addEventListener("click", async () => {
+  if (activeRunId) await window.clipPipe.cancelAction(activeRunId);
+});
+document.querySelector("#stage-action-close").addEventListener("click", () => {
+  if (activeRunId) return;
+  stageActionPanel.classList.add("hidden");
+  activeAction = null;
+});
+document.querySelector("#pack-build").addEventListener("click", () => {
+  const spec = (state.actionSpecs || []).find((s) => s.id === "build-episode-pack");
+  if (spec) openStageAction(spec);
+});
+
+function renderReviewSurface(operator) {
+  const el = document.querySelector("#review-surface");
+  if (!operator || !operator.surface_present) {
+    el.textContent = "Review surface: none under review/ (cut review reports appear here once generated).";
+    return;
+  }
+  const missing = (operator.missing_review_artifacts || []).length;
+  const others = (operator.surfaces || []).length - 1;
+  el.textContent =
+    `Review surface: ${operator.review_surface_path || operator.review_surface} · ${operator.reviewability}` +
+    (missing ? ` · ${missing} missing` : "") +
+    (others > 0 ? ` · ${others} other surface(s)` : "");
+}
+
+function renderPackAndDecisions(status) {
+  renderReviewSurface(status.operator_review);
+  const pack = status.episode_pack || { state: "missing" };
+  const badge = document.querySelector("#pack-state");
+  badge.textContent = pack.state || "missing";
+  badge.className = `badge ${({ current: "ok", stale: "manual", invalid: "blocked" })[pack.state] || "missing"}`;
+  const done = pack.completeness || {};
+  const changes = (pack.changes || []).map((c) => `${c.slot} ${c.change}`).join("; ");
+  document.querySelector("#pack-detail").textContent =
+    pack.state === "missing"
+      ? "No episode_pack.json yet. Build it to link every artifact and decision by SHA-256."
+      : `${pack.path} · built ${pack.generated_at || "?"} · linked ${done.linked_count ?? "?"}/${done.slot_count ?? "?"} · north star ${done.north_star_linked ? "linked" : "not linked"}` +
+        (changes ? ` · changed since build: ${changes}` : "");
+  const list = document.querySelector("#decision-list");
+  list.replaceChildren();
+  const decisions = status.decisions || [];
+  if (decisions.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "muted small";
+    empty.textContent = "No decision receipts under review/decisions/ yet. Use Record decision on a stage.";
+    list.append(empty);
+    return;
+  }
+  decisions.forEach((d) => {
+    const row = document.createElement("div");
+    row.className = "decision-row";
+    const stateBadge = document.createElement("span");
+    stateBadge.className = `badge ${({ current: "ok", stale: "manual" })[d.state] || "blocked"}`;
+    stateBadge.textContent = d.state;
+    const text = document.createElement("span");
+    text.textContent = `${d.kind}: ${d.verdict}${d.scope ? ` (${d.scope})` : ""} · ${d.reviewer} · ${d.reviewed_at}`;
+    const path = document.createElement("code");
+    path.className = "stage-command";
+    path.textContent = d.path;
+    row.append(stateBadge, text, path);
     list.append(row);
   });
 }
 
 function renderEpisode(status) {
   renderPipeline(status.pipeline);
+  renderPackAndDecisions(status);
   const grid = document.querySelector("#status-grid");
   grid.replaceChildren(
     statusCard("Rights", status.rights.state, status.artifacts.rights_manifest.path),
@@ -669,6 +1113,15 @@ function renderActionResult(actionKey, result) {
   pre.textContent = lines.join("\n");
 }
 
+// Keeps the first and last lines of long output: JSON results (e.g. a dry-run's
+// "ready" / "blockers") put the verdict at the top, logs put it at the bottom.
+function headAndTail(text, headLines, tailLines) {
+  const arr = (text || "").split(/\r?\n/);
+  if (arr.length <= headLines + tailLines + 1) return arr.join("\n");
+  const omitted = arr.length - headLines - tailLines;
+  return [...arr.slice(0, headLines), `…(${omitted} lines omitted)`, ...arr.slice(arr.length - tailLines)].join("\n");
+}
+
 function tail(text, maxLines) {
   const arr = (text || "").split(/\r?\n/);
   if (arr.length <= maxLines) return arr.join("\n");
@@ -832,9 +1285,7 @@ Object.entries(actionForms).forEach(([key, formEl]) => {
     try {
       const result = await meta.invoke(payload);
       renderActionResult(key, result);
-      await loadWorkspace();
-loadEpisodeList();
-refreshStatus();
+      await Promise.all([loadEpisodeList(), refreshStatus()]);
     } finally {
       submit.disabled = false;
       submit.textContent = original;
@@ -844,4 +1295,5 @@ refreshStatus();
 
 loadWorkspace();
 loadEpisodeList();
+loadActionSpecs();
 refreshStatus();

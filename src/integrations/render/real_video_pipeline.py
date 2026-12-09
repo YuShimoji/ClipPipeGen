@@ -25,6 +25,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from src.integrations.render import ffmpeg_tiny
+from src.integrations.render import render_core
 from src.pipeline.edit_pack import validate_edit_pack
 from src.integrations.render.complete_narrative_short import (
     _canonical_manifest_self_hash,
@@ -1205,6 +1206,14 @@ def build_edit_pack(
     }
 
 
+REVIEW_ENCODE_SETTINGS = render_core.EncodeSettings(
+    preset="veryfast",
+    crf=20,
+    audio_sample_rate=OUTPUT_AUDIO_SAMPLE_RATE,
+    shortest=True,
+)
+
+
 def render_timeline(
     *,
     source_path: Path,
@@ -1218,94 +1227,44 @@ def render_timeline(
     filter_path = work / "filter_complex.txt"
     filter_text = render_filter_complex(cuts)
     _write_text(filter_path, filter_text)
-    attempts = []
-    for codec in ("libx264", "libopenh264"):
-        command = [
-            ffmpeg_path,
-            "-y",
-            "-hide_banner",
-            "-i",
-            str(source_path),
-            "-filter_complex_script",
-            str(filter_path),
-            "-map",
-            "[vout]",
-            "-map",
-            "[aout]",
-            "-c:v",
-            codec,
-            "-preset",
-            "veryfast",
-            "-crf",
-            "20",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-ar",
-            str(OUTPUT_AUDIO_SAMPLE_RATE),
-            "-shortest",
-            "-movflags",
-            "+faststart",
-            str(video_path),
-        ]
-        result = _run(
+    codec, attempts = render_core.encode_with_fallback(
+        build_command=lambda codec: render_core.encode_command(
+            ffmpeg_path=ffmpeg_path,
+            inputs=[source_path],
+            filter_script=filter_path,
+            output_path=video_path,
+            settings=REVIEW_ENCODE_SETTINGS,
+            video_codec=codec,
+        ),
+        video_path=video_path,
+        run=lambda command: _run(
             command,
             runner=runner,
             stage="render",
             allow_failure=True,
             timeout=COMMAND_TIMEOUT_SECONDS,
-        )
-        passed = result.returncode == 0 and video_path.is_file()
-        attempts.append(
-            {
-                "codec": codec,
-                "status": "passed" if passed else "failed",
-                "exit_code": result.returncode,
-                "stderr_sha256": hashlib.sha256(
-                    (result.stderr or "").encode("utf-8")
-                ).hexdigest(),
-            }
-        )
-        if passed:
-            shutil.rmtree(work)
-            return {
-                "status": "passed",
-                "selected_video_encoder": codec,
-                "audio_encoder": "aac",
-                "attempts": attempts,
-                "execution_count": 1,
-                "corrective_pass_count": 0,
-            }
-        if video_path.exists():
-            video_path.unlink()
-    shutil.rmtree(work)
-    raise RealVideoPipelineError(
-        "FFmpeg timeline render failed for all H.264 profiles", stage="render"
+        ),
     )
+    shutil.rmtree(work)
+    if codec is None:
+        raise RealVideoPipelineError(
+            "FFmpeg timeline render failed for all H.264 profiles", stage="render"
+        )
+    return {
+        "status": "passed",
+        "selected_video_encoder": codec,
+        "audio_encoder": "aac",
+        "attempts": attempts,
+        "execution_count": 1,
+        "corrective_pass_count": 0,
+    }
 
 
 def render_filter_complex(cuts: list[dict[str, Any]]) -> str:
-    filters: list[str] = []
-    concat_inputs: list[str] = []
-    for index, cut in enumerate(cuts):
-        start = _seconds(float(cut["source_in_seconds"]))
-        end = _seconds(float(cut["source_out_seconds"]))
-        filters.append(
-            f"[0:v:0]trim=start={start}:end={end},setpts=PTS-STARTPTS[v{index}]"
-        )
-        filters.append(
-            f"[0:a:0]atrim=start={start}:end={end},asetpts=PTS-STARTPTS[a{index}]"
-        )
-        concat_inputs.extend((f"[v{index}]", f"[a{index}]"))
-    filters.append(
-        f"{''.join(concat_inputs)}concat=n={len(cuts)}:v=1:a=1[vcat][acat]"
-    )
+    filters = render_core.single_source_cut_filters(cuts, seconds=_seconds)
     filters.append("[vcat]format=yuv420p[vout]")
-    filters.append("[acat]loudnorm=I=-15:TP=-2.0:LRA=11[aout]")
-    return ";\n".join(filters) + "\n"
+    filters.append(f"[acat]{render_core.REVIEW_LOUDNORM}[aout]")
+    return render_core.join_filters(filters)
 
 
 def validate_rendered_video(

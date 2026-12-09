@@ -33,25 +33,9 @@ def build_pipeline_status(ep_dir: Path, base: Path, status: dict[str, Any]) -> d
         _subtitles_stage(status),
         _render_stage(ep_dir, base),
         _nle_export_stage(ep_dir, base),
-        _thumbnail_stage(status),
-        _file_stage(
-            ep_dir,
-            base,
-            stage_id="publish_draft",
-            label="Publish draft",
-            filename="publish_draft.json",
-            feature_ids=["PB-01"],
-            next_command="(PB-01 publish_draft CLI is proposed; not implemented yet)",
-        ),
-        _file_stage(
-            ep_dir,
-            base,
-            stage_id="upload_receipt",
-            label="Private upload receipt",
-            filename="upload_receipt.json",
-            feature_ids=["PB-02", "PB-04", "INT-01"],
-            next_command="(PB-02 / PB-04 upload integration is proposed; not implemented yet)",
-        ),
+        _thumbnail_stage(status, ep_dir, base),
+        _publish_draft_stage(ep_dir, base),
+        _upload_stage(ep_dir, base),
     ]
     ready = [s for s in stages if s["state"] == "ready"]
     first_incomplete = next((s for s in stages if s["state"] != "ready"), None)
@@ -140,7 +124,7 @@ def _source_media_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
     else:
         state = "ready"
         detail = f"kinds={','.join(sorted(kinds))}; fetch_receipts={len(receipts)}"
-    return _stage(
+    stage = _stage(
         "source_media",
         "Source media",
         state,
@@ -149,6 +133,15 @@ def _source_media_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
         detail=detail,
         evidence=evidence,
     )
+    stage["materials"] = [
+        {
+            "id": entry.get("id"),
+            "kind": entry.get("kind"),
+            "path": str(entry.get("file_path") or "").replace("\\", "/"),
+        }
+        for entry in entries
+    ]
+    return stage
 
 
 def _transcript_stage(status: dict[str, Any]) -> dict[str, Any]:
@@ -272,7 +265,7 @@ def _nle_export_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
     )
 
 
-def _thumbnail_stage(status: dict[str, Any]) -> dict[str, Any]:
+def _thumbnail_stage(status: dict[str, Any], ep_dir: Path, base: Path) -> dict[str, Any]:
     thumb = status.get("thumbnail") or {}
     artifacts = status.get("artifacts") or {}
     result = artifacts.get("thumbnail_patch_result") or {}
@@ -284,38 +277,87 @@ def _thumbnail_stage(status: dict[str, Any]) -> dict[str, Any]:
     else:
         state = "missing"
     evidence = [a["path"] for a in (inp, result) if a.get("exists")]
+    detail = "patch result present" if result.get("exists") else ("input present; patch not run" if inp.get("exists") else "")
+    export = ep_dir / "thumbnail_export.json"
+    if export.is_file():
+        evidence.append(_display(export, base))
+        exported = _load_json(export)
+        image = (exported.get("output_image") or {}) if isinstance(exported.get("output_image"), dict) else {}
+        if exported.get("errors"):
+            detail = f"{detail}; finalize-thumbnail reported errors".strip("; ")
+        elif image:
+            detail = f"{detail}; final image {image.get('width')}x{image.get('height')}".strip("; ")
     return _stage(
         "thumbnail",
         "Thumbnail patch",
         state,
-        feature_ids=["TH-01"],
-        next_command="patch-thumbnail",
-        detail="patch result present" if result.get("exists") else ("input present; patch not run" if inp.get("exists") else ""),
+        feature_ids=["TH-01", "TH-02"],
+        next_command="patch-thumbnail / finalize-thumbnail",
+        detail=detail,
         evidence=evidence,
     )
 
 
-def _file_stage(
-    ep_dir: Path,
-    base: Path,
-    *,
-    stage_id: str,
-    label: str,
-    filename: str,
-    feature_ids: list[str],
-    next_command: str,
-) -> dict[str, Any]:
-    path = ep_dir / filename
-    exists = path.is_file()
+def _publish_draft_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
+    path = ep_dir / "publish_draft.json"
+    next_command = "build-publish-draft, then record-decision --kind rights_acceptance"
+    if not path.is_file():
+        return _stage("publish_draft", "Publish draft", "missing", feature_ids=["PB-01"], next_command=next_command)
+    try:
+        from .publish_draft import load_publish_draft, validate_publish_draft
+
+        draft = load_publish_draft(path)
+        errors = [i for i in validate_publish_draft(draft, draft_dir=path.parent) if i.severity == "error"]
+    except Exception as exc:  # readback only: an unreadable draft is reported, never raised
+        return _stage(
+            "publish_draft",
+            "Publish draft",
+            "blocked",
+            feature_ids=["PB-01"],
+            next_command=next_command,
+            detail=f"unreadable: {type(exc).__name__}",
+            evidence=[_display(path, base)],
+        )
+    privacy = (draft.get("status") or {}).get("privacyStatus") or "private"
+    detail = f"privacy={privacy}"
+    if errors:
+        detail = f"{len(errors)} validation error(s); {detail}"
     return _stage(
-        stage_id,
-        label,
-        "ready" if exists else "missing",
+        "publish_draft",
+        "Publish draft",
+        "blocked" if errors else "ready",
+        feature_ids=["PB-01"],
+        next_command=next_command,
+        detail=detail,
+        evidence=[_display(path, base)],
+    )
+
+
+def _upload_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
+    path = ep_dir / "upload_receipt.json"
+    next_command = "upload-youtube --dry-run, then upload-youtube (needs a current rights_acceptance decision)"
+    feature_ids = ["PB-02", "PB-04", "INT-01"]
+    if not path.is_file():
+        return _stage("upload_receipt", "Private upload receipt", "missing", feature_ids=feature_ids, next_command=next_command)
+    receipt = _load_json(path)
+    receipt_state = receipt.get("state") or "unknown"
+    video_id = (receipt.get("video") or {}).get("id")
+    uploaded = receipt_state in {"uploaded", "uploaded_thumbnail_failed"} and bool(video_id)
+    if uploaded and receipt_state == "uploaded":
+        state = "ready"
+    elif uploaded:
+        state = "manual_needed"
+    else:
+        state = "blocked"
+    detail = f"state={receipt_state}" + (f"; video={video_id}" if video_id else "")
+    return _stage(
+        "upload_receipt",
+        "Private upload receipt",
+        state,
         feature_ids=feature_ids,
         next_command=next_command,
-        detail="file present; contents not validated by this readback" if exists else "",
-        evidence=[_display(path, base)] if exists else [],
-        implemented=False,
+        detail=detail,
+        evidence=[_display(path, base)],
     )
 
 

@@ -25,6 +25,13 @@ creative acceptance, rights approval, publishing acceptance, public-use
 permission, source mutation, transcript mutation, and credential/OAuth work out
 of routine review responses unless that exact slice has been authorized.
 
+`status-episode.operator_review` reads the review surface chosen by the same
+discovery (`review_surface`, `review_surface_path`, `surface_source` =
+`discovered` or `default`, and every surface found under `surfaces`). The JP
+pilot keeps reading `review/jp_pilot01r3_cut_review` and its R3 wording; other
+episodes are named by their own surface directory. The GUI Episode tab shows
+the chosen surface and its reviewability under "Episode pack and decisions".
+
 ## Reviewability States
 
 Use these states before listing proof commands or recovery commands.
@@ -58,6 +65,8 @@ minimum file set, preferably one file, and the exact question that file answers.
 The operator may respond in natural language. They do not need to start with JSON, strict `cut_001: accept_candidate` lines, or a complete machine-readable patch.
 
 The Agent may later normalize the human review into a structured decision patch such as `accept_candidate`, `adjust_boundary`, or `reject`, but only after the operator has expressed the review judgment. The Agent must not auto-accept, auto-reject, or auto-adjust final cuts without that human review.
+
+When the operator wants the judgment bound to exact files, they record it with `record-decision` (SH-11), either from the CLI or from the GUI Episode tab's "Record decision" form. The receipt carries the SHA-256 of each subject file, is never overwritten, and reads as `stale` once a subject changes. The Agent does not fill the reviewer or verdict fields on the operator's behalf.
 
 ## HTML Report Roles
 

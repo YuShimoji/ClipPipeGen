@@ -52,7 +52,7 @@ def test_empty_episode_reports_every_stage_missing_in_order(tmp_path: Path):
     assert pipeline["ready_count"] == 0
     assert pipeline["end_to_end_ready"] is False
     assert pipeline["first_incomplete_stage"] == "rights"
-    assert pipeline["not_implemented_stages"] == ["publish_draft", "upload_receipt"]
+    assert pipeline["not_implemented_stages"] == []
     assert pipeline["readback_only"] is True
 
 
@@ -71,7 +71,9 @@ def test_stage_readback_follows_files_left_by_each_step(tmp_path: Path):
     export_dir.mkdir(parents=True)
     (export_dir / "nle_cut_list.csv").write_text("a,b\n", encoding="utf-8")
     (ep_dir / "publish_draft.json").write_text("{}", encoding="utf-8")
-    (ep_dir / "upload_receipt.json").write_text("{}", encoding="utf-8")
+    (ep_dir / "upload_receipt.json").write_text(
+        json.dumps({"state": "uploaded", "video": {"id": "abc123"}}), encoding="utf-8"
+    )
 
     stages = _stages(build_episode_status(episode_dir=ep_dir, base_dir=tmp_path))
 
@@ -82,9 +84,11 @@ def test_stage_readback_follows_files_left_by_each_step(tmp_path: Path):
     assert stages["render"]["evidence"] == ["episodes/ep_files/renders/r1/rendered_video.mp4"]
     assert "not production acceptance" in stages["render"]["detail"]
     assert stages["nle_export"]["state"] == "ready"
-    assert stages["publish_draft"]["state"] == "ready"
-    assert stages["publish_draft"]["implemented"] is False
+    assert stages["publish_draft"]["state"] == "blocked"
+    assert "validation error" in stages["publish_draft"]["detail"]
+    assert stages["publish_draft"]["implemented"] is True
     assert stages["upload_receipt"]["state"] == "ready"
+    assert stages["upload_receipt"]["detail"] == "state=uploaded; video=abc123"
     assert stages["transcript"]["state"] == "missing"
 
 
@@ -124,6 +128,17 @@ def test_text_output_lists_stages_and_omits_absent_review_surface(tmp_path: Path
     )
 
     assert "pipeline: 0/11 ready (first incomplete: rights)" in result.stdout
-    assert "upload_receipt [not implemented]" in result.stdout
+    assert "[not implemented]" not in result.stdout
     assert "reviewability:" not in result.stdout
     assert "R3" not in result.stdout
+
+
+def test_upload_stage_is_blocked_for_a_failed_receipt(tmp_path: Path):
+    ep_dir = tmp_path / "episodes" / "ep_fail"
+    ep_dir.mkdir(parents=True)
+    (ep_dir / "upload_receipt.json").write_text(json.dumps({"state": "upload_failed"}), encoding="utf-8")
+
+    stage = _stages(build_episode_status(episode_dir=ep_dir, base_dir=tmp_path))["upload_receipt"]
+
+    assert stage["state"] == "blocked"
+    assert stage["detail"] == "state=upload_failed"

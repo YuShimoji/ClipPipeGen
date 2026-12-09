@@ -4,6 +4,7 @@ const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
 const required = [
+  "gui/stage_actions.cjs",
   "gui/main.cjs",
   "gui/preload.cjs",
   "gui/preview_reader.cjs",
@@ -108,6 +109,64 @@ for (const marker of [
       throw new Error(`pipeline stage ${stage.id} uses unknown state ${stage.state}`);
     }
   }
+}
+
+// SH-03d stage actions and SH-11 decision form: whitelisted commands only.
+{
+  const { STAGE_ACTIONS, buildStageActionArgs, buildRecordDecisionArgs } = require("./stage_actions.cjs");
+  const { spawnSync } = require("node:child_process");
+  const help = spawnSync(process.env.CLIPPIPEGEN_PYTHON || "python", ["-m", "src.cli.main", "--help"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, PYTHONIOENCODING: "utf-8" },
+  }).stdout;
+  for (const spec of STAGE_ACTIONS) {
+    if (!help.includes(spec.command)) throw new Error(`stage action ${spec.id} names unknown CLI ${spec.command}`);
+    const values = {};
+    for (const field of spec.fields) {
+      if (field.type === "checkbox") values[field.name] = false;
+      else if (field.type === "select") values[field.name] = field.options.find((option) => option !== "");
+      else if (field.type === "number") values[field.name] = "1";
+      else values[field.name] = "x";
+    }
+    const fixedValues = Object.fromEntries(spec.fixed.map(([flag]) => [flag, "v"]));
+    const args = buildStageActionArgs(spec.id, values, fixedValues);
+    if (args[0] !== spec.command) throw new Error(`stage action ${spec.id} built ${args[0]}`);
+    // The GUI never performs a real YouTube upload: upload-youtube is dry-run only.
+    if (spec.command === "upload-youtube" && !args.includes("--dry-run")) {
+      throw new Error(`stage action ${spec.id} must always pass --dry-run`);
+    }
+  }
+  for (const [label, run] of [
+    ["unknown action", () => buildStageActionArgs("rm-rf", {}, {})],
+    ["missing required", () => buildStageActionArgs("generate-cuts", { transcript: "t" }, {})],
+    ["select outside options", () => buildStageActionArgs("transcribe-audio", { source_audio: "a", output: "o", engine: "whisper" }, { "--episode-id": "e" })],
+    ["decision without reviewer", () => buildRecordDecisionArgs({ kind: "editorial", verdict: "accept", reviewed_at: "t", output: "o.json", subjects: [{ role: "artifact", path: "p" }] })],
+  ]) {
+    let threw = false;
+    try {
+      run();
+    } catch (_error) {
+      threw = true;
+    }
+    if (!threw) throw new Error(`stage action builder accepted ${label}`);
+  }
+  const decisionArgs = buildRecordDecisionArgs({
+    kind: "rights_acceptance",
+    verdict: "accept",
+    reviewer: "user:someone",
+    reviewed_at: "2026-12-09T00:00:00Z",
+    scope: "private_upload",
+    subjects: [{ role: "rights_manifest", path: "episodes/x/rights_manifest.json" }],
+    output: "episodes/x/review/decisions/r.json",
+  });
+  const inline = JSON.parse(decisionArgs[decisionArgs.indexOf("--decision-inline") + 1]);
+  if (decisionArgs[0] !== "record-decision" || inline.scope !== "private_upload" || inline.reviewer !== "user:someone") {
+    throw new Error("buildRecordDecisionArgs produced an unexpected argv");
+  }
+}
+for (const marker of ['id="stage-action-panel"', 'id="pack-state"', 'id="decision-list"', 'id="review-surface"']) {
+  if (!html.includes(marker)) throw new Error(`renderer missing SH-03d/SH-11 marker ${marker}`);
 }
 
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));

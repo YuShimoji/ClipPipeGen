@@ -7,12 +7,21 @@ Subcommands:
     init-episode             Create a new episode skeleton with rights_manifest.
     validate-rights          Validate a rights_manifest.json against schema v1.
     set-compliance           Update compliance_check.status readback.
+    update-rights-manifest   CR-03: fill source_video / add talent, IP, disclosure.
+    build-publish-draft      PB-01: YouTube metadata + media/thumbnail/rights hashes.
+    validate-publish-draft   PB-01: validate publish_draft.json.
+    youtube-auth             INT-01: desktop OAuth (loopback + PKCE) / token status.
+    upload-youtube           PB-02..04: private/unlisted upload + thumbnail + receipt.
     register-material        Register a material into the episode ledger (sidecar required).
     audit-material-ledger    Integrity check for an episode material_ledger.json.
     audit-thumbnail          Audit YMM4 thumbnail template via NLMYTGen subprocess (read-only).
     patch-thumbnail          Apply thumbnail_patch_input end-to-end (rights readback + material + NLMYTGen patch).
     finalize-thumbnail       TH-02: validate/re-encode a YMM4-exported still to YouTube thumbnail requirements.
     status-episode           Summarize one episode's Slice 1 artifact status for the GUI MVP.
+    record-decision          SH-11: bind one human verdict to exact subject SHA-256s in an immutable receipt.
+    verify-decision          SH-11: re-hash a decision receipt's subjects (current / stale / invalid).
+    build-episode-pack       SH-02: write episode_pack.json linking every episode artifact by SHA-256.
+    validate-episode-pack    SH-02: re-hash an episode_pack's linked files (current / stale / invalid).
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
     validate-edit-pack       Validate edit_pack.json against schema v1.
@@ -81,8 +90,11 @@ Subcommands:
     remove-material          MS-01b: archive a ledger entry (files kept); --restore clears it.
     export-transcript-review ED-09b: transcript.json -> review TSV (apply with review-transcript --tsv).
     render-tiny-proof        OUT-01: source video/audio + edit_pack -> diagnostic video.
+    render-production        OUT-15: timeline + ED-21 subtitles -> YouTube-spec MP4 + receipt.
+    verify-production-render OUT-16: video vs receipt + latest human production_render decision.
     generate-cuts            ED-02: transcript.json -> edit_pack.cut_candidates[].
     check-cut-context        ED-03: review cut boundaries against transcript context.
+    build-cut-selection-packet ED-20: transcript -> pause-bounded block list for choosing cuts.
     generate-subtitles       ED-04: transcript.json -> edit_pack.subtitles[] drafts.
     export-nle               ED-06: edit_pack.json -> human-readable NLE CSV cut list.
     build-local-preview-pack SH-05: local media -> read-only artifact preview pack.
@@ -93,6 +105,9 @@ from __future__ import annotations
 import sys
 from typing import Callable
 
+from . import episode_pack, record_decision
+from . import render_production
+from . import verify_production_render
 from . import (
     add_cut_candidate,
     apply_boundary_recommendation,
@@ -138,6 +153,7 @@ from . import (
     build_subtitle_overlay_visual_proof,
     build_subtitle_typography_decoration_comparison,
     check_cut_context,
+    build_cut_selection_packet,
     export_nle,
     export_transcript_review,
     extract_source_frame,
@@ -175,12 +191,22 @@ from . import (
     validate_rights,
     validate_transcript,
     verify_private_artifact_transfer,
+    build_publish_draft,
+    update_rights_manifest,
+    upload_youtube,
+    validate_publish_draft,
+    youtube_auth,
 )
 
 SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "init-episode": init_episode.run,
     "validate-rights": validate_rights.run,
     "set-compliance": set_compliance.run,
+    "update-rights-manifest": update_rights_manifest.run,
+    "build-publish-draft": build_publish_draft.run,
+    "validate-publish-draft": validate_publish_draft.run,
+    "youtube-auth": youtube_auth.run,
+    "upload-youtube": upload_youtube.run,
     "register-material": register_material.run,
     "audit-material-ledger": audit_material_ledger.run,
     "audit-thumbnail": audit_thumbnail.run,
@@ -257,11 +283,18 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "remove-material": remove_material.run,
     "export-transcript-review": export_transcript_review.run,
     "render-tiny-proof": render_tiny_proof.run,
+    "render-production": render_production.run,
+    "verify-production-render": verify_production_render.run,
     "generate-cuts": generate_cuts.run,
     "check-cut-context": check_cut_context.run,
+    "build-cut-selection-packet": build_cut_selection_packet.run,
     "generate-subtitles": generate_subtitles.run,
     "export-nle": export_nle.run,
     "build-local-preview-pack": build_local_preview_pack.run,
+    "record-decision": record_decision.run,
+    "verify-decision": record_decision.run_verify,
+    "build-episode-pack": episode_pack.run_build,
+    "validate-episode-pack": episode_pack.run_validate,
 }
 
 def main(argv: list[str] | None = None) -> int:

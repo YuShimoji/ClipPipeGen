@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlparse
 from src.integrations.asset_fetch import yt_dlp_video
 from src.integrations.render import ffmpeg_tiny
 from src.integrations.render import real_video_pipeline as out12
+from src.integrations.render import render_core
 from src.integrations.render.subtitle_overlay_visual_proof import (
     ED10L_KEIFONT_CANDIDATE_ID,
     _diagnostic_ass_style_for_candidate,
@@ -1036,100 +1037,50 @@ def render_editorial_timeline(
         cuts=cuts, ass_path=ass_path, font_file=font_file
     )
     _write_text(filter_path, filter_text)
-    attempts = []
-    for codec in ("libx264", "libopenh264"):
-        command = [
-            ffmpeg_path,
-            "-y",
-            "-hide_banner",
-            "-i",
-            str(source_path),
-            "-filter_complex_script",
-            str(filter_path),
-            "-map",
-            "[vout]",
-            "-map",
-            "[aout]",
-            "-c:v",
-            codec,
-            "-preset",
-            "veryfast",
-            "-crf",
-            "20",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-ar",
-            "48000",
-            "-shortest",
-            "-movflags",
-            "+faststart",
-            str(video_path),
-        ]
-        result = _run(
+    codec, attempts = render_core.encode_with_fallback(
+        build_command=lambda codec: render_core.encode_command(
+            ffmpeg_path=ffmpeg_path,
+            inputs=[source_path],
+            filter_script=filter_path,
+            output_path=video_path,
+            settings=out12.REVIEW_ENCODE_SETTINGS,
+            video_codec=codec,
+        ),
+        video_path=video_path,
+        run=lambda command: _run(
             command,
             runner=runner,
             stage="render",
             allow_failure=True,
             timeout=out12.COMMAND_TIMEOUT_SECONDS,
-        )
-        passed = result.returncode == 0 and video_path.is_file()
-        attempts.append(
-            {
-                "codec": codec,
-                "status": "passed" if passed else "failed",
-                "exit_code": result.returncode,
-                "stderr_sha256": hashlib.sha256(
-                    (result.stderr or "").encode("utf-8")
-                ).hexdigest(),
-            }
-        )
-        if passed:
-            shutil.rmtree(work)
-            return {
-                "status": "passed",
-                "selected_video_encoder": codec,
-                "audio_encoder": "aac",
-                "subtitle_renderer": "ffmpeg_ass_libass",
-                "attempts": attempts,
-                "execution_count": 1,
-                "corrective_pass_count": 0,
-            }
-        if video_path.exists():
-            video_path.unlink()
-    shutil.rmtree(work)
-    raise EditorialVideoCandidateError(
-        "FFmpeg editorial render failed for all H.264 profiles", stage="render"
+        ),
     )
+    shutil.rmtree(work)
+    if codec is None:
+        raise EditorialVideoCandidateError(
+            "FFmpeg editorial render failed for all H.264 profiles", stage="render"
+        )
+    return {
+        "status": "passed",
+        "selected_video_encoder": codec,
+        "audio_encoder": "aac",
+        "subtitle_renderer": "ffmpeg_ass_libass",
+        "attempts": attempts,
+        "execution_count": 1,
+        "corrective_pass_count": 0,
+    }
 
 
 def render_editorial_filter_complex(
     *, cuts: list[dict[str, Any]], ass_path: Path, font_file: Path
 ) -> str:
-    filters: list[str] = []
-    concat_inputs: list[str] = []
-    for index, cut in enumerate(cuts):
-        start = _seconds(float(cut["source_in_seconds"]))
-        end = _seconds(float(cut["source_out_seconds"]))
-        filters.append(
-            f"[0:v:0]trim=start={start}:end={end},setpts=PTS-STARTPTS[v{index}]"
-        )
-        filters.append(
-            f"[0:a:0]atrim=start={start}:end={end},asetpts=PTS-STARTPTS[a{index}]"
-        )
-        concat_inputs.extend((f"[v{index}]", f"[a{index}]"))
-    filters.append(
-        f"{''.join(concat_inputs)}concat=n={len(cuts)}:v=1:a=1[vcat][acat]"
-    )
+    filters = render_core.single_source_cut_filters(cuts, seconds=_seconds)
     ass_filter = f"ass=filename='{_escape_filter_path(ass_path)}'"
     if font_file.is_file():
         ass_filter += f":fontsdir='{_escape_filter_path(font_file.parent)}'"
     filters.append(f"[vcat]{ass_filter},format=yuv420p[vout]")
-    filters.append("[acat]loudnorm=I=-15:TP=-2.0:LRA=11[aout]")
-    return ";\n".join(filters) + "\n"
+    filters.append(f"[acat]{render_core.REVIEW_LOUDNORM}[aout]")
+    return render_core.join_filters(filters)
 
 
 def build_review_package(
