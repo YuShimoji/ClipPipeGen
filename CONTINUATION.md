@@ -16,7 +16,7 @@ rights_approval: not_granted
 production_acceptance: false
 public_use: false
 upload_attempted: false
-next_action: run_seven_system_sessions_then_collect_proposed_approval
+next_action: integrate_wave2_starting_with_shared_decision_recorder
 ---
 
 # CONTINUATION — ClipPipeGen
@@ -36,6 +36,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 - 権限: rights / production / public / monetized / upload はすべて未承認。OUT-13 Candidate 005 は M6 deny の読み取り専用 archive。
 - 完成の定義（D5、本人回答 2026-12-09）: 元動画→素材→rights 記録→編集→字幕→render→サムネ→YouTube **private** upload と receipt が 1 episode で通る状態。proposed 機能は計画提示後に本人が承認した分だけ approved にして実装する。
 - 進行中（2026-12-09〜）: 完成に必要な 11 系統を 7 セッション（rights-publish / source-transcript / editorial-forms / subtitle-render / thumbnail / episode-gui / platform-health）で評価・計画・実装中。各セッションは自分のワークツリーとブランチで作業し、本書・REGISTRY・AGENTS・CLAUDE・AUTOMATION_BOUNDARY・INVARIANTS は調整役だけが書く。Recordinator 親 Task `f33a4df6-15e6-592e-bfec-789691aab0f6`。
+- 第 1 周（12/09）: 7 系統の評価と既存機能の修正 13 commit を main `d14a661` に統合（全件 695 passed、PYTHONUTF8=1）。本人が proposed を一括承認（投稿一式 PB-01〜04・INT-01、判定記録の統合 SH-11＋kind=editorial ED-19／production_render OUT-16／rights_acceptance CR-02、本番字幕 ED-21・本番 render OUT-15、episode_pack SH-02・GUI 工程導線 SH-03d、字幕取得 INT-02i・背景切り抜き INT-03/04・whisper.cpp INT-05・EWS-06、render 共通化 SH-12・縮減 SH-13、TH-02 採用、台帳整理、任意補助 ED-20・CR-03・ED-09b・SH-07b・INT-02j・MS-01b）。OUT-03・OUT-04・OUT-05・ED-14〜16 は proposed のまま。台帳への反映と整理は platform-health に一時委任。ブランチの main 取り込みは本人の委任で調整役が検証後に行う。
 
 ## 判断待ち
 
@@ -46,7 +47,9 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 ## 次の一手
 
-- Claude（調整役）: 7 系統セッションの返却を照合し、proposed 機能の承認表を本人へ出す。承認分を各セッションへ実装に回し、ブランチ統合は本人確認のうえ行う。
+- Claude（調整役）: 第 2 周の返却を照合し、検証して main へ取り込む。最初に SH-11 共通 recorder（episode-gui）を取り込み、editorial-forms・subtitle-render・rights-publish へ配る。
+- 本人（完成までに要る操作）: Google Cloud で OAuth クライアント作成と認可、実 YMM4 テンプレの用意と書き出し、本番字幕の見た目確認（絵文字の扱い）、各判定（編集・本番 render・rights acceptance）、private upload の実行指示。
+- 未解決: S2 v1-002 が reject 済みかは本人の記憶に無く、EDITORIAL_FORM_VARIANTS.md（reject 済みと記載）と本書（判定待ち）が食い違う。editorial-forms が出所を調査中。
 - 本人: Recordinator の「回答待ち」で D1・D4 に答える（D5 は 12/09 にチャットで回答済み）。D1 を選ぶ。A なら Thank で S2 package の transfer ZIP と receipt を作り、この端末へ渡す（手順は [docs/PRIVATE_ARTIFACT_TRANSFER.md](docs/PRIVATE_ARTIFACT_TRANSFER.md)）。
 - Claude: D1 の後、verify・manifest・tree digest・MP4 SHA・ffprobe を確かめて review UI を起動する。終了条件: 本人の判定が exact artifact に記録される。
 - Claude: D4 が A なら削除前に差分を確かめて削除し、AGENTS.md の growth-baseline を実測値へ直す。
