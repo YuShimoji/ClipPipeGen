@@ -52,6 +52,8 @@ MAX_CUTS = 20
 MIN_CUTS = 8
 EDIT_PACK_SELECTION_MODE = "editing_lane_selected_cuts"
 SECTION_LABELS = ("opening", "development", "resolution")
+DEFAULT_ARTIFACT_ID = "clip-out12-one-command-real-video-automation-v1-001"
+ARTIFACT_ID_RE = re.compile(r"^clip-[a-z0-9][a-z0-9-]+-v[0-9]+-[0-9]{3}$")
 DEFAULT_REVIEW_PORT = 8075
 COMMAND_TIMEOUT_SECONDS = 1800
 
@@ -74,6 +76,7 @@ def build_real_video(
     caption_track_path: Path | None = None,
     authority_readback_path: Path | None = None,
     edit_pack_path: Path | None = None,
+    artifact_id: str = DEFAULT_ARTIFACT_ID,
     caption_mode: str = "auto",
     profile: str = PROFILE_LONG_FORM,
     target_duration_seconds: float = 300.0,
@@ -110,6 +113,11 @@ def build_real_video(
         if resume and force:
             raise RealVideoPipelineError(
                 "--resume and --force are mutually exclusive", stage=current_stage
+            )
+        if not ARTIFACT_ID_RE.fullmatch(str(artifact_id or "")):
+            raise RealVideoPipelineError(
+                "artifact id must look like clip-<name>-v<major>-<NNN>",
+                stage=current_stage,
             )
         if not 1 <= int(review_port) <= 65535:
             raise RealVideoPipelineError(
@@ -164,6 +172,8 @@ def build_real_video(
         if editing_decision is not None:
             # Only added when present so fingerprints of automated runs stay stable.
             fingerprint_payload["edit_pack_sha256"] = editing_decision["sha256"]
+        if artifact_id != DEFAULT_ARTIFACT_ID:
+            fingerprint_payload["artifact_id"] = artifact_id
         fingerprint = content_fingerprint(fingerprint_payload)
         if resume:
             resumed = resume_existing_output(
@@ -328,6 +338,7 @@ def build_real_video(
         ]
         manifest = build_run_manifest(
             stage=stage,
+            artifact_id=artifact_id,
             input_fingerprint=fingerprint,
             resolved=resolved,
             timeline=timeline,
@@ -340,7 +351,7 @@ def build_real_video(
         promote_output(stage=stage, output=output, force=force)
         stage = None
         return {
-            "artifact_id": "clip-out12-one-command-real-video-automation-v1-001",
+            "artifact_id": artifact_id,
             "state": READY_STATE,
             "output_dir": output,
             "final_video": output / "final_video.mp4",
@@ -1728,6 +1739,7 @@ def build_run_manifest(
     validation: dict[str, Any],
     review: dict[str, Any],
     stages: list[dict[str, Any]],
+    artifact_id: str = DEFAULT_ARTIFACT_ID,
 ) -> dict[str, Any]:
     files = []
     for path in sorted(item for item in stage.rglob("*") if item.is_file()):
@@ -1742,7 +1754,7 @@ def build_run_manifest(
         )
     manifest = {
         "schema_version": SCHEMA_VERSION,
-        "artifact_id": "clip-out12-one-command-real-video-automation-v1-001",
+        "artifact_id": artifact_id,
         "state": READY_STATE,
         "input_fingerprint": input_fingerprint,
         "source_identity": resolved["source_identity"],

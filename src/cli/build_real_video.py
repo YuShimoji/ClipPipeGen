@@ -45,6 +45,10 @@ def run(argv: list[str]) -> int:
         default="auto",
     )
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument(
+        "--artifact-id",
+        help="Exact artifact identity (clip-<name>-v<major>-<NNN>); default keeps the OUT-12 id.",
+    )
     parser.add_argument("--profile", choices=("long-form",), default="long-form")
     parser.add_argument("--target-duration", type=float, default=300.0)
     behavior = parser.add_mutually_exclusive_group()
@@ -64,6 +68,7 @@ def run(argv: list[str]) -> int:
             caption_track_path=args.caption_track,
             authority_readback_path=args.authority_readback,
             edit_pack_path=args.edit_pack,
+            **({"artifact_id": args.artifact_id} if args.artifact_id else {}),
             caption_mode=args.caption_mode,
             output_dir=args.output_dir,
             profile=args.profile,

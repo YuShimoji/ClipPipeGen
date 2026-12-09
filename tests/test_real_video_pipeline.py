@@ -327,6 +327,7 @@ def test_run_manifest_payload_and_self_integrity(tmp_path: Path) -> None:
 
     pipeline.validate_run_manifest(tmp_path, manifest)
     assert manifest["file_count"] == 2
+    assert manifest["artifact_id"] == pipeline.DEFAULT_ARTIFACT_ID
     assert manifest["manifest_self_integrity"]["sha256"] == (
         pipeline._canonical_manifest_self_hash(manifest)
     )
@@ -568,3 +569,44 @@ def test_cli_passes_edit_pack(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
 
     assert code == 0
     assert captured["edit_pack_path"] == tmp_path / "edit_pack.json"
+
+
+def test_run_manifest_carries_explicit_artifact_identity(tmp_path: Path) -> None:
+    (tmp_path / "final_video.mp4").write_bytes(b"real-media")
+    timeline = pipeline.plan_timeline(
+        source_identity="local:real",
+        source_duration_seconds=200.0,
+        scene_boundaries=[],
+        target_duration_seconds=200.0,
+    )
+    manifest = pipeline.build_run_manifest(
+        stage=tmp_path,
+        input_fingerprint="f" * 64,
+        resolved={"source_identity": "local:real", "source_sha256": "e" * 64, "caption_authority": {}},
+        timeline=timeline,
+        validation={
+            "status": "passed",
+            "media": {
+                "sha256": pipeline._sha256(tmp_path / "final_video.mp4"),
+                "byte_size": 10,
+                "duration_seconds": 200.0,
+                "resolution": "1920x1080",
+            }
+        },
+        review={"index": "review/index.html"},
+        stages=[],
+        artifact_id="clip-ed-lane-render-v1-001",
+    )
+
+    assert manifest["artifact_id"] == "clip-ed-lane-render-v1-001"
+
+
+def test_build_rejects_malformed_artifact_identity_before_any_work(tmp_path: Path) -> None:
+    with pytest.raises(pipeline.RealVideoPipelineError, match="artifact id"):
+        pipeline.build_real_video(
+            output_dir=tmp_path / "out",
+            source_path=tmp_path / "missing.mp4",
+            artifact_id="Candidate 5",
+            base_dir=tmp_path,
+        )
+    assert not (tmp_path / "out" / "final_video.mp4").exists()
