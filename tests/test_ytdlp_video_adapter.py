@@ -95,12 +95,56 @@ def test_build_plan_includes_format_selector_and_print_marker(tmp_path: Path):
     assert "--print" in plan.yt_dlp_command
     print_idx = plan.yt_dlp_command.index("--print")
     assert plan.yt_dlp_command[print_idx + 1].startswith(
-        f"after_video:{yt_dlp_video.CHOSEN_FORMAT_MARKER}"
+        f"before_dl:{yt_dlp_video.CHOSEN_FORMAT_MARKER}"
     )
     assert "-o" in plan.yt_dlp_command
     output_template = plan.yt_dlp_command[plan.yt_dlp_command.index("-o") + 1]
     assert output_template.endswith("/source_video.%(ext)s")
     assert plan.output_template.endswith("/source_video.%(ext)s")
+
+
+def test_default_selector_prefers_separate_streams_and_remux(tmp_path: Path):
+    # YouTube answers HTTP 403 for most single-file formats (observed
+    # 2026-12-09 with yt-dlp 2026.03.17), so the default must not lead with
+    # ``best[...]``; it asks for video+audio streams and remuxes them.
+    selector = yt_dlp_video.DEFAULT_FORMAT_SELECTOR
+    alternatives = selector.split("/")
+    assert alternatives[0] == "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]"
+    assert all("+" in alt for alt in alternatives[:-1])
+    assert alternatives[-1] == "b"
+
+    plan = yt_dlp_video.build_plan(
+        source_url="https://example.test/video",
+        output_dir=tmp_path,
+        yt_dlp_path="C:/bin/yt-dlp.exe",
+        ffprobe_path="C:/bin/ffprobe.exe",
+    )
+    command = plan.yt_dlp_command
+    merge_idx = command.index("--merge-output-format")
+    assert command[merge_idx + 1] == "mp4/mkv"
+    assert plan.to_dict()["merge_output_format"] == "mp4/mkv"
+    # No ffmpeg next to this fake ffprobe: yt-dlp resolves ffmpeg itself.
+    assert "--ffmpeg-location" not in command
+    assert plan.ffmpeg_location is None
+    assert any("no ffmpeg next to ffprobe" in w for w in plan.warnings)
+
+
+def test_plan_passes_ffmpeg_location_when_next_to_ffprobe(tmp_path: Path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "ffprobe.exe").write_bytes(b"")
+    (bin_dir / "ffmpeg.exe").write_bytes(b"")
+    plan = yt_dlp_video.build_plan(
+        source_url="https://example.test/video",
+        output_dir=tmp_path / "out",
+        yt_dlp_path="C:/bin/yt-dlp.exe",
+        ffprobe_path=str(bin_dir / "ffprobe.exe"),
+    )
+    command = plan.yt_dlp_command
+    loc_idx = command.index("--ffmpeg-location")
+    assert command[loc_idx + 1] == bin_dir.as_posix()
+    assert plan.to_dict()["ffmpeg_location"] == bin_dir.as_posix()
+    assert not any("no ffmpeg next to ffprobe" in w for w in plan.warnings)
 
 
 def test_fetch_url_video_success_writes_mp4_and_reads_metadata(tmp_path: Path):
