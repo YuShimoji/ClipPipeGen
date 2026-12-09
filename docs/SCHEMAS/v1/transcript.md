@@ -237,6 +237,8 @@ python -m src.cli.main import-subtitle-track \
   --format json
 ```
 
+When no STT transcript exists yet (2026-12-09), the source audio can come from the material ledger instead: `--episode-id <id> --material-ledger episodes/<id>/material_ledger.json --material-id <source_audio id>` (mutually exclusive with `--base-transcript`). The CLI reads the ledger entry (`kind="source_audio"`), re-hashes the file against `hash_sha256`, and reads WAV duration / sample rate / channels. Alignment is then skipped: `stt.params.alignment_mode="none"`, `base_transcript_*` are `null`, and a warning says the subtitle timing is not cross-checked against STT segments. With `--base-transcript`, `alignment_mode="base_transcript"`.
+
 Imported transcripts use `stt.engine="subtitle_track"`, `stt.provider="youtube_subtitles"`, and `stt.engine_version="youtube-json3"`. `stt.params` records the subtitle track path, source format, base transcript engine/provider/segment count, and alignment overlap threshold. Segment notes record either `aligned_base_segment_id=... overlap_seconds=...` or `no_base_segment_overlap_above=...`.
 
 The top-level review remains conservative (`needs_review`). Subtitle track import is a caption-completeness / alignment aid, not subtitle design, typography, safe-area, creative acceptance, rights approval, production render, or publishing acceptance. Downstream `generate-subtitles` marks these drafts as `source_type="imported_subtitle_track"`.

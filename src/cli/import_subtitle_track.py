@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+from src.integrations.stt.vosk_adapter import try_read_wav_info
+from src.pipeline.material_ledger import compute_sha256, load_ledger
 from src.pipeline.subtitle_import import (
     SubtitleTrackImportError,
     import_subtitle_track_transcript,
@@ -19,10 +21,27 @@ def run(argv: list[str]) -> int:
         prog="import-subtitle-track",
         description=(
             "Import an existing subtitle track as a transcript.json-compatible artifact. "
-            "This preserves source_audio readback from a base transcript."
+            "Source audio readback comes from --base-transcript, or from the material "
+            "ledger (--episode-id --material-ledger --material-id) when no STT "
+            "transcript exists yet."
         ),
     )
-    parser.add_argument("--base-transcript", required=True)
+    parser.add_argument(
+        "--base-transcript",
+        help="existing transcript.json; its segments are used for alignment notes",
+    )
+    parser.add_argument(
+        "--episode-id",
+        help="episode id when importing without --base-transcript",
+    )
+    parser.add_argument(
+        "--material-ledger",
+        help="material_ledger.json holding the source_audio material (without --base-transcript)",
+    )
+    parser.add_argument(
+        "--material-id",
+        help="source_audio material id in --material-ledger (without --base-transcript)",
+    )
     parser.add_argument("--subtitle-track", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument(
@@ -53,11 +72,36 @@ def run(argv: list[str]) -> int:
         )
         return 1
 
+    ledger_args = (args.episode_id, args.material_ledger, args.material_id)
+    if args.base_transcript and any(ledger_args):
+        _print_failure(
+            "use either --base-transcript or --episode-id/--material-ledger/--material-id, not both",
+            fmt=args.format,
+            dry_run=args.dry_run,
+        )
+        return 1
+    if not args.base_transcript and not all(ledger_args):
+        _print_failure(
+            "--base-transcript, or all of --episode-id --material-ledger --material-id, is required",
+            fmt=args.format,
+            dry_run=args.dry_run,
+        )
+        return 1
+
     try:
-        base_transcript = load_transcript(args.base_transcript)
+        base_transcript = (
+            load_transcript(args.base_transcript) if args.base_transcript else None
+        )
+        source_audio = (
+            None
+            if base_transcript is not None
+            else _source_audio_from_ledger(Path(args.material_ledger), args.material_id)
+        )
         subtitle_payload = _load_json(Path(args.subtitle_track))
         result = import_subtitle_track_transcript(
             base_transcript=base_transcript,
+            episode_id=args.episode_id,
+            source_audio=source_audio,
             subtitle_payload=subtitle_payload,
             subtitle_track_path=args.subtitle_track,
             source_format=args.source_format,
@@ -72,7 +116,13 @@ def run(argv: list[str]) -> int:
         return 1
 
     payload = result.to_dict(dry_run=args.dry_run)
-    payload["base_transcript"] = str(Path(args.base_transcript)).replace("\\", "/")
+    payload["base_transcript"] = (
+        str(Path(args.base_transcript)).replace("\\", "/") if args.base_transcript else None
+    )
+    payload["material_ledger"] = (
+        str(Path(args.material_ledger)).replace("\\", "/") if args.material_ledger else None
+    )
+    payload["material_id"] = args.material_id
     payload["subtitle_track"] = str(Path(args.subtitle_track)).replace("\\", "/")
     payload["output"] = str(output_path).replace("\\", "/")
 
@@ -89,6 +139,45 @@ def run(argv: list[str]) -> int:
 
     _print_payload(payload, fmt=args.format)
     return 0
+
+
+def _source_audio_from_ledger(ledger_path: Path, material_id: str) -> dict:
+    """Read source_audio provenance for a transcript from the material ledger."""
+    if not ledger_path.exists():
+        raise SubtitleTrackImportError(f"material ledger not found: {ledger_path}")
+    ledger = load_ledger(ledger_path)
+    material = next(
+        (m for m in ledger.get("materials", []) if m.get("id") == material_id),
+        None,
+    )
+    if material is None:
+        raise SubtitleTrackImportError(f"material id not found in ledger: {material_id}")
+    if material.get("kind") != "source_audio":
+        raise SubtitleTrackImportError(
+            f"material {material_id!r} must be kind='source_audio' "
+            f"(actual={material.get('kind')!r})"
+        )
+    raw = Path(str(material.get("file_path") or ""))
+    candidates = [raw] if raw.is_absolute() else [Path.cwd() / raw, ledger_path.parent / raw]
+    audio_path = next((c for c in candidates if c.is_file()), None)
+    if audio_path is None:
+        raise SubtitleTrackImportError(
+            f"source audio file not found for material {material_id!r}: {raw}"
+        )
+    sha256 = compute_sha256(audio_path)
+    if material.get("hash_sha256") and material["hash_sha256"] != sha256:
+        raise SubtitleTrackImportError(
+            f"source audio hash does not match ledger for material {material_id!r}"
+        )
+    info = try_read_wav_info(audio_path)
+    return {
+        "path": str(raw).replace("\\", "/"),
+        "material_id": material_id,
+        "sha256": sha256,
+        "duration_seconds": info.duration_seconds if info else None,
+        "sample_rate_hz": info.sample_rate_hz if info else None,
+        "channels": info.channels if info else None,
+    }
 
 
 def _load_json(path: Path) -> dict:

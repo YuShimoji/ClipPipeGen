@@ -30,6 +30,7 @@ class SubtitleTrackImportResult:
     source_format: str
     schema_issues: list[ValidationIssue]
     warnings: list[str]
+    alignment_mode: str = "base_transcript"
 
     def to_dict(self, *, dry_run: bool = False) -> dict[str, Any]:
         return {
@@ -40,6 +41,7 @@ class SubtitleTrackImportResult:
             "aligned_segment_count": self.aligned_segment_count,
             "unaligned_segment_count": self.unaligned_segment_count,
             "overlapping_segment_count": self.overlapping_segment_count,
+            "alignment_mode": self.alignment_mode,
             "review_status": (self.transcript.get("review") or {}).get("status"),
             "segment_review_counts": _segment_review_counts(self.transcript),
             "schema_ok": not self.schema_issues,
@@ -51,7 +53,7 @@ class SubtitleTrackImportResult:
 
 def import_subtitle_track_transcript(
     *,
-    base_transcript: dict[str, Any],
+    base_transcript: dict[str, Any] | None,
     subtitle_payload: dict[str, Any],
     subtitle_track_path: str | Path,
     source_format: str = "youtube-json3",
@@ -60,11 +62,17 @@ def import_subtitle_track_transcript(
     segment_review_status: str = "accepted",
     reviewed_by: str | None = None,
     min_alignment_overlap_seconds: float = 0.05,
+    episode_id: str | None = None,
+    source_audio: dict[str, Any] | None = None,
 ) -> SubtitleTrackImportResult:
-    """Build a transcript from subtitle track events and base transcript readback.
+    """Build a transcript from subtitle track events and source-audio readback.
 
-    The imported transcript keeps the episode/source-audio provenance from an
-    existing transcript but replaces segment timing/text with subtitle events.
+    The source-audio provenance comes from either an existing transcript
+    (``base_transcript``; its segments are also used for alignment notes) or,
+    when no STT transcript exists yet, from ``episode_id`` + ``source_audio``
+    read from the material ledger. The second form lets an official subtitle
+    track become the episode transcript without running STT first; alignment is
+    then skipped (``alignment_mode="none"``).
     It does not fetch media, call a provider, or approve production subtitles.
     """
     if source_format not in SUPPORTED_SOURCE_FORMATS:
@@ -79,12 +87,20 @@ def import_subtitle_track_transcript(
     if min_alignment_overlap_seconds < 0:
         raise SubtitleTrackImportError("min_alignment_overlap_seconds must be non-negative")
 
-    base_issues = validate_transcript(base_transcript)
-    if base_issues:
-        raise SubtitleTrackImportError(
-            "base transcript invalid: "
-            + ", ".join(f"{issue.code}@{issue.field}" for issue in base_issues)
-        )
+    if base_transcript is not None:
+        base_issues = validate_transcript(base_transcript)
+        if base_issues:
+            raise SubtitleTrackImportError(
+                "base transcript invalid: "
+                + ", ".join(f"{issue.code}@{issue.field}" for issue in base_issues)
+            )
+        alignment_mode = "base_transcript"
+    else:
+        if not episode_id or not isinstance(source_audio, dict) or not source_audio.get("path"):
+            raise SubtitleTrackImportError(
+                "either base_transcript or episode_id + source_audio readback is required"
+            )
+        alignment_mode = "none"
 
     if source_format == "youtube-json3":
         parsed_segments, skipped, parse_warnings = _parse_youtube_json3(
@@ -97,18 +113,34 @@ def import_subtitle_track_transcript(
     if not parsed_segments:
         raise SubtitleTrackImportError("subtitle track did not contain importable text events")
 
-    alignment = _annotate_alignment(
-        parsed_segments,
-        base_transcript.get("segments") or [],
-        min_overlap_seconds=min_alignment_overlap_seconds,
-    )
+    if base_transcript is not None:
+        alignment = _annotate_alignment(
+            parsed_segments,
+            base_transcript.get("segments") or [],
+            min_overlap_seconds=min_alignment_overlap_seconds,
+        )
+        source_audio = base_transcript.get("source_audio") or {}
+        resolved_episode_id = str(base_transcript["episode_id"])
+        default_language = str(base_transcript.get("language") or "ja")
+        base_stt = base_transcript.get("stt") or {}
+        base_segment_count: int | None = len(base_transcript.get("segments") or [])
+    else:
+        alignment = {"aligned_segment_count": 0, "unaligned_segment_count": 0}
+        resolved_episode_id = str(episode_id)
+        default_language = "ja"
+        base_stt = {}
+        base_segment_count = None
     overlapping_count = _annotate_overlaps(parsed_segments)
-    source_audio = base_transcript.get("source_audio") or {}
     subtitle_path = str(subtitle_track_path).replace("\\", "/")
     warnings = list(parse_warnings)
     warnings.append(
         "subtitle track import is a transcript alignment aid, not subtitle design or production acceptance"
     )
+    if alignment_mode == "none":
+        warnings.append(
+            "no base transcript: source audio provenance read from material ledger; "
+            "subtitle timing is not cross-checked against STT segments"
+        )
     if alignment["unaligned_segment_count"]:
         warnings.append(
             f"{alignment['unaligned_segment_count']} imported subtitle segment(s) did not align "
@@ -121,14 +153,14 @@ def import_subtitle_track_transcript(
         )
 
     transcript = build_transcript(
-        str(base_transcript["episode_id"]),
+        resolved_episode_id,
         source_audio_path=str(source_audio.get("path") or ""),
         material_id=source_audio.get("material_id"),
         source_audio_sha256=source_audio.get("sha256"),
         source_audio_duration_seconds=source_audio.get("duration_seconds"),
         source_audio_sample_rate_hz=source_audio.get("sample_rate_hz"),
         source_audio_channels=source_audio.get("channels"),
-        language=language or str(base_transcript.get("language") or "ja"),
+        language=language or default_language,
         stt_engine="subtitle_track",
         stt_provider=provider,
         stt_engine_version=source_format,
@@ -136,9 +168,10 @@ def import_subtitle_track_transcript(
         stt_params={
             "source_format": source_format,
             "subtitle_track_path": subtitle_path,
-            "base_transcript_engine": (base_transcript.get("stt") or {}).get("engine"),
-            "base_transcript_provider": (base_transcript.get("stt") or {}).get("provider"),
-            "base_transcript_segment_count": len(base_transcript.get("segments") or []),
+            "alignment_mode": alignment_mode,
+            "base_transcript_engine": base_stt.get("engine"),
+            "base_transcript_provider": base_stt.get("provider"),
+            "base_transcript_segment_count": base_segment_count,
             "min_alignment_overlap_seconds": min_alignment_overlap_seconds,
         },
         stt_warnings=warnings,
@@ -165,6 +198,7 @@ def import_subtitle_track_transcript(
         source_format=source_format,
         schema_issues=issues,
         warnings=warnings,
+        alignment_mode=alignment_mode,
     )
 
 
