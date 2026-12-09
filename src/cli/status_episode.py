@@ -69,7 +69,7 @@ def _print_text(status: dict) -> None:
             f"not_checked={context.get('not_checked_count', 0)}"
         )
     operator = status.get("operator_review") or {}
-    if operator:
+    if operator.get("surface_present"):
         print(
             "reviewability: "
             f"{operator.get('reviewability', 'unknown')} "
@@ -91,5 +91,16 @@ def _print_text(status: dict) -> None:
         f"{status['thumbnail']['state']} "
         f"({status['thumbnail'].get('slots_count', 0)} slots)"
     )
+    pipeline = status.get("pipeline") or {}
+    if pipeline:
+        print(
+            "pipeline: "
+            f"{pipeline.get('ready_count', 0)}/{pipeline.get('stage_count', 0)} ready "
+            f"(first incomplete: {pipeline.get('first_incomplete_stage') or 'none'})"
+        )
+        for stage in pipeline.get("stages") or []:
+            marker = "" if stage.get("implemented", True) else " [not implemented]"
+            detail = f" - {stage['detail']}" if stage.get("detail") else ""
+            print(f"  {stage['state']:<13} {stage['id']}{marker}{detail}")
     action = status["next_action"]
     print(f"next[{action['owner']}]: {action['action']}")

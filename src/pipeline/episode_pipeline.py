@@ -1,0 +1,339 @@
+"""End-to-end stage readback for one episode (SH-02L extension).
+
+Reads the files each pipeline step leaves in the episode directory and reports
+one state per stage, from the rights record to the private upload receipt.
+This is a read-only readback: it validates nothing beyond what
+``episode_status`` already validated, writes nothing, and never gates a CLI.
+The integrated ``episode_pack`` manifest (SH-02) is a separate, proposed feature.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+COMPLETION_TARGET = "private upload receipt (D5: 1 episode reaches YouTube private upload and receipt)"
+
+SOURCE_MEDIA_KINDS = ("source_video", "source_audio")
+
+
+def build_pipeline_status(ep_dir: Path, base: Path, status: dict[str, Any]) -> dict[str, Any]:
+    """Return ordered stage readback for ``ep_dir``.
+
+    ``status`` is the partially built ``build_episode_status`` payload; the lane
+    sections already computed there are reused so the two views cannot disagree.
+    """
+    stages = [
+        _rights_stage(status),
+        _source_media_stage(ep_dir, base),
+        _transcript_stage(status),
+        _cuts_stage(status),
+        _context_stage(status),
+        _subtitles_stage(status),
+        _render_stage(ep_dir, base),
+        _nle_export_stage(ep_dir, base),
+        _thumbnail_stage(status),
+        _file_stage(
+            ep_dir,
+            base,
+            stage_id="publish_draft",
+            label="Publish draft",
+            filename="publish_draft.json",
+            feature_ids=["PB-01"],
+            next_command="(PB-01 publish_draft CLI is proposed; not implemented yet)",
+        ),
+        _file_stage(
+            ep_dir,
+            base,
+            stage_id="upload_receipt",
+            label="Private upload receipt",
+            filename="upload_receipt.json",
+            feature_ids=["PB-02", "PB-04", "INT-01"],
+            next_command="(PB-02 / PB-04 upload integration is proposed; not implemented yet)",
+        ),
+    ]
+    ready = [s for s in stages if s["state"] == "ready"]
+    first_incomplete = next((s for s in stages if s["state"] != "ready"), None)
+    return {
+        "completion_target": COMPLETION_TARGET,
+        "stages": stages,
+        "ready_count": len(ready),
+        "stage_count": len(stages),
+        "end_to_end_ready": len(ready) == len(stages),
+        "first_incomplete_stage": first_incomplete["id"] if first_incomplete else None,
+        "not_implemented_stages": [s["id"] for s in stages if not s["implemented"]],
+        "readback_only": True,
+    }
+
+
+def _stage(
+    stage_id: str,
+    label: str,
+    state: str,
+    *,
+    feature_ids: list[str],
+    next_command: str,
+    detail: str = "",
+    evidence: list[str] | None = None,
+    implemented: bool = True,
+) -> dict[str, Any]:
+    return {
+        "id": stage_id,
+        "label": label,
+        "state": state,
+        "implemented": implemented,
+        "feature_ids": feature_ids,
+        "detail": detail,
+        "evidence": evidence or [],
+        "next_command": next_command,
+    }
+
+
+def _rights_stage(status: dict[str, Any]) -> dict[str, Any]:
+    rights = status.get("rights") or {}
+    artifact = (status.get("artifacts") or {}).get("rights_manifest") or {}
+    compliance = rights.get("compliance_status")
+    detail = f"compliance_status={compliance}" if compliance else ""
+    if rights.get("state") == "blocked":
+        detail = f"{len(rights.get('schema_issues') or [])} schema issue(s); {detail}".strip("; ")
+    return _stage(
+        "rights",
+        "Rights record",
+        rights.get("state") or "missing",
+        feature_ids=["CR-01"],
+        next_command="init-episode / set-compliance",
+        detail=detail,
+        evidence=[artifact["path"]] if artifact.get("exists") else [],
+    )
+
+
+def _source_media_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
+    ledger = _load_json(ep_dir / "material_ledger.json")
+    entries = [
+        m
+        for m in (ledger.get("materials") or [])
+        if isinstance(m, dict) and m.get("kind") in SOURCE_MEDIA_KINDS
+    ]
+    evidence: list[str] = []
+    missing_files: list[str] = []
+    kinds: set[str] = set()
+    for entry in entries:
+        file_path = entry.get("file_path")
+        if not isinstance(file_path, str) or not file_path:
+            continue
+        resolved = _resolve(file_path, base)
+        if resolved.exists():
+            evidence.append(file_path.replace("\\", "/"))
+            kinds.add(str(entry.get("kind")))
+        else:
+            missing_files.append(file_path.replace("\\", "/"))
+    receipts = sorted((ep_dir / "materials").glob("*/fetch_receipt.json")) if (ep_dir / "materials").is_dir() else []
+    evidence.extend(_display(p, base) for p in receipts)
+
+    if not entries:
+        state = "missing"
+        detail = "no source_video / source_audio material in material_ledger"
+    elif missing_files:
+        state = "blocked"
+        detail = f"{len(missing_files)} ledger source file(s) not found: {', '.join(missing_files[:3])}"
+    else:
+        state = "ready"
+        detail = f"kinds={','.join(sorted(kinds))}; fetch_receipts={len(receipts)}"
+    return _stage(
+        "source_media",
+        "Source media",
+        state,
+        feature_ids=["INT-02"],
+        next_command="fetch-source-video / fetch-source-audio",
+        detail=detail,
+        evidence=evidence,
+    )
+
+
+def _transcript_stage(status: dict[str, Any]) -> dict[str, Any]:
+    transcript = (status.get("editing") or {}).get("transcript") or {}
+    artifact = (status.get("artifacts") or {}).get("transcript") or {}
+    state = transcript.get("state") or "missing"
+    detail = ""
+    if state != "missing":
+        detail = (
+            f"segments={transcript.get('segments_count', 0)}; "
+            f"review_status={transcript.get('review_status')}; engine={transcript.get('engine')}"
+        )
+    return _stage(
+        "transcript",
+        "Transcript",
+        state,
+        feature_ids=["ED-07"],
+        next_command="transcribe-audio / review-transcript",
+        detail=detail,
+        evidence=[artifact["path"]] if artifact.get("exists") else [],
+    )
+
+
+def _cuts_stage(status: dict[str, Any]) -> dict[str, Any]:
+    editing = status.get("editing") or {}
+    artifact = (status.get("artifacts") or {}).get("edit_pack") or {}
+    count = editing.get("cut_candidates_count", 0)
+    selected = editing.get("selected_cuts_count", 0)
+    if not artifact.get("exists"):
+        state = "missing"
+    elif editing.get("state") == "blocked":
+        state = "blocked"
+    elif count == 0:
+        state = "manual_needed"
+    else:
+        state = "ready"
+    return _stage(
+        "cuts",
+        "Cut candidates",
+        state,
+        feature_ids=["ED-01", "ED-02"],
+        next_command="generate-cuts / add-cut-candidate",
+        detail=f"candidates={count}; selected={selected}" if artifact.get("exists") else "",
+        evidence=[artifact["path"]] if artifact.get("exists") else [],
+    )
+
+
+def _context_stage(status: dict[str, Any]) -> dict[str, Any]:
+    editing = status.get("editing") or {}
+    counts = editing.get("context_checks") or {}
+    total = editing.get("cut_candidates_count", 0)
+    if total == 0:
+        state = "missing"
+    elif counts.get("failed_count", 0):
+        state = "blocked"
+    elif counts.get("not_checked_count", 0) == total:
+        state = "missing"
+    elif counts.get("not_checked_count", 0) or counts.get("needs_review_count", 0):
+        state = "manual_needed"
+    else:
+        state = "ready"
+    detail = (
+        f"passed={counts.get('passed_count', 0)}; needs_review={counts.get('needs_review_count', 0)}; "
+        f"failed={counts.get('failed_count', 0)}; not_checked={counts.get('not_checked_count', 0)}"
+        if total
+        else ""
+    )
+    return _stage(
+        "context_check",
+        "Context check",
+        state,
+        feature_ids=["ED-03"],
+        next_command="check-cut-context",
+        detail=detail,
+    )
+
+
+def _subtitles_stage(status: dict[str, Any]) -> dict[str, Any]:
+    editing = status.get("editing") or {}
+    count = editing.get("subtitles_count", 0)
+    return _stage(
+        "subtitles",
+        "Subtitle draft",
+        "ready" if count else "missing",
+        feature_ids=["ED-04"],
+        next_command="generate-subtitles / import-subtitle-track",
+        detail=f"subtitles={count}" if count else "",
+    )
+
+
+def _render_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
+    renders_dir = ep_dir / "renders"
+    videos = sorted(renders_dir.glob("*/*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True) if renders_dir.is_dir() else []
+    receipts = sorted(renders_dir.glob("*/render_receipt.json")) if renders_dir.is_dir() else []
+    return _stage(
+        "render",
+        "Rendered video",
+        "ready" if videos else "missing",
+        feature_ids=["OUT-01", "OUT-12"],
+        next_command="render-tiny-proof / build-real-video",
+        detail=(
+            f"videos={len(videos)}; receipts={len(receipts)}; diagnostic output, not production acceptance"
+            if videos
+            else ""
+        ),
+        evidence=[_display(p, base) for p in videos[:5]],
+    )
+
+
+def _nle_export_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
+    exports_dir = ep_dir / "exports"
+    csvs = sorted(exports_dir.glob("*/nle_cut_list.csv")) if exports_dir.is_dir() else []
+    return _stage(
+        "nle_export",
+        "NLE export",
+        "ready" if csvs else "missing",
+        feature_ids=["ED-06"],
+        next_command="export-nle",
+        detail=f"cut_lists={len(csvs)}" if csvs else "",
+        evidence=[_display(p, base) for p in csvs[:5]],
+    )
+
+
+def _thumbnail_stage(status: dict[str, Any]) -> dict[str, Any]:
+    thumb = status.get("thumbnail") or {}
+    artifacts = status.get("artifacts") or {}
+    result = artifacts.get("thumbnail_patch_result") or {}
+    inp = artifacts.get("thumbnail_patch_input") or {}
+    if result.get("exists"):
+        state = thumb.get("state") or "blocked"
+    elif inp.get("exists"):
+        state = "blocked" if thumb.get("state") == "blocked" else "manual_needed"
+    else:
+        state = "missing"
+    evidence = [a["path"] for a in (inp, result) if a.get("exists")]
+    return _stage(
+        "thumbnail",
+        "Thumbnail patch",
+        state,
+        feature_ids=["TH-01"],
+        next_command="patch-thumbnail",
+        detail="patch result present" if result.get("exists") else ("input present; patch not run" if inp.get("exists") else ""),
+        evidence=evidence,
+    )
+
+
+def _file_stage(
+    ep_dir: Path,
+    base: Path,
+    *,
+    stage_id: str,
+    label: str,
+    filename: str,
+    feature_ids: list[str],
+    next_command: str,
+) -> dict[str, Any]:
+    path = ep_dir / filename
+    exists = path.is_file()
+    return _stage(
+        stage_id,
+        label,
+        "ready" if exists else "missing",
+        feature_ids=feature_ids,
+        next_command=next_command,
+        detail="file present; contents not validated by this readback" if exists else "",
+        evidence=[_display(path, base)] if exists else [],
+        implemented=False,
+    )
+
+
+def _load_json(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _resolve(value: str, base: Path) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else base / path
+
+
+def _display(path: Path, base: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(base.resolve())).replace("\\", "/")
+    except ValueError:
+        return str(path).replace("\\", "/")
