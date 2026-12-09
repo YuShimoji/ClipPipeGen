@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import struct
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -106,7 +107,206 @@ def is_transparent_png(path: str | Path) -> bool:
     return color_type in PNG_COLOR_TYPES_WITH_ALPHA
 
 
+# Adam7 passes: (x_start, y_start, x_step, y_step)
+_ADAM7_PASSES = (
+    (0, 0, 8, 8),
+    (4, 0, 8, 8),
+    (0, 4, 4, 8),
+    (2, 0, 4, 4),
+    (0, 2, 2, 4),
+    (1, 0, 2, 2),
+    (0, 1, 1, 2),
+)
+ALPHA_READBACK_MAX_PIXELS = 40_000_000
+
+
+def png_alpha_readback(path: str | Path) -> dict[str, Any]:
+    """透過PNG の alpha 値を実際に読み、透明・半透明・不透明の画素数を返す。
+
+    `is_transparent_png` はヘッダの color_type しか見ないため、背景切り抜きが
+    効かずに全面不透明のまま RGBA で保存された画像も通ってしまう。この関数は
+    stdlib（zlib）だけで IDAT を展開・unfilter し、alpha の実測を readback する。
+    対象は color_type 4/6（bit depth 8/16、interlace 0/1）。それ以外や壊れた
+    PNG は ``decoded=False`` と理由を返す（例外にしない）。
+    """
+    result: dict[str, Any] = {
+        "decoded": False,
+        "reason": None,
+        "width": None,
+        "height": None,
+        "pixel_count": None,
+        "transparent_pixel_count": None,
+        "translucent_pixel_count": None,
+        "opaque_pixel_count": None,
+        "transparent_ratio": None,
+        "has_transparency": None,
+    }
+    try:
+        data = Path(path).read_bytes()
+    except OSError as exc:
+        result["reason"] = f"read_failed: {exc}"
+        return result
+    if data[:8] != PNG_SIGNATURE:
+        result["reason"] = "not_png"
+        return result
+    pos = 8
+    ihdr: tuple[int, int, int, int, int] | None = None
+    idat = bytearray()
+    while pos + 8 <= len(data):
+        (length,) = struct.unpack(">I", data[pos : pos + 4])
+        ctype = data[pos + 4 : pos + 8]
+        chunk = data[pos + 8 : pos + 8 + length]
+        if len(chunk) != length:
+            result["reason"] = "truncated_chunk"
+            return result
+        if ctype == b"IHDR":
+            width, height, depth, color_type, _c, _f, interlace = struct.unpack(
+                ">IIBBBBB", chunk
+            )
+            ihdr = (width, height, depth, color_type, interlace)
+        elif ctype == b"IDAT":
+            idat.extend(chunk)
+        elif ctype == b"IEND":
+            break
+        pos += 12 + length
+    if ihdr is None:
+        result["reason"] = "missing_ihdr"
+        return result
+    width, height, depth, color_type, interlace = ihdr
+    result["width"], result["height"] = width, height
+    if color_type not in PNG_COLOR_TYPES_WITH_ALPHA:
+        result["reason"] = f"color_type_{color_type}_has_no_alpha_channel"
+        return result
+    if depth not in (8, 16):
+        result["reason"] = f"unsupported_bit_depth_{depth}"
+        return result
+    if interlace not in (0, 1):
+        result["reason"] = f"unsupported_interlace_{interlace}"
+        return result
+    if width * height > ALPHA_READBACK_MAX_PIXELS:
+        result["reason"] = "image_too_large_for_alpha_readback"
+        return result
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error as exc:
+        result["reason"] = f"idat_decompress_failed: {exc}"
+        return result
+
+    channels = 2 if color_type == 4 else 4
+    sample_bytes = depth // 8
+    bpp = channels * sample_bytes
+    alpha_offset = (channels - 1) * sample_bytes
+    alpha_max = (1 << depth) - 1
+
+    if interlace == 0:
+        passes = [(width, height)]
+    else:
+        passes = []
+        for x0, y0, dx, dy in _ADAM7_PASSES:
+            pw = (width - x0 + dx - 1) // dx if width > x0 else 0
+            ph = (height - y0 + dy - 1) // dy if height > y0 else 0
+            passes.append((pw, ph))
+
+    transparent = translucent = opaque = 0
+    offset = 0
+    for pw, ph in passes:
+        if pw == 0 or ph == 0:
+            continue
+        stride = pw * bpp
+        prev = bytearray(stride)
+        for _row in range(ph):
+            if offset + 1 + stride > len(raw):
+                result["reason"] = "idat_too_short"
+                return result
+            ftype = raw[offset]
+            line = bytearray(raw[offset + 1 : offset + 1 + stride])
+            offset += 1 + stride
+            if not _png_unfilter(ftype, line, prev, bpp):
+                result["reason"] = f"unknown_filter_type_{ftype}"
+                return result
+            for i in range(alpha_offset, stride, bpp):
+                if sample_bytes == 1:
+                    a = line[i]
+                else:
+                    a = (line[i] << 8) | line[i + 1]
+                if a == 0:
+                    transparent += 1
+                elif a == alpha_max:
+                    opaque += 1
+                else:
+                    translucent += 1
+            prev = line
+
+    total = transparent + translucent + opaque
+    result.update(
+        {
+            "decoded": True,
+            "pixel_count": total,
+            "transparent_pixel_count": transparent,
+            "translucent_pixel_count": translucent,
+            "opaque_pixel_count": opaque,
+            "transparent_ratio": round(transparent / total, 6) if total else None,
+            "has_transparency": (transparent + translucent) > 0,
+        }
+    )
+    return result
+
+
+def _png_unfilter(ftype: int, line: bytearray, prev: bytearray, bpp: int) -> bool:
+    n = len(line)
+    if ftype == 0:
+        return True
+    if ftype == 1:
+        for i in range(bpp, n):
+            line[i] = (line[i] + line[i - bpp]) & 0xFF
+        return True
+    if ftype == 2:
+        for i in range(n):
+            line[i] = (line[i] + prev[i]) & 0xFF
+        return True
+    if ftype == 3:
+        for i in range(n):
+            left = line[i - bpp] if i >= bpp else 0
+            line[i] = (line[i] + ((left + prev[i]) >> 1)) & 0xFF
+        return True
+    if ftype == 4:
+        for i in range(n):
+            a = line[i - bpp] if i >= bpp else 0
+            b = prev[i]
+            c = prev[i - bpp] if i >= bpp else 0
+            p = a + b - c
+            pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+            if pa <= pb and pa <= pc:
+                pred = a
+            elif pb <= pc:
+                pred = b
+            else:
+                pred = c
+            line[i] = (line[i] + pred) & 0xFF
+        return True
+    return False
+
+
 # --- registration ---
+
+
+def alpha_readback_warnings(entry: dict[str, Any]) -> list[str]:
+    """ledger entry の alpha_readback から、人が確かめるべき点を文章で返す。"""
+    readback = entry.get("alpha_readback")
+    if not isinstance(readback, dict):
+        return []
+    mid = entry.get("id")
+    if not readback.get("decoded"):
+        return [
+            f"{mid}: alpha channel could not be read back "
+            f"({readback.get('reason')}); check transparency by eye"
+        ]
+    if readback.get("has_transparency") is False:
+        return [
+            f"{mid}: declared transparent_png but every pixel is opaque; "
+            "background removal may not have been applied"
+        ]
+    return []
 
 
 def _next_material_id(ledger: dict[str, Any]) -> str:
@@ -164,12 +364,16 @@ def register_material(
         )
 
     # MS-03: 透過PNG enforcement
+    alpha_readback: dict[str, Any] | None = None
     if kind == "character_image" and subkind == "transparent_png":
         if not is_transparent_png(file_p):
             raise LedgerError(
                 f"file {file_p} is declared as transparent_png but PNG color_type "
                 "is not 4/6 (RGBA or gray+alpha)"
             )
+        # header だけでは「alpha channel はあるが全面不透明」を見分けられない。
+        # 実測を readback し、警告は CLI / audit 側で出す（登録は止めない）。
+        alpha_readback = png_alpha_readback(file_p)
 
     chosen_id = material_id or _next_material_id(ledger)
     if any(m.get("id") == chosen_id for m in ledger.get("materials", [])):
@@ -198,6 +402,8 @@ def register_material(
             "compliance_status_at_registration": rights_status_at_registration,
         },
     }
+    if alpha_readback is not None:
+        entry["alpha_readback"] = alpha_readback
 
     new_ledger = dict(ledger)
     new_ledger["materials"] = list(ledger.get("materials", [])) + [entry]

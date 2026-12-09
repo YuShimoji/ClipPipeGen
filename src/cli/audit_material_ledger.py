@@ -10,7 +10,29 @@ import json
 import sys
 from pathlib import Path
 
-from src.pipeline.material_ledger import audit_ledger, load_ledger
+from src.pipeline.material_ledger import (
+    alpha_readback_warnings,
+    audit_ledger,
+    load_ledger,
+    png_alpha_readback,
+)
+
+
+def _alpha_warnings(ledger: dict) -> list[str]:
+    """transparent_png 素材の alpha 実測から警告を作る（監査の合否には入れない）。"""
+    warnings: list[str] = []
+    for entry in ledger.get("materials") or []:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("kind") != "character_image" or entry.get("subkind") != "transparent_png":
+            continue
+        if "alpha_readback" not in entry:
+            file_path = Path(str(entry.get("file_path") or ""))
+            if not file_path.is_file():
+                continue
+            entry = {**entry, "alpha_readback": png_alpha_readback(file_path)}
+        warnings.extend(alpha_readback_warnings(entry))
+    return warnings
 
 
 def run(argv: list[str]) -> int:
@@ -38,6 +60,7 @@ def run(argv: list[str]) -> int:
 
     ledger = load_ledger(ledger_path)
     issues = audit_ledger(ledger, base_dir=Path("."))
+    warnings = _alpha_warnings(ledger)
 
     if args.format == "json":
         json.dump(
@@ -45,6 +68,7 @@ def run(argv: list[str]) -> int:
                 "ok": not issues,
                 "issues": [i.to_dict() for i in issues],
                 "materials_count": len(ledger.get("materials", [])),
+                "warnings": warnings,
             },
             sys.stdout,
             ensure_ascii=False,
@@ -60,5 +84,7 @@ def run(argv: list[str]) -> int:
             print(
                 f"audit-material-ledger: OK ({len(ledger.get('materials', []))} materials)"
             )
+        for warning in warnings:
+            print(f"  [warning] {warning}")
 
     return 0 if not issues else 1
