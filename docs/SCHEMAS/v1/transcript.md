@@ -256,7 +256,11 @@ ED-10 adds `engine="subtitle_track"` for imported subtitle-track transcripts. Th
 | fake fixture | `fake` | any | implemented | （CLI で `--fixture-segments` を渡す） | ED-07 |
 | Vosk EN | `vosk` | `en` | implemented | `_tmp/stt_models/vosk-model-small-en-us-0.15` | ED-07b |
 | Vosk JP | `vosk` | `ja` | implemented | `_tmp/stt_models/vosk-model-small-ja-0.22` | JP-STT-01 |
-| whisper.cpp | `whisper-cpp` | any | proposed | — | future |
+| whisper.cpp | `whisper_cpp`（CLI `--engine whisper-cpp`） | multilingual（`*.en.bin` は en のみ） | implemented（実モデル検証は導入承認待ち） | `%LOCALAPPDATA%/ClipPipeGen/tools/whisper.cpp/models/ggml-large-v3-turbo-q5_0.bin` | INT-05 |
+
+### whisper.cpp（INT-05、2026-12-09）
+
+`transcribe-audio --engine whisper-cpp --model <ggml .bin> [--whisper-cli <path>] [--vad-model <silero ggml>] [--threads N]` は whisper.cpp の `whisper-cli` を subprocess で `-l <言語> -ojf -np` 実行し、全 JSON 出力の `transcription[].offsets`（ms）を segment に、token の `p` 平均（`[_` で始まる特殊 token を除く）を `confidence` にする。`whisper-cli` は `--whisper-cli`、環境変数 `CLIPPIPEGEN_WHISPER_CLI`、`%LOCALAPPDATA%/ClipPipeGen/tools/whisper.cpp/`、PATH の順に探す。binary・model・16 kHz 16-bit WAV のどれかが欠けると preflight 失敗で、他エンジンや fixture へは切り替えない。`stt.params` に model と binary の sha256、`install_receipt.json`（binary と同じか一つ上の階層。取得元 URL・release tag・sha256）、VAD の有無、繰り返し segment 数を残す。VAD なしと、直前と同じ文の連続（whisper の繰り返しループ疑い）は warning にする。
 | OpenAI Whisper | `whisper` | any | proposed | — | future |
 
 ### Vosk JP smoke

@@ -69,7 +69,7 @@ Subcommands:
     reconstitute-out07-review OUT-07: current media revision -> baseline-first combined poster review.
     build-out07-direction-proxy OUT-07: Thank source -> one native-cover direction proxy.
     build-non-repo-handoff   SH: local binary artifact -> handoff manifest/report.
-    transcribe-audio         ED-07: local audio -> transcript.json (fake or optional Vosk).
+    transcribe-audio         ED-07: local audio -> transcript.json (fake, optional Vosk or whisper.cpp).
     fetch-source-audio       INT-02: create/register source_audio WAV material.
     fetch-source-video       INT-02f: create/register source_video material.
     fetch-source-subtitles   INT-02i: fetch one subtitle track (json3, manual or auto captions) as material.
