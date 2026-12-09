@@ -561,7 +561,9 @@ def evaluate_font_readback(
         for row in font_readback.get("glyph_fallbacks") or []
         if row.get("codepoint") not in allowed
     ]
-    observed = bool(font_readback.get("selections"))
+    observed = any(
+        not row.get("via_glyph_fallback") for row in font_readback.get("selections") or []
+    )
     status = (
         "passed"
         if observed and not substitutions and not unexpected
