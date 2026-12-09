@@ -240,6 +240,12 @@ def transcribe_whisper_cpp(
             "no VAD model: whisper may repeat or invent text over long silence/music; review flagged segments"
         )
     repeats = count_repeated_segments(segments)
+    suspect = flag_suspect_timing(segments)
+    if suspect:
+        warnings.append(
+            f"{suspect} segment(s) are {SUSPECT_MIN_SECONDS:.0f} s or longer with almost no text; "
+            "timing likely absorbed music/silence, marked needs_fix"
+        )
     if repeats:
         warnings.append(f"{repeats} segment(s) repeat the previous text; possible whisper repetition loop")
     if dropped:
@@ -271,6 +277,7 @@ def transcribe_whisper_cpp(
             "confidence": "mean token probability (-ojf p), special tokens excluded",
             "source_format": audio_info.to_dict(),
             "repeated_segment_count": repeats,
+            "suspect_timing_segment_count": suspect,
         },
         warnings=warnings,
     )
@@ -315,6 +322,31 @@ def segments_from_whisper_json(
             }
         )
     return segments, dropped
+
+
+SUSPECT_MIN_SECONDS = 30.0
+SUSPECT_MAX_CHARS_PER_SECOND = 1.0
+
+
+def flag_suspect_timing(segments: list[dict[str, Any]]) -> int:
+    """Mark long, nearly empty segments as needs_fix.
+
+    whisper (esp. after VAD skips music) can stretch one short utterance over minutes of
+    song/silence, e.g. 14 chars spanning 5-185 s. The true start is unknown, so the segment
+    is not moved; it is flagged for human review (export-transcript-review --status needs_fix).
+    """
+
+    flagged = 0
+    for segment in segments:
+        duration = segment["end_seconds"] - segment["start_seconds"]
+        chars = len("".join(segment["text"].split()))
+        if duration >= SUSPECT_MIN_SECONDS and chars / duration < SUSPECT_MAX_CHARS_PER_SECOND:
+            segment["review_status"] = "needs_fix"
+            segment.setdefault("notes", []).append(
+                f"suspect_timing: {duration:.1f} s for {chars} chars; start/end may include music or silence"
+            )
+            flagged += 1
+    return flagged
 
 
 def count_repeated_segments(segments: list[dict[str, Any]]) -> int:

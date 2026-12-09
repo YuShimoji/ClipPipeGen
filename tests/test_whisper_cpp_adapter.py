@@ -207,3 +207,15 @@ def test_explicit_binary_path_is_not_replaced_by_other_installs(tmp_path: Path, 
     assert wc.discover_whisper_cli() == other
     assert rembg_adapter.discover_rembg(tmp_path / "missing.exe") is None
     assert rembg_adapter.discover_rembg() == other
+
+
+def test_long_nearly_empty_segment_is_flagged_not_moved():
+    segments = [
+        {"start_seconds": 5.0, "end_seconds": 185.0, "text": "はいみなさんどうもこんばんは", "confidence": 0.9},
+        {"start_seconds": 185.0, "end_seconds": 188.0, "text": "もぐもぐおかゆです", "confidence": 0.9},
+        {"start_seconds": 188.0, "end_seconds": 230.0, "text": "あ" * 300, "confidence": 0.9},
+    ]
+    assert wc.flag_suspect_timing(segments) == 1
+    assert segments[0]["review_status"] == "needs_fix"
+    assert segments[0]["start_seconds"] == 5.0 and "suspect_timing" in segments[0]["notes"][0]
+    assert "review_status" not in segments[1] and "review_status" not in segments[2]
