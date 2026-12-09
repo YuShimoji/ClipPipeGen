@@ -12,6 +12,8 @@ import itertools
 import json
 from pathlib import Path
 
+import pytest
+
 from src.integrations.render import subtitle_preset_selector as selector
 from src.integrations.render import editorial_video_candidate as editorial
 from src.integrations.render import subtitle_overlay_visual_proof as overlay
@@ -106,3 +108,85 @@ def test_write_ass_out13_editorial_is_unchanged(tmp_path: Path) -> None:
         diagnostic_ass_style=style,
     )
     assert _ass_sha(tmp_path, "editorial", layout) == ASS_BOTTOM_CENTER_SHA256
+
+
+# --- overlay proof profiles kept by SH-13 -----------------------------------
+# Every output file of build_subtitle_overlay_visual_proof (fake ffmpeg runner,
+# fixed clock, temp root replaced by <ROOT>) for the profiles that stay in use.
+# Taken before the historical ed10p/r/y/z profile branches were removed.
+
+OVERLAY_ROOT_TOKEN = "ovgold_root"
+OVERLAY_PROFILE_CASES = {
+    "default": ({}, ["cut_002", "cut_003"], "OVERLAY_DEFAULT"),
+    "ed10g_candidate": (
+        {"typography_decoration_candidate_id": "noto_sans_jp_clean_outline"},
+        ["cut_002", "cut_003"],
+        "OVERLAY_ED10G",
+    ),
+    "ed10i_candidate": (
+        {"typography_decoration_candidate_id": "ed10i_meiryo_bold_fill_outline_balance"},
+        ["cut_002", "cut_003"],
+        "OVERLAY_ED10I",
+    ),
+    "ed10j_candidate": (
+        {"typography_decoration_candidate_id": "ed10j_biz_udgothic_bold_telop_candidate"},
+        ["cut_002", "cut_003"],
+        "OVERLAY_ED10J",
+    ),
+    "ed10w_review_pack": (
+        {
+            "typography_decoration_candidate_id": "ed10l_keifont_pop_dialogue_candidate",
+            "proof_profile": "ed10w_subtitle_presentation_review_pack",
+        },
+        ["cut_008"],
+        "OVERLAY_ED10W",
+    ),
+}
+OVERLAY_DIGESTS = {
+    "OVERLAY_DEFAULT": "3bba85e1c912419c3732add51c1d7dc5936718cf9289ae3c0e5bc9fc0ffa7d0f",
+    "OVERLAY_ED10G": "6526a6abb22f98d5ab157823ae0789f5af20bfa9cd181b2a643d9e4dd1ccc54f",
+    "OVERLAY_ED10I": "90a018dfd65409740ead79ffbfbe0ea49c6e8bc78af2ea79183df8ec1ee09136",
+    "OVERLAY_ED10J": "3afe2a05407178ff97aeda415b7133d2ec971a0b2c11a77fc6ee89eb420999f5",
+    "OVERLAY_ED10W": "6c74ca9d37bf09f240704058c1415d1fe5eb110545771b018b9bf8bf46f9941e",
+}
+
+
+def _overlay_tree_sha(root: Path) -> dict[str, str]:
+    import re
+
+    pattern = re.compile(rb"[^\"'\s<>=|,;]*" + OVERLAY_ROOT_TOKEN.encode("ascii"))
+    digests = {}
+    for path in sorted(item for item in root.rglob("*") if item.is_file()):
+        data = pattern.sub(b"<ROOT>", path.read_bytes())
+        digests[path.relative_to(root).as_posix()] = hashlib.sha256(data).hexdigest()
+    return digests
+
+
+@pytest.mark.parametrize("case", sorted(OVERLAY_PROFILE_CASES))
+def test_overlay_proof_outputs_are_unchanged(
+    case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests import test_subtitle_overlay_visual_proof as overlay_tests
+
+    kwargs, target_cuts, digest_key = OVERLAY_PROFILE_CASES[case]
+    monkeypatch.setattr(overlay, "_now", lambda: "2026-01-01T00:00:00+00:00")
+    if kwargs.get("proof_profile"):
+        monkeypatch.setattr(
+            overlay,
+            "_resolve_candidate_font",
+            lambda candidate: ("Keifont", "C:/fonts/keifont.ttf", "candidate_primary_font_file_found"),
+        )
+    root = tmp_path / OVERLAY_ROOT_TOKEN
+    root.mkdir()
+    episode_dir = overlay_tests._write_episode(root)
+    overlay.build_subtitle_overlay_visual_proof(
+        episode_dir=episode_dir,
+        review_dir=episode_dir / "review" / "jp_pilot01r3_cut_review",
+        target_cut_ids=target_cuts,
+        ffmpeg_path="fake-ffmpeg",
+        ffprobe_path="fake-ffprobe",
+        base_dir=root,
+        runner=overlay_tests._fake_runner,
+        **kwargs,
+    )
+    assert _canonical_sha(_overlay_tree_sha(episode_dir)) == OVERLAY_DIGESTS[digest_key]
