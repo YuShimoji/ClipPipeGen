@@ -44,6 +44,8 @@ MAX_CONSECUTIVE_B_FRAMES = 2
 SUBTITLE_PRESENCE_SAMPLE_COUNT = 6
 SUBTITLE_PRESENCE_MIN_MEAN_DIFF = 6.0
 COMMAND_TIMEOUT_SECONDS = 3600
+DECISION_KIND = "production_render"
+DECISION_DIR_NAME = "decisions"
 
 
 class ProductionRenderError(Exception):
@@ -738,6 +740,11 @@ def build_receipt(
         "acceptance": {
             "production_render_acceptance": False,
             "recorded_by": "OUT-16 record-decision kind=production_render (human decision)",
+            "decision_dir": DECISION_DIR_NAME,
+            "record_command": acceptance_record_command(
+                package_display=_display(output, root),
+                video_sha256=files["final_video.mp4"],
+            ),
         },
         "closed_gates": {
             "rights_status": "readback_only_not_approved_here",
@@ -745,6 +752,88 @@ def build_receipt(
             "public_use": False,
         },
         "elapsed_seconds": round(elapsed, 3),
+    }
+
+
+# --------------------------------------------------------------------------- acceptance (OUT-16)
+
+
+def acceptance_record_command(*, package_display: str, video_sha256: str) -> list[str]:
+    """The SH-11 command that records the human verdict on this exact video."""
+
+    package = package_display.rstrip("/")
+    return [
+        "python",
+        "-m",
+        "src.cli.main",
+        "record-decision",
+        "--kind",
+        DECISION_KIND,
+        "--subject",
+        f"rendered_video={package}/final_video.mp4",
+        "--expect-sha256",
+        f"rendered_video={video_sha256}",
+        "--subject",
+        f"production_render_receipt={package}/production_render_receipt.json",
+        "--decision",
+        "<decision.json: verdict accept|bounded_repair|reject, reviewer, reviewed_at, notes>",
+        "--output",
+        f"{package}/{DECISION_DIR_NAME}/production_render_decision.json",
+    ]
+
+
+def production_acceptance_status(package_dir: Path, *, root: Path) -> dict[str, Any]:
+    """Read back whether a human accepted this exact production render.
+
+    States: ``accepted`` / ``bounded_repair`` / ``rejected`` (latest current
+    decision bound to the receipt's video sha256), ``pending`` (no decision),
+    ``stale`` (a decision exists but the video bytes changed since), and
+    ``artifact_changed`` (the video no longer matches its own render receipt).
+    """
+
+    from src.pipeline import decision_receipt
+
+    package = Path(package_dir)
+    receipt_path = package / "production_render_receipt.json"
+    receipt = _read_json(receipt_path)
+    if receipt.get("schema_version") != RECEIPT_SCHEMA_VERSION:
+        raise ProductionRenderError("not a production render receipt", stage="acceptance")
+    expected_sha = str(receipt["artifact"]["sha256"])
+    video = package / str(receipt["artifact"]["path"])
+    current_sha = _sha256(video) if video.is_file() else None
+    decisions = []
+    for path in decision_receipt.find_decision_receipts(package / DECISION_DIR_NAME):
+        verified = decision_receipt.verify_decision(receipt_path=path, base_dir=root)
+        if verified.get("kind") != DECISION_KIND:
+            continue
+        bound = next(
+            (row for row in verified["subjects"] if row.get("role") == "rendered_video"), None
+        )
+        if bound is None or bound.get("recorded_sha256") != expected_sha:
+            continue
+        recorded_at = json.loads(path.read_text(encoding="utf-8")).get("recorded_at") or ""
+        decisions.append({**verified, "recorded_at": recorded_at})
+    decisions.sort(key=lambda row: row["recorded_at"])
+    latest = decisions[-1] if decisions else None
+    if current_sha != expected_sha:
+        state = "artifact_changed"
+    elif latest is None:
+        state = "pending"
+    elif latest["state"] != "current":
+        state = "stale"
+    else:
+        state = {"accept": "accepted", "reject": "rejected"}.get(
+            str(latest["verdict"]), str(latest["verdict"])
+        )
+    return {
+        "state": state,
+        "accepted": state == "accepted",
+        "package_dir": _display(package, root),
+        "video_sha256": expected_sha,
+        "video_current_sha256": current_sha,
+        "decision_count": len(decisions),
+        "latest_decision": latest,
+        "record_command": (receipt.get("acceptance") or {}).get("record_command"),
     }
 
 

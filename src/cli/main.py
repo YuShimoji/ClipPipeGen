@@ -76,6 +76,7 @@ Subcommands:
     fetch-source-video       INT-02f: create/register source_video material.
     render-tiny-proof        OUT-01: source video/audio + edit_pack -> diagnostic video.
     render-production        OUT-15: timeline + ED-21 subtitles -> YouTube-spec MP4 + receipt.
+    verify-production-render OUT-16: video vs receipt + latest human production_render decision.
     generate-cuts            ED-02: transcript.json -> edit_pack.cut_candidates[].
     check-cut-context        ED-03: review cut boundaries against transcript context.
     generate-subtitles       ED-04: transcript.json -> edit_pack.subtitles[] drafts.
@@ -90,6 +91,7 @@ from typing import Callable
 
 from . import record_decision
 from . import render_production
+from . import verify_production_render
 from . import (
     add_cut_candidate,
     apply_boundary_recommendation,
@@ -239,6 +241,7 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "fetch-source-video": fetch_source_video.run,
     "render-tiny-proof": render_tiny_proof.run,
     "render-production": render_production.run,
+    "verify-production-render": verify_production_render.run,
     "generate-cuts": generate_cuts.run,
     "check-cut-context": check_cut_context.run,
     "generate-subtitles": generate_subtitles.run,

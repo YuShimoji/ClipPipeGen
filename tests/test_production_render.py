@@ -179,3 +179,78 @@ def test_render_production_end_to_end(tmp_path: Path) -> None:
             output_dir=tmp_path / "out", root=tmp_path, font_dirs=KEIFONT_DIRS,
             ffmpeg_path=FFMPEG, ffprobe_path=FFPROBE,
         )
+
+
+def _fake_package(tmp_path: Path) -> Path:
+    package = tmp_path / "episodes" / "prod"
+    package.mkdir(parents=True)
+    video = package / "final_video.mp4"
+    video.write_bytes(b"fake mp4 bytes")
+    sha = pr._sha256(video)
+    receipt = {
+        "schema_version": pr.RECEIPT_SCHEMA_VERSION,
+        "artifact": {"path": "final_video.mp4", "sha256": sha},
+        "acceptance": {
+            "production_render_acceptance": False,
+            "record_command": pr.acceptance_record_command(
+                package_display="episodes/prod", video_sha256=sha
+            ),
+        },
+    }
+    (package / "production_render_receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+    return package
+
+
+def _decide(tmp_path: Path, package: Path, verdict: str, name: str) -> None:
+    from src.pipeline import decision_receipt
+
+    decision_receipt.record_decision(
+        kind="production_render",
+        decision={"verdict": verdict, "reviewer": "operator", "reviewed_at": "2026-12-09T12:00:00+09:00"},
+        subjects=[
+            ("rendered_video", package / "final_video.mp4"),
+            ("production_render_receipt", package / "production_render_receipt.json"),
+        ],
+        output_path=package / pr.DECISION_DIR_NAME / name,
+        base_dir=tmp_path,
+    )
+
+
+def test_acceptance_status_follows_the_latest_bound_decision(tmp_path: Path) -> None:
+    package = _fake_package(tmp_path)
+    status = pr.production_acceptance_status(package, root=tmp_path)
+    assert status["state"] == "pending" and status["accepted"] is False
+    command = status["record_command"]
+    assert command[command.index("--kind") + 1] == "production_render"
+    assert f"rendered_video={status['video_sha256']}" in command
+
+    _decide(tmp_path, package, "reject", "a_reject.json")
+    assert pr.production_acceptance_status(package, root=tmp_path)["state"] == "rejected"
+    _decide(tmp_path, package, "accept", "b_accept.json")
+    accepted = pr.production_acceptance_status(package, root=tmp_path)
+    assert accepted["state"] == "accepted" and accepted["accepted"] is True
+    assert accepted["decision_count"] == 2
+
+
+def test_acceptance_status_detects_changed_bytes(tmp_path: Path) -> None:
+    package = _fake_package(tmp_path)
+    _decide(tmp_path, package, "accept", "accept.json")
+    receipt_path = package / "production_render_receipt.json"
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    receipt["note"] = "edited after the decision"
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+    assert pr.production_acceptance_status(package, root=tmp_path)["state"] == "stale"
+    (package / "final_video.mp4").write_bytes(b"re-encoded")
+    assert pr.production_acceptance_status(package, root=tmp_path)["state"] == "artifact_changed"
+
+
+def test_verify_production_render_cli_exit_codes(tmp_path: Path, monkeypatch, capsys) -> None:
+    from src.cli import verify_production_render
+
+    package = _fake_package(tmp_path)
+    assert verify_production_render.run(["--package", str(package), "--base-dir", str(tmp_path)]) == 1
+    assert "record with:" in capsys.readouterr().out
+    _decide(tmp_path, package, "accept", "accept.json")
+    assert verify_production_render.run(
+        ["--package", str(package), "--base-dir", str(tmp_path), "--format", "json"]
+    ) == 0
