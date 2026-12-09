@@ -182,6 +182,106 @@ class RenderResult:
     probe_result: ProbeResult
     preflight: dict[str, Any]
     warnings: list[str]
+    subtitle_font_readback: dict[str, Any] | None = None
+
+
+# libass reports which font file it actually used only at FFmpeg's verbose log
+# level. Without reading these lines a missing or misnamed subtitle font is
+# replaced silently (for example a missing family resolves to Arial and CJK
+# glyphs then fall back to a system Japanese font), and the burned-in output no
+# longer shows the reviewed typography.
+LIBASS_FONTSELECT_PATTERN = re.compile(
+    r"fontselect: \((?P<requested>[^\r\n]*?), (?P<weight>\d+), (?P<italic>\d+)\)"
+    r" -> (?P<resolved>[^\r\n]*?), (?P<index>-?\d+), (?P<postscript>[^\r\n]*)"
+)
+LIBASS_GLYPH_FALLBACK_PATTERN = re.compile(
+    r"Glyph 0x(?P<codepoint>[0-9A-Fa-f]+) not found, selecting one more font for "
+    r"\((?P<requested>[^\r\n]*?), \d+, \d+\)"
+)
+
+
+def _font_name_key(value: str) -> str:
+    return re.sub(r"[^0-9a-z]", "", value.casefold())
+
+
+def libass_font_readback(
+    stderr: str | None,
+    *,
+    expected_families: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """Summarise libass font selection from verbose FFmpeg stderr.
+
+    ``expected_families`` are the family or PostScript names the subtitle style
+    is meant to render with. When given, any selection resolving elsewhere is a
+    substitution. Glyph fallback lines are always reported: they mean some
+    characters were drawn with a different font than the style requested.
+    """
+    text = stderr or ""
+    selections: list[dict[str, Any]] = []
+    seen_selections: set[tuple[str, ...]] = set()
+    for match in LIBASS_FONTSELECT_PATTERN.finditer(text):
+        row = {
+            "requested_family": match.group("requested").strip(),
+            "weight": int(match.group("weight")),
+            "italic": int(match.group("italic")),
+            "resolved_family": match.group("resolved").strip(),
+            "resolved_postscript": match.group("postscript").strip(),
+        }
+        key = tuple(str(value) for value in row.values())
+        if key not in seen_selections:
+            seen_selections.add(key)
+            selections.append(row)
+    glyph_fallbacks: list[dict[str, str]] = []
+    seen_glyphs: set[tuple[str, str]] = set()
+    for match in LIBASS_GLYPH_FALLBACK_PATTERN.finditer(text):
+        codepoint = f"U+{match.group('codepoint').upper().zfill(4)}"
+        requested = match.group("requested").strip()
+        if (requested, codepoint) not in seen_glyphs:
+            seen_glyphs.add((requested, codepoint))
+            glyph_fallbacks.append(
+                {"requested_family": requested, "codepoint": codepoint}
+            )
+    expected_keys = {_font_name_key(name) for name in expected_families if name}
+    substitutions = []
+    name_mismatches = []
+    for row in selections:
+        resolved_keys = {
+            _font_name_key(row["resolved_family"]),
+            _font_name_key(row["resolved_postscript"]),
+        }
+        if expected_keys:
+            if not (resolved_keys & expected_keys):
+                substitutions.append(row)
+            continue
+        # Without an expectation a differing name is not proof of substitution:
+        # a localized family name (e.g. a Japanese family name) legitimately
+        # resolves to the font's Latin name. Report it for review instead.
+        requested_key = _font_name_key(row["requested_family"])
+        if not any(
+            key.startswith(requested_key) or requested_key.startswith(key)
+            for key in resolved_keys
+            if key and requested_key
+        ):
+            name_mismatches.append(row)
+    if not selections and not glyph_fallbacks:
+        status = "not_observed"
+    elif substitutions or glyph_fallbacks:
+        status = "fallback_observed"
+    elif name_mismatches:
+        status = "resolved_name_differs"
+    else:
+        status = "resolved_as_requested"
+    return {
+        "status": status,
+        "source": "ffmpeg_verbose_libass_fontselect",
+        "expected_families": list(expected_families),
+        "expected_families_checked": bool(expected_keys),
+        "selections": selections,
+        "substitutions": substitutions,
+        "name_mismatches": name_mismatches,
+        "glyph_fallbacks": glyph_fallbacks,
+        "glyph_fallback_count": len(glyph_fallbacks),
+    }
 
 
 def build_plan(
@@ -404,6 +504,7 @@ def render_tiny_proof(
     selected_command: list[str] | None = None
     selected_profile: RenderProfile | None = None
     selected_output: Path | None = None
+    selected_stderr: str | None = None
     for profile in plan.render_profiles:
         output = Path(profile.output_path)
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -466,6 +567,7 @@ def render_tiny_proof(
             selected_command = command
             selected_profile = profile
             selected_output = output
+            selected_stderr = result.stderr
             break
         if output.exists():
             output.unlink()
@@ -527,6 +629,11 @@ def render_tiny_proof(
         probe_result=probe,
         preflight=preflight,
         warnings=warnings,
+        subtitle_font_readback=(
+            libass_font_readback(selected_stderr)
+            if subtitle_file_path is not None
+            else None
+        ),
     )
 
 
@@ -891,10 +998,15 @@ def _render_command(
     subtitle_file_path: str | Path | None = None,
 ) -> list[str]:
     video_filters = ["scale=trunc(iw/2)*2:trunc(ih/2)*2", "format=yuv420p"]
+    # libass logs the font it actually selected only at verbose level; keep it
+    # so the burn-in readback can show silent font substitution.
+    log_level: list[str] = []
     if subtitle_file_path is not None:
         video_filters.append(f"subtitles=filename='{_escape_filter_value(subtitle_file_path)}'")
+        log_level = ["-loglevel", "verbose"]
     return [
         ffmpeg_path,
+        *log_level,
         "-y",
         "-ss",
         _seconds(start_seconds),

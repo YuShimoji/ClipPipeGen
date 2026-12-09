@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import json
 import subprocess
 import sys
@@ -74,6 +76,9 @@ def test_ffmpeg_tiny_adapter_uses_diagnostic_subtitle_filter(tmp_path: Path):
     vf = result.command[result.command.index("-vf") + 1]
     assert "subtitles=filename=" in vf
     assert "diagnostic_subtitles.srt" in vf
+    assert result.command[1:3] == ["-loglevel", "verbose"]
+    assert result.subtitle_font_readback is not None
+    assert result.subtitle_font_readback["status"] == "not_observed"
     assert result.selected_profile.profile_id == "mp4_h264_aac"
     assert any("diagnostic subtitle burn-in enabled" in warning for warning in result.warnings)
 
@@ -357,10 +362,14 @@ def test_render_tiny_proof_cli_writes_subtitle_burn_in_readback(
         assert subtitle_file.exists()
         assert "hello from edit_pack subtitle" in subtitle_file.read_text(encoding="utf-8")
         output_path = Path(kwargs["output_path"])
-        return _render_result(
+        result = _render_result(
             output_path,
             metadata=_long_output_metadata(duration_seconds=12.0),
             warnings=["diagnostic subtitle burn-in enabled; typography/safe-area/font polish is not claimed"],
+        )
+        return dataclasses.replace(
+            result,
+            subtitle_font_readback=ffmpeg_tiny.libass_font_readback(LIBASS_FALLBACK_STDERR),
         )
 
     monkeypatch.setattr(
@@ -419,6 +428,10 @@ def test_render_tiny_proof_cli_writes_subtitle_burn_in_readback(
     assert burn_in["timing_mapping"]["status_counts"] == {"included": 1}
     assert burn_in["filter_preflight"]["status"] == "passed_by_successful_render"
     assert burn_in["filter_preflight"]["srt_encoding"]["status"] == "written"
+    assert burn_in["font_readback"]["status"] == "fallback_observed"
+    assert burn_in["font_readback"]["glyph_fallbacks"] == [
+        {"requested_family": "Arial", "codepoint": "U+3053"}
+    ]
     assert manifest["subtitle_source_ref"] == burn_in["source_ref"]
     assert manifest["subtitle_overlay_policy"]["position"] == "bottom_center_fixed"
     assert "diagnostic_subtitles.srt" in manifest["outputs"]["diagnostic_subtitle_file"]
@@ -1654,3 +1667,84 @@ def _stderr_digest(tail: str = "") -> dict:
         "tail_chars": 1000,
         "truncated": False,
     }
+
+
+# Lines captured from FFmpeg 8.1.1 (libass, DirectWrite provider) at verbose log
+# level while burning a probe ASS: one style used an installed family by its
+# Japanese name, one used a family that is not installed.
+LIBASS_PROBE_STDERR = """\
+[Parsed_ass_0 @ 000001681a562a40] Using font provider directwrite (with GDI)
+[Parsed_ass_0 @ 000001681a562a40] fontselect: (けいふぉんと, 400, 0) -> Keifont, 0, Keifont
+[Parsed_ass_0 @ 000001681a562a40] fontselect: (NoSuchFontXYZ, 400, 0) -> ArialMT, 0, ArialMT
+[Parsed_ass_0 @ 000001681a562a40] Glyph 0x4EE3 not found, selecting one more font for (NoSuchFontXYZ, 400, 0)
+[Parsed_ass_0 @ 000001681a562a40] fontselect: (NoSuchFontXYZ, 400, 0) -> YuGothicUI-Semibold, 2, YuGothicUI-Semibold
+"""
+
+# SRT burn-in uses libass's default "Arial" style, so Japanese text always
+# falls back to a system CJK font.
+LIBASS_FALLBACK_STDERR = """\
+[Parsed_subtitles_0 @ 0000] fontselect: (Arial, 400, 0) -> ArialMT, 0, ArialMT
+[Parsed_subtitles_0 @ 0000] Glyph 0x3053 not found, selecting one more font for (Arial, 400, 0)
+[Parsed_subtitles_0 @ 0000] fontselect: (Arial, 400, 0) -> YuGothicUI-Regular, 0, YuGothicUI-Regular
+"""
+
+
+def test_libass_font_readback_flags_substitution_against_expected_family():
+    readback = ffmpeg_tiny.libass_font_readback(
+        LIBASS_PROBE_STDERR, expected_families=("Keifont",)
+    )
+
+    assert readback["status"] == "fallback_observed"
+    assert readback["expected_families_checked"] is True
+    assert [row["resolved_family"] for row in readback["selections"]] == [
+        "Keifont",
+        "ArialMT",
+        "YuGothicUI-Semibold",
+    ]
+    assert [row["requested_family"] for row in readback["substitutions"]] == [
+        "NoSuchFontXYZ",
+        "NoSuchFontXYZ",
+    ]
+    assert readback["glyph_fallbacks"] == [
+        {"requested_family": "NoSuchFontXYZ", "codepoint": "U+4EE3"}
+    ]
+
+
+def test_libass_font_readback_accepts_expected_family_only():
+    stderr = LIBASS_PROBE_STDERR.splitlines()[1] + "\n"
+
+    readback = ffmpeg_tiny.libass_font_readback(stderr, expected_families=("Keifont",))
+
+    assert readback["status"] == "resolved_as_requested"
+    assert readback["substitutions"] == []
+    assert readback["glyph_fallback_count"] == 0
+
+
+def test_libass_font_readback_without_expectation_reports_name_difference():
+    stderr = LIBASS_PROBE_STDERR.splitlines()[1] + "\n"
+
+    readback = ffmpeg_tiny.libass_font_readback(stderr)
+
+    # A localized family name resolving to the Latin name is not proof of
+    # substitution, so it is surfaced for review rather than failed.
+    assert readback["status"] == "resolved_name_differs"
+    assert readback["substitutions"] == []
+    assert readback["name_mismatches"][0]["resolved_family"] == "Keifont"
+
+
+def test_libass_font_readback_reports_cjk_glyph_fallback_and_empty_logs():
+    fallback = ffmpeg_tiny.libass_font_readback(LIBASS_FALLBACK_STDERR)
+    assert fallback["status"] == "fallback_observed"
+    assert fallback["glyph_fallback_count"] == 1
+    assert fallback["name_mismatches"] == [
+        {
+            "requested_family": "Arial",
+            "weight": 400,
+            "italic": 0,
+            "resolved_family": "YuGothicUI-Regular",
+            "resolved_postscript": "YuGothicUI-Regular",
+        }
+    ]
+
+    assert ffmpeg_tiny.libass_font_readback("")["status"] == "not_observed"
+    assert ffmpeg_tiny.libass_font_readback(None)["selections"] == []

@@ -277,6 +277,83 @@ def test_direct_renderer_uses_real_cut_filter_and_h264(tmp_path: Path) -> None:
     assert "-filter_complex_script" in commands[0]
     assert "libx264" in commands[0]
     assert "-shortest" in commands[0]
+    # loudnorm upsamples internally; the render must resample back to 48 kHz
+    # (YouTube recommended upload setting) instead of shipping 96 kHz AAC.
+    ar_index = commands[0].index("-ar")
+    assert commands[0][ar_index + 1] == "48000"
+
+
+def test_validation_rejects_non_48khz_audio(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    video = tmp_path / "final_video.mp4"
+    video.write_bytes(b"rendered")
+    timeline = pipeline.plan_timeline(
+        source_identity="local:real",
+        source_duration_seconds=200.0,
+        scene_boundaries=[],
+        target_duration_seconds=200.0,
+    )
+    source_probe = {"width": 1920, "height": 1080}
+
+    def _validation_with_sample_rate(sample_rate: str) -> dict:
+        import src.integrations.render.real_video_pipeline as module
+
+        def _runner(command, *, capture_output, text, timeout=None):
+            joined = " ".join(str(part) for part in command)
+            if "-show_format" in command:
+                payload = {
+                    "format": {"duration": "200.0", "format_name": "mp4"},
+                    "streams": [
+                        {"codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080, "duration": "200.0"},
+                        {"codec_type": "audio", "codec_name": "aac", "duration": "200.0"},
+                    ],
+                }
+                return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
+            if "stream=codec_type,pix_fmt,profile,level,sample_rate" in joined:
+                payload = {
+                    "streams": [
+                        {"codec_type": "video", "pix_fmt": "yuv420p", "profile": "High", "level": 40},
+                        {"codec_type": "audio", "sample_rate": sample_rate},
+                    ]
+                }
+                return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        monkeypatch.setattr(module, "_faststart_readback", lambda path: {"status": "passed"})
+        monkeypatch.setattr(module, "validate_packet_timestamps", lambda **kwargs: {"status": "passed"})
+        monkeypatch.setattr(
+            module,
+            "_measure_loudness",
+            lambda **kwargs: {"integrated_lufs": -14.0, "true_peak_dbtp": -2.0},
+        )
+        monkeypatch.setattr(module, "_run_signal_qa", lambda **kwargs: {"status": "passed"})
+        monkeypatch.setattr(
+            module, "measure_cut_loudness", lambda **kwargs: {"maximum_adjacent_delta_lu": 1.0}
+        )
+        return pipeline.validate_rendered_video(
+            video_path=video,
+            timeline=timeline,
+            caption_readback={
+                "status": "passed",
+                "cue_count": 0,
+                "overlap_count": 0,
+                "negative_duration_count": 0,
+                "orphan_cue_count": 0,
+            },
+            source_probe=source_probe,
+            ffmpeg_path="ffmpeg",
+            ffprobe_path="ffprobe",
+            runner=_runner,
+        )
+
+    passed = _validation_with_sample_rate("48000")
+    assert passed["checks"]["audio_sample_rate"] is True
+    assert passed["media"]["audio_sample_rate_hz"] == 48000
+
+    rejected = _validation_with_sample_rate("96000")
+    assert rejected["checks"]["audio_sample_rate"] is False
+    assert rejected["status"] == "failed"
 
 
 def test_mapping_coverage_is_complete() -> None:

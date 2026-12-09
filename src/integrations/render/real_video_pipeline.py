@@ -43,7 +43,11 @@ TIMELINE_SCHEMA_VERSION = "clippipegen.timeline_ir.v1"
 EDIT_PACK_SCHEMA_VERSION = "clippipegen.out12.edit_pack.v1"
 CAPTION_SCHEMA_VERSION = "clippipegen.out12.caption_readback.v1"
 VALIDATION_SCHEMA_VERSION = "clippipegen.out12.validation_readback.v1"
-PIPELINE_VERSION = "out12-one-command-real-video-v1"
+# v2: the render resamples loudnorm output back to 48 kHz (v1 shipped 96 kHz AAC
+# because loudnorm upsamples internally). Bumping the version keeps --resume from
+# reusing a v1 package as if it had been produced by the v2 render.
+PIPELINE_VERSION = "out12-one-command-real-video-v2"
+OUTPUT_AUDIO_SAMPLE_RATE = 48000
 READY_STATE = "AUTOMATED_REAL_VIDEO_PIPELINE_OPERATIONAL_V1"
 PROFILE_LONG_FORM = "long-form"
 MIN_LONG_FORM_SECONDS = 180.0
@@ -1240,6 +1244,8 @@ def render_timeline(
             "aac",
             "-b:a",
             "192k",
+            "-ar",
+            str(OUTPUT_AUDIO_SAMPLE_RATE),
             "-shortest",
             "-movflags",
             "+faststart",
@@ -1317,21 +1323,33 @@ def validate_rendered_video(
         ffprobe_path,
         "-v",
         "error",
-        "-select_streams",
-        "v:0",
         "-show_entries",
-        "stream=pix_fmt,profile,level",
+        "stream=codec_type,pix_fmt,profile,level,sample_rate",
         "-of",
         "json",
         str(video_path),
     ]
     detail_result = _run(detail_command, runner=runner, stage="media_validation")
-    detail = json.loads(detail_result.stdout or "{}").get("streams", [{}])[0]
+    detail_rows = [
+        row
+        for row in json.loads(detail_result.stdout or "{}").get("streams") or []
+        if isinstance(row, dict)
+    ]
+    detail = next(
+        (row for row in detail_rows if row.get("codec_type") == "video"),
+        detail_rows[0] if detail_rows else {},
+    )
+    audio_detail = next(
+        (row for row in detail_rows if row.get("codec_type") == "audio"), {}
+    )
     media.update(
         {
             "pixel_format": detail.get("pix_fmt"),
             "video_profile": detail.get("profile"),
             "video_level": detail.get("level"),
+            "audio_sample_rate_hz": ffmpeg_tiny._int_or_none(
+                audio_detail.get("sample_rate")
+            ),
             "sha256": _sha256(video_path),
             "byte_size": video_path.stat().st_size,
         }
@@ -1402,6 +1420,8 @@ def validate_rendered_video(
     checks = {
         "shipping_codec": media["video_codec"] == "h264"
         and media["audio_codec"] == "aac",
+        "audio_sample_rate": media["audio_sample_rate_hz"]
+        == OUTPUT_AUDIO_SAMPLE_RATE,
         "source_native_aspect": aspect_preserved,
         "duration": duration_delta <= 0.75,
         "stream_start": av_start_delta <= 0.05,

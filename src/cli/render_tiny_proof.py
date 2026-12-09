@@ -919,6 +919,8 @@ def _write_outputs(
             else "disabled"
         ),
     )
+    if render_result.subtitle_font_readback is not None:
+        subtitle_burn_in["font_readback"] = render_result.subtitle_font_readback
     receipt = {
         "schema_version": SCHEMA_VERSION,
         "artifact_kind": ARTIFACT_KIND,
