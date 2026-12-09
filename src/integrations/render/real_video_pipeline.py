@@ -25,6 +25,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from src.integrations.render import ffmpeg_tiny
+from src.pipeline.edit_pack import validate_edit_pack
 from src.integrations.render.complete_narrative_short import (
     _canonical_manifest_self_hash,
 )
@@ -49,6 +50,8 @@ MIN_LONG_FORM_SECONDS = 180.0
 MIN_CUT_SECONDS = 5.0
 MAX_CUTS = 20
 MIN_CUTS = 8
+EDIT_PACK_SELECTION_MODE = "editing_lane_selected_cuts"
+SECTION_LABELS = ("opening", "development", "resolution")
 DEFAULT_REVIEW_PORT = 8075
 COMMAND_TIMEOUT_SECONDS = 1800
 
@@ -70,6 +73,7 @@ def build_real_video(
     rights_manifest_path: Path | None = None,
     caption_track_path: Path | None = None,
     authority_readback_path: Path | None = None,
+    edit_pack_path: Path | None = None,
     caption_mode: str = "auto",
     profile: str = PROFILE_LONG_FORM,
     target_duration_seconds: float = 300.0,
@@ -141,6 +145,9 @@ def build_real_video(
                 "source must contain exactly one primary video and audio stream",
                 stage=current_stage,
             )
+        editing_decision: dict[str, Any] | None = None
+        if edit_pack_path is not None:
+            editing_decision = load_editing_decision(root, edit_pack_path)
         fingerprint_payload = {
             "pipeline_version": PIPELINE_VERSION,
             "profile": profile,
@@ -154,6 +161,9 @@ def build_real_video(
             "caption_mode": resolved["caption_mode"],
             "review_port": int(review_port),
         }
+        if editing_decision is not None:
+            # Only added when present so fingerprints of automated runs stay stable.
+            fingerprint_payload["edit_pack_sha256"] = editing_decision["sha256"]
         fingerprint = content_fingerprint(fingerprint_payload)
         if resume:
             resumed = resume_existing_output(
@@ -204,12 +214,23 @@ def build_real_video(
         _write_json(stage / "analysis_readback.json", analysis)
 
         current_stage = "timeline_selection"
-        timeline = plan_timeline(
-            source_identity=resolved["source_identity"],
-            source_duration_seconds=source_probe["duration_seconds"],
-            scene_boundaries=analysis["scene_boundaries_seconds"],
-            target_duration_seconds=float(target_duration_seconds),
-        )
+        if editing_decision is not None:
+            timeline = timeline_from_edit_pack(
+                editing_decision["edit_pack"],
+                source_identity=resolved["source_identity"],
+                source_duration_seconds=source_probe["duration_seconds"],
+                edit_pack_ref={
+                    "path": _display_path(editing_decision["path"], root),
+                    "sha256": editing_decision["sha256"],
+                },
+            )
+        else:
+            timeline = plan_timeline(
+                source_identity=resolved["source_identity"],
+                source_duration_seconds=source_probe["duration_seconds"],
+                scene_boundaries=analysis["scene_boundaries_seconds"],
+                target_duration_seconds=float(target_duration_seconds),
+            )
         caption_events = load_caption_events(resolved.get("caption_track_path"))
         caption_rows = remap_caption_events(caption_events, timeline["cuts"])
         _attach_caption_ids(timeline["cuts"], caption_rows)
@@ -828,6 +849,153 @@ def validate_timeline_ir(timeline: dict[str, Any]) -> None:
         )
 
 
+def load_editing_decision(root: Path, edit_pack_path: Path) -> dict[str, Any]:
+    """Read and schema-check an Editing-lane edit_pack used as the cut decision."""
+
+    path = _resolved(root, edit_pack_path)
+    if not path.is_file():
+        raise RealVideoPipelineError(
+            f"edit_pack not found: {path}", stage="source_resolution"
+        )
+    edit_pack = _read_json(path, "edit_pack")
+    issues = validate_edit_pack(edit_pack)
+    if issues:
+        raise RealVideoPipelineError(
+            "edit_pack invalid: "
+            + ", ".join(f"{issue.code}@{issue.field}" for issue in issues),
+            stage="source_resolution",
+        )
+    return {"path": path, "sha256": _sha256(path), "edit_pack": edit_pack}
+
+
+def timeline_from_edit_pack(
+    edit_pack: dict[str, Any],
+    *,
+    source_identity: str,
+    source_duration_seconds: float,
+    edit_pack_ref: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build Timeline IR from the edit_pack's selected cuts, in selection order.
+
+    The Editing lane owns the cut decision; this function only checks that the
+    decision is renderable as one chronological single-source timeline.
+    ``context_check`` status is carried as readback and never blocks.
+    """
+
+    candidates = {
+        cut["id"]: cut
+        for cut in edit_pack.get("cut_candidates") or []
+        if isinstance(cut, dict) and isinstance(cut.get("id"), str)
+    }
+    selected_ids = list(edit_pack.get("selected_cut_ids") or [])
+    if not selected_ids:
+        raise RealVideoPipelineError(
+            "edit_pack has no selected_cut_ids to render", stage="timeline_selection"
+        )
+    if len(set(selected_ids)) != len(selected_ids):
+        raise RealVideoPipelineError(
+            "edit_pack selected_cut_ids contains duplicates",
+            stage="timeline_selection",
+        )
+    selected = []
+    for cut_id in selected_ids:
+        cut = candidates.get(cut_id)
+        if cut is None:
+            raise RealVideoPipelineError(
+                f"selected cut is not in cut_candidates: {cut_id}",
+                stage="timeline_selection",
+            )
+        selected.append(cut)
+
+    provided_sections = [cut.get("section") for cut in selected]
+    use_provided_sections = all(
+        isinstance(value, str) and value.strip() for value in provided_sections
+    )
+    cuts: list[dict[str, Any]] = []
+    cursor = 0.0
+    previous_end = 0.0
+    for index, cut in enumerate(selected, start=1):
+        start = float(cut["start_seconds"])
+        end = float(cut["end_seconds"])
+        if start < 0 or end > source_duration_seconds + 0.05:
+            raise RealVideoPipelineError(
+                f"selected cut {cut['id']} is outside the source duration "
+                f"0-{source_duration_seconds:.3f}s",
+                stage="timeline_selection",
+            )
+        end = min(end, source_duration_seconds)
+        if start < previous_end - 0.001:
+            raise RealVideoPipelineError(
+                f"selected cut {cut['id']} overlaps or precedes the previous selected "
+                "cut; order selected_cut_ids chronologically",
+                stage="timeline_selection",
+            )
+        duration = round(end - start, 6)
+        if use_provided_sections:
+            section = str(cut["section"]).strip()
+        else:
+            section = SECTION_LABELS[min(2, int((index - 1) * 3 / len(selected)))]
+        context = cut.get("context_check") or {}
+        context_status = str(context.get("status") or "not_checked")
+        context_notes = [str(note) for note in context.get("notes") or []]
+        omitted_before = round(start - previous_end, 6) if index > 1 else round(start, 6)
+        cuts.append(
+            {
+                "cut_id": f"cut_{index:03d}",
+                "cut_order": index,
+                "edit_pack_cut_id": cut["id"],
+                "section": section,
+                "source_identity": source_identity,
+                "source_in_seconds": round(start, 6),
+                "source_out_seconds": round(end, 6),
+                "output_in_seconds": cursor,
+                "output_out_seconds": round(cursor + duration, 6),
+                "duration_seconds": duration,
+                "selection_reason": str(cut.get("reason") or "").strip()
+                or f"selected in edit_pack ({cut.get('source', 'unknown')})",
+                "decision_source": str(cut.get("source") or "unknown"),
+                "context_check_status": context_status,
+                "context_check_notes": context_notes,
+                "omitted_before_seconds": omitted_before,
+                "source_segment_ids": list(cut.get("source_segment_ids") or []),
+                "continuity_context": (
+                    "source_start"
+                    if index == 1
+                    else f"chronological continuation; {omitted_before:.3f}s omitted"
+                ),
+                "transition": "sequence_start" if index == 1 else "hard_cut",
+                "caption_ids": [],
+            }
+        )
+        cursor = round(cursor + duration, 6)
+        previous_end = end
+    context_counts: dict[str, int] = {}
+    for cut in cuts:
+        status = cut["context_check_status"]
+        context_counts[status] = context_counts.get(status, 0) + 1
+    result = {
+        "schema_version": TIMELINE_SCHEMA_VERSION,
+        "source_identity": source_identity,
+        "source_duration_seconds": round(source_duration_seconds, 6),
+        "requested_target_duration_seconds": None,
+        "output_duration_seconds": round(cursor, 6),
+        "source_duration_constraint": False,
+        "selection_mode": EDIT_PACK_SELECTION_MODE,
+        "decision_owner": "editing_lane",
+        "edit_pack": dict(edit_pack_ref or {}),
+        "edit_pack_episode_id": edit_pack.get("episode_id"),
+        "context_check_counts": context_counts,
+        "omitted_seconds_total": round(source_duration_seconds - cursor, 6),
+        "chronology_preserved": True,
+        "causal_order_preserved": True,
+        "semantic_section_count": len({cut["section"] for cut in cuts}),
+        "cut_count": len(cuts),
+        "cuts": cuts,
+    }
+    validate_timeline_ir(result)
+    return result
+
+
 def load_caption_events(path: Path | None) -> list[dict[str, Any]]:
     if path is None:
         return []
@@ -1001,7 +1169,11 @@ def build_edit_pack(
         "cut_candidates": [
             {
                 "id": cut["cut_id"],
-                "decision": "selected_by_out12_automation",
+                "decision": (
+                    "selected_by_editing_lane"
+                    if timeline.get("selection_mode") == EDIT_PACK_SELECTION_MODE
+                    else "selected_by_out12_automation"
+                ),
                 "section": cut["section"],
                 "source_start_seconds": cut["source_in_seconds"],
                 "source_end_seconds": cut["source_out_seconds"],

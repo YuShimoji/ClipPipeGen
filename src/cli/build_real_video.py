@@ -32,6 +32,14 @@ def run(argv: list[str]) -> int:
     parser.add_argument("--caption-track", type=Path)
     parser.add_argument("--authority-readback", type=Path)
     parser.add_argument(
+        "--edit-pack",
+        type=Path,
+        help=(
+            "Editing-lane edit_pack.json whose selected_cut_ids become the timeline "
+            "(chronological, single source). Without it, cuts are sampled automatically."
+        ),
+    )
+    parser.add_argument(
         "--caption-mode",
         choices=("auto", "native", "sidecar", "none"),
         default="auto",
@@ -55,6 +63,7 @@ def run(argv: list[str]) -> int:
             rights_manifest_path=args.rights_manifest,
             caption_track_path=args.caption_track,
             authority_readback_path=args.authority_readback,
+            edit_pack_path=args.edit_pack,
             caption_mode=args.caption_mode,
             output_dir=args.output_dir,
             profile=args.profile,

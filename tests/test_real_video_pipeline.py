@@ -392,3 +392,179 @@ def test_machine_readable_failure_state(tmp_path: Path) -> None:
     payload = json.loads((output / "pipeline_failure.json").read_text(encoding="utf-8"))
     assert payload["ready"] is False
     assert payload["failure_stage"] == "render"
+
+
+def _edit_pack(cuts: list[dict], selected: list[str]) -> dict:
+    return {
+        "schema_version": "v1",
+        "episode_id": "ep_edit_lane",
+        "rights_manifest_path": "episodes/ep_edit_lane/rights_manifest.json",
+        "material_ledger_path": "episodes/ep_edit_lane/material_ledger.json",
+        "created_at": "2026-12-09T00:00:00+00:00",
+        "updated_at": "2026-12-09T00:00:00+00:00",
+        "editing_intent": {"language": "ja"},
+        "cut_candidates": [
+            {
+                "source": "manual",
+                "context_check": {"status": "not_checked", "notes": []},
+                **cut,
+            }
+            for cut in cuts
+        ],
+        "selected_cut_ids": selected,
+        "subtitles": [],
+        "review": {"status": "draft", "reviewed_by": None, "reviewed_at": None, "notes": []},
+    }
+
+
+def test_edit_pack_selected_cuts_become_the_timeline() -> None:
+    pack = _edit_pack(
+        [
+            {"id": "cut_a", "start_seconds": 2.0, "end_seconds": 17.0, "reason": "setup"},
+            {
+                "id": "cut_b",
+                "start_seconds": 22.5,
+                "end_seconds": 49.5,
+                "reason": "",
+                "context_check": {"status": "needs_review", "notes": ["mid-sentence"]},
+            },
+            {"id": "cut_unused", "start_seconds": 60.0, "end_seconds": 70.0},
+            {"id": "cut_c", "start_seconds": 81.0, "end_seconds": 142.0, "reason": "payoff"},
+        ],
+        ["cut_a", "cut_b", "cut_c"],
+    )
+    pipeline.validate_timeline_ir(
+        timeline := pipeline.timeline_from_edit_pack(
+            pack,
+            source_identity="youtube:real",
+            source_duration_seconds=164.77,
+            edit_pack_ref={"path": "episodes/x/edit_pack.json", "sha256": "e" * 64},
+        )
+    )
+
+    assert timeline["selection_mode"] == pipeline.EDIT_PACK_SELECTION_MODE
+    assert [c["edit_pack_cut_id"] for c in timeline["cuts"]] == ["cut_a", "cut_b", "cut_c"]
+    assert timeline["output_duration_seconds"] == pytest.approx(15.0 + 27.0 + 61.0)
+    assert timeline["cuts"][1]["output_in_seconds"] == pytest.approx(15.0)
+    assert timeline["cuts"][1]["omitted_before_seconds"] == pytest.approx(5.5)
+    # Empty reasons fall back to a traceable description; context stays readback.
+    assert timeline["cuts"][1]["selection_reason"] == "selected in edit_pack (manual)"
+    assert timeline["cuts"][1]["context_check_status"] == "needs_review"
+    assert timeline["context_check_counts"] == {"not_checked": 2, "needs_review": 1}
+    assert timeline["semantic_section_count"] == 3
+    assert timeline["edit_pack"]["sha256"] == "e" * 64
+
+
+def test_edit_pack_timeline_uses_explicit_sections_when_every_cut_has_one() -> None:
+    pack = _edit_pack(
+        [
+            {"id": "c1", "start_seconds": 0.0, "end_seconds": 10.0, "section": "setup"},
+            {"id": "c2", "start_seconds": 10.0, "end_seconds": 20.0, "section": "turn"},
+            {"id": "c3", "start_seconds": 25.0, "end_seconds": 30.0, "section": "payoff"},
+        ],
+        ["c1", "c2", "c3"],
+    )
+    timeline = pipeline.timeline_from_edit_pack(
+        pack, source_identity="local:x", source_duration_seconds=30.0
+    )
+
+    assert [c["section"] for c in timeline["cuts"]] == ["setup", "turn", "payoff"]
+
+
+@pytest.mark.parametrize(
+    ("cuts", "selected", "message"),
+    [
+        (
+            [
+                {"id": "c1", "start_seconds": 30.0, "end_seconds": 40.0},
+                {"id": "c2", "start_seconds": 10.0, "end_seconds": 20.0},
+            ],
+            ["c1", "c2"],
+            "chronologically",
+        ),
+        (
+            [
+                {"id": "c1", "start_seconds": 0.0, "end_seconds": 20.0},
+                {"id": "c2", "start_seconds": 15.0, "end_seconds": 25.0},
+            ],
+            ["c1", "c2"],
+            "overlaps",
+        ),
+        (
+            [{"id": "c1", "start_seconds": 0.0, "end_seconds": 99.0}],
+            ["c1"],
+            "outside the source duration",
+        ),
+        ([{"id": "c1", "start_seconds": 0.0, "end_seconds": 9.0}], [], "no selected_cut_ids"),
+    ],
+)
+def test_edit_pack_timeline_rejects_unrenderable_decisions(
+    cuts: list[dict], selected: list[str], message: str
+) -> None:
+    with pytest.raises(pipeline.RealVideoPipelineError, match=message):
+        pipeline.timeline_from_edit_pack(
+            _edit_pack(cuts, selected),
+            source_identity="local:x",
+            source_duration_seconds=60.0,
+        )
+
+
+def test_load_editing_decision_rejects_schema_invalid_edit_pack(tmp_path: Path) -> None:
+    path = tmp_path / "edit_pack.json"
+    pack = _edit_pack([{"id": "c1", "start_seconds": 0.0, "end_seconds": 9.0}], ["missing"])
+    path.write_text(json.dumps(pack), encoding="utf-8")
+
+    with pytest.raises(pipeline.RealVideoPipelineError, match="edit_pack invalid"):
+        pipeline.load_editing_decision(tmp_path, path)
+
+    pack["selected_cut_ids"] = ["c1"]
+    path.write_text(json.dumps(pack), encoding="utf-8")
+    decision = pipeline.load_editing_decision(tmp_path, path)
+    assert len(decision["sha256"]) == 64
+
+
+def test_out12_edit_pack_records_editing_lane_decision() -> None:
+    pack = _edit_pack([{"id": "c1", "start_seconds": 0.0, "end_seconds": 9.0}], ["c1"])
+    timeline = pipeline.timeline_from_edit_pack(
+        pack, source_identity="local:x", source_duration_seconds=10.0
+    )
+    out_pack = pipeline.build_edit_pack(
+        timeline,
+        {
+            "source_identity": "local:x",
+            "caption_authority": {"mode": "none"},
+            "rights": {"status": "pending"},
+        },
+    )
+
+    assert out_pack["cut_candidates"][0]["decision"] == "selected_by_editing_lane"
+
+
+def test_cli_passes_edit_pack(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    captured: dict = {}
+
+    def _fake_build(**kwargs):
+        captured.update(kwargs)
+        return {
+            "state": pipeline.READY_STATE,
+            "source_identity": "local:test",
+            "duration_seconds": 100.0,
+            "cut_count": 3,
+            "final_video": tmp_path / "final_video.mp4",
+            "review_index": tmp_path / "review" / "index.html",
+        }
+
+    monkeypatch.setattr(cli_build_real_video, "build_real_video", _fake_build)
+    code = cli_build_real_video.run(
+        [
+            "--source",
+            str(tmp_path / "source.mp4"),
+            "--edit-pack",
+            str(tmp_path / "edit_pack.json"),
+            "--output-dir",
+            str(tmp_path / "out"),
+        ]
+    )
+
+    assert code == 0
+    assert captured["edit_pack_path"] == tmp_path / "edit_pack.json"
