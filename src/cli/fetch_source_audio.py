@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from src.integrations.asset_fetch.sections import SectionError, parse_section, to_ytdlp_section
 from src.integrations.asset_fetch import fake_audio, ffmpeg_audio, yt_dlp_audio
 from src.pipeline.material_ledger import (
     LedgerError,
@@ -40,6 +41,10 @@ def run(argv: list[str]) -> int:
     )
     parser.add_argument("--ffmpeg-path")
     parser.add_argument("--yt-dlp-path")
+    parser.add_argument(
+        "--section",
+        help="INT-02j: fetch only START-END (seconds, MM:SS or HH:MM:SS), e.g. 1:30-4:10",
+    )
     parser.add_argument("--root", default="episodes")
     parser.add_argument("--registered-by")
     parser.add_argument("--dry-run", action="store_true")
@@ -49,6 +54,14 @@ def run(argv: list[str]) -> int:
     arg_error = _mode_arg_error(args)
     if arg_error:
         print(f"fetch-source-audio argument error: {arg_error}", file=sys.stderr)
+        return 2
+    if args.section and args.mode != "yt-dlp-audio":
+        print("fetch-source-audio argument error: --section is only valid with --mode yt-dlp-audio", file=sys.stderr)
+        return 2
+    try:
+        section_spec = to_ytdlp_section(*parse_section(args.section)) if args.section else None
+    except SectionError as exc:
+        print(f"fetch-source-audio argument error: {exc}", file=sys.stderr)
         return 2
 
     paths = _paths(Path(args.root), args.episode_id, args.material_id)
@@ -63,6 +76,7 @@ def run(argv: list[str]) -> int:
         ffmpeg_path=args.ffmpeg_path,
         yt_dlp_path=args.yt_dlp_path,
         will_write=not args.dry_run,
+        download_section=section_spec,
     )
 
     rights_path = paths["rights_manifest"]
@@ -123,6 +137,7 @@ def run(argv: list[str]) -> int:
                 force=args.force,
                 yt_dlp_path=args.yt_dlp_path,
                 ffmpeg_path=args.ffmpeg_path,
+                download_section=section_spec,
             )
     except (LedgerError, ValueError) as exc:
         print(f"fetch-source-audio failed: {exc}", file=sys.stderr)
@@ -202,6 +217,7 @@ def _preflight(
     ffmpeg_path: str | None,
     yt_dlp_path: str | None,
     will_write: bool,
+    download_section: str | None = None,
 ) -> dict[str, Any]:
     payload = {
         "schema_version": SCHEMA_VERSION,
@@ -232,6 +248,7 @@ def _preflight(
             output_path=paths["audio"],
             yt_dlp_path=yt_dlp_path,
             ffmpeg_path=ffmpeg_path,
+            download_section=download_section,
         ).to_dict()
         payload["will_call_subprocess"] = will_write
     else:
@@ -417,6 +434,7 @@ def _execute_yt_dlp_audio(
     force: bool,
     yt_dlp_path: str | None,
     ffmpeg_path: str | None,
+    download_section: str | None = None,
 ) -> dict[str, Any]:
     rights = load_rights_manifest(paths["rights_manifest"])
     compliance = rights.get("compliance_check") or {}
@@ -436,6 +454,7 @@ def _execute_yt_dlp_audio(
         output_path=paths["audio"],
         yt_dlp_path=yt_dlp_path,
         ffmpeg_path=ffmpeg_path,
+        **({"download_section": download_section} if download_section else {}),
     )
     asset_hash = compute_sha256(paths["audio"])
     now = datetime.now(timezone.utc).isoformat()
@@ -725,6 +744,7 @@ def _build_yt_dlp_audio_receipt(
         "input": {
             "source_url": source_url_readback,
             "local_path": None,
+            **_section_input(fetch_result),
         },
         "intermediate": {
             "name": fetch_result.downloaded_intermediate_name,
@@ -758,6 +778,11 @@ def _save_json(payload: dict[str, Any], path: Path) -> None:
     with path.open("w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
         f.write("\n")
+
+
+def _section_input(fetch_result: Any) -> dict[str, Any]:
+    section = getattr(fetch_result, "download_section", None)
+    return {"download_section": section} if section else {}
 
 
 def _display_path(path: Path, base: Path) -> str:

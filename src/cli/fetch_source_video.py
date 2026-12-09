@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from src.integrations.asset_fetch.sections import SectionError, parse_section, to_ytdlp_section
 from src.integrations.asset_fetch import source_video, yt_dlp_audio, yt_dlp_video
 from src.pipeline.material_ledger import (
     LedgerError,
@@ -53,6 +54,10 @@ def run(argv: list[str]) -> int:
             f"{yt_dlp_video.MERGE_OUTPUT_FORMAT}; stream copy only)"
         ),
     )
+    parser.add_argument(
+        "--section",
+        help="INT-02j: fetch only START-END (seconds, MM:SS or HH:MM:SS), e.g. 1:30-4:10",
+    )
     parser.add_argument("--root", default="episodes")
     parser.add_argument("--registered-by")
     parser.add_argument("--dry-run", action="store_true")
@@ -62,6 +67,14 @@ def run(argv: list[str]) -> int:
     arg_error = _mode_arg_error(args)
     if arg_error:
         print(f"fetch-source-video argument error: {arg_error}", file=sys.stderr)
+        return 2
+    if args.section and args.mode != "yt-dlp-video":
+        print("fetch-source-video argument error: --section is only valid with --mode yt-dlp-video", file=sys.stderr)
+        return 2
+    try:
+        section_spec = to_ytdlp_section(*parse_section(args.section)) if args.section else None
+    except SectionError as exc:
+        print(f"fetch-source-video argument error: {exc}", file=sys.stderr)
         return 2
 
     paths = _paths(
@@ -83,6 +96,7 @@ def run(argv: list[str]) -> int:
         yt_dlp_path=args.yt_dlp_path,
         format_selector=args.format_selector,
         will_write=not args.dry_run,
+        download_section=section_spec,
     )
 
     rights_path = paths["rights_manifest"]
@@ -134,6 +148,7 @@ def run(argv: list[str]) -> int:
                 yt_dlp_path=args.yt_dlp_path,
                 ffprobe_path=args.ffprobe_path,
                 format_selector=args.format_selector,
+                download_section=section_spec,
             )
     except (LedgerError, ValueError, source_video.SourceVideoError) as exc:
         print(f"fetch-source-video failed: {exc}", file=sys.stderr)
@@ -217,6 +232,7 @@ def _preflight(
     yt_dlp_path: str | None,
     format_selector: str,
     will_write: bool,
+    download_section: str | None = None,
 ) -> dict[str, Any]:
     material_dir = paths["material_dir"]
     if mode == "local-media-video":
@@ -232,6 +248,7 @@ def _preflight(
             yt_dlp_path=yt_dlp_path,
             ffprobe_path=ffprobe_path,
             format_selector=format_selector,
+            download_section=download_section,
         ).to_dict()
         output_path_display = (
             _display_path(material_dir, Path.cwd())
@@ -246,6 +263,7 @@ def _preflight(
         "source_path": source_path,
         "source_path_exists": Path(source_path).exists() if source_path else None,
         "format_selector": format_selector if mode == "yt-dlp-video" else None,
+        "download_section": download_section,
         "allowed_containers": (
             list(yt_dlp_video.ALLOWED_CONTAINERS) if mode == "yt-dlp-video" else None
         ),
@@ -382,6 +400,7 @@ def _execute_yt_dlp_video(
     yt_dlp_path: str | None,
     ffprobe_path: str | None,
     format_selector: str,
+    download_section: str | None = None,
 ) -> dict[str, Any]:
     rights = load_rights_manifest(paths["rights_manifest"])
     compliance = rights.get("compliance_check") or {}
@@ -406,6 +425,7 @@ def _execute_yt_dlp_video(
         yt_dlp_path=yt_dlp_path,
         ffprobe_path=ffprobe_path,
         format_selector=format_selector,
+        **({"download_section": download_section} if download_section else {}),
     )
     video_path = result.output_path
     asset_hash = compute_sha256(video_path)
@@ -648,6 +668,7 @@ def _build_yt_dlp_video_receipt(
             "source_url": source_url_readback,
             "local_path": None,
             "format_selector": fetch_result.format_selector,
+            **({"download_section": fetch_result.download_section} if getattr(fetch_result, "download_section", None) else {}),
             "allowed_containers": list(yt_dlp_video.ALLOWED_CONTAINERS),
         },
         "chosen_format": fetch_result.chosen_format,

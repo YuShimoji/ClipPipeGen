@@ -3,6 +3,8 @@
 ED-07 provides the transcript artifact surface. `fake` consumes fixture
 segments for deterministic tests; `vosk` is an optional local real-STT adapter
 that requires an explicit model path and never falls back to fixture data.
+`whisper-cpp` (INT-05) runs a local whisper.cpp `whisper-cli` binary with an
+explicit ggml model path; missing binary/model is a preflight failure.
 """
 
 from __future__ import annotations
@@ -20,7 +22,14 @@ from src.integrations.stt.vosk_adapter import (
     transcribe_vosk,
     try_read_wav_info,
 )
+from src.integrations.stt.whisper_cpp_adapter import (
+    WhisperCppError,
+    preflight_whisper_cpp,
+    transcribe_whisper_cpp,
+)
 from src.pipeline.material_ledger import compute_sha256, load_ledger
+
+ENGINES = ("fake", "vosk", "whisper-cpp")
 from src.pipeline.transcript import (
     build_transcript,
     save_transcript,
@@ -46,17 +55,27 @@ def run(argv: list[str]) -> int:
             "vosk-model-small-ja-0.22."
         ),
     )
-    parser.add_argument("--engine", choices=("fake", "vosk"))
-    parser.add_argument("--provider", choices=("fake", "vosk"), help="alias for --engine")
+    parser.add_argument("--engine", choices=ENGINES)
+    parser.add_argument("--provider", choices=ENGINES, help="alias for --engine")
     parser.add_argument(
         "--model",
         help=(
             "model name or path for real STT providers. Vosk EN example: "
             "_tmp/stt_models/vosk-model-small-en-us-0.15 (ED-07b). Vosk JP example: "
             "_tmp/stt_models/vosk-model-small-ja-0.22 (JP-STT-01). See "
-            "docs/JP_STT_SMOKE.md for the JP model fetch runbook."
+            "docs/JP_STT_SMOKE.md for the JP model fetch runbook. whisper-cpp: path "
+            "to a ggml model file such as ggml-large-v3-turbo-q5_0.bin (INT-05)."
         ),
     )
+    parser.add_argument(
+        "--whisper-cli",
+        help=(
+            "whisper-cpp only: path to whisper-cli. Default: CLIPPIPEGEN_WHISPER_CLI, "
+            "%%LOCALAPPDATA%%/ClipPipeGen/tools/whisper.cpp/, then PATH."
+        ),
+    )
+    parser.add_argument("--vad-model", help="whisper-cpp only: Silero VAD ggml model path (optional)")
+    parser.add_argument("--threads", type=int, help="whisper-cpp only: CPU threads (default min(8, cpu count))")
     parser.add_argument("--fixture-segments")
     parser.add_argument("--material-ledger")
     parser.add_argument("--material-id")
@@ -109,6 +128,7 @@ def run(argv: list[str]) -> int:
                 model=args.model,
                 fixture_segments=args.fixture_segments,
                 material_id=material_id,
+                whisper_options=_whisper_options(args),
             )
             _print_payload(payload, fmt=args.format)
             return 0 if payload["preflight_ok"] else 1
@@ -120,8 +140,9 @@ def run(argv: list[str]) -> int:
             model=args.model,
             fixture_segments=args.fixture_segments,
             material_id=material_id,
+            whisper_options=_whisper_options(args),
         )
-    except (ValueError, VoskSttError) as exc:
+    except (ValueError, VoskSttError, WhisperCppError) as exc:
         print(f"transcribe-audio failed: {exc}", file=sys.stderr)
         return 1
 
@@ -164,6 +185,14 @@ def _resolve_engine(engine: str | None, provider: str | None) -> str | None:
     return engine or provider
 
 
+def _whisper_options(args: argparse.Namespace) -> dict[str, Any]:
+    return {
+        "whisper_cli": args.whisper_cli,
+        "vad_model_path": Path(args.vad_model) if args.vad_model else None,
+        "threads": args.threads,
+    }
+
+
 def _build_transcript(
     *,
     episode_id: str,
@@ -173,6 +202,7 @@ def _build_transcript(
     model: str | None,
     fixture_segments: str | None,
     material_id: str | None,
+    whisper_options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     audio_info = try_read_wav_info(source_audio)
     common = {
@@ -237,6 +267,30 @@ def _build_transcript(
             real_transcript=True,
         )
 
+    if engine == "whisper-cpp":
+        if not model:
+            raise ValueError("--model is required for --engine whisper-cpp")
+        result = transcribe_whisper_cpp(
+            source_audio_path=source_audio,
+            model_path=Path(model),
+            language=language,
+            **(whisper_options or {}),
+        )
+        return build_transcript(
+            **common,
+            stt_engine="whisper_cpp",
+            stt_provider="whisper_cpp",
+            stt_engine_version=result.engine_version,
+            stt_model=result.model_readback,
+            stt_params=result.params,
+            stt_warnings=[
+                *result.warnings,
+                "real STT draft; transcript quality is not creative acceptance",
+            ],
+            segments=result.segments,
+            real_transcript=True,
+        )
+
     raise ValueError(f"unsupported engine: {engine}")
 
 
@@ -249,6 +303,7 @@ def _dry_run_payload(
     model: str | None,
     fixture_segments: str | None,
     material_id: str | None,
+    whisper_options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     issues: list[str] = []
     provider_payload: dict[str, Any] | None = None
@@ -274,6 +329,21 @@ def _dry_run_payload(
             issues.extend(language_check["issues"])
             provider_payload = preflight_vosk(source_audio_path=source_audio, model_path=Path(model))
             issues.extend(provider_payload["issues"])
+    elif engine == "whisper-cpp":
+        options = whisper_options or {}
+        provider_payload = preflight_whisper_cpp(
+            source_audio_path=source_audio,
+            model_path=Path(model) if model else None,
+            whisper_cli=options.get("whisper_cli"),
+            vad_model_path=options.get("vad_model_path"),
+            language=language,
+        )
+        issues.extend(provider_payload["issues"])
+        language_check = _empty_language_model_check(
+            status="checked_in_provider_preflight" if model else "not_checked",
+            language=language,
+            model=model,
+        )
     else:
         issues.append(f"unsupported engine: {engine}")
         language_check = _empty_language_model_check(

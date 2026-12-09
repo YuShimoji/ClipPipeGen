@@ -42,7 +42,17 @@ def run(argv: list[str]) -> int:
         "--material-id",
         help="source_audio material id in --material-ledger (without --base-transcript)",
     )
-    parser.add_argument("--subtitle-track", required=True)
+    parser.add_argument(
+        "--subtitle-track",
+        help="subtitle track file (or use --subtitle-material-id)",
+    )
+    parser.add_argument(
+        "--subtitle-material-id",
+        help=(
+            "subtitle_track material in --material-ledger (from fetch-source-subtitles); "
+            "its manual/auto kind is used when --caption-kind is detect"
+        ),
+    )
     parser.add_argument("--output", required=True)
     parser.add_argument(
         "--source-format",
@@ -82,20 +92,9 @@ def run(argv: list[str]) -> int:
         )
         return 1
 
-    ledger_args = (args.episode_id, args.material_ledger, args.material_id)
-    if args.base_transcript and any(ledger_args):
-        _print_failure(
-            "use either --base-transcript or --episode-id/--material-ledger/--material-id, not both",
-            fmt=args.format,
-            dry_run=args.dry_run,
-        )
-        return 1
-    if not args.base_transcript and not all(ledger_args):
-        _print_failure(
-            "--base-transcript, or all of --episode-id --material-ledger --material-id, is required",
-            fmt=args.format,
-            dry_run=args.dry_run,
-        )
+    usage_error = _usage_error(args)
+    if usage_error:
+        _print_failure(usage_error, fmt=args.format, dry_run=args.dry_run)
         return 1
 
     try:
@@ -107,20 +106,28 @@ def run(argv: list[str]) -> int:
             if base_transcript is not None
             else _source_audio_from_ledger(Path(args.material_ledger), args.material_id)
         )
-        subtitle_payload = _load_json(Path(args.subtitle_track))
+        subtitle_track_path = args.subtitle_track
+        caption_kind = args.caption_kind
+        if args.subtitle_material_id:
+            subtitle_track_path, ledger_kind = _subtitle_track_from_ledger(
+                Path(args.material_ledger), args.subtitle_material_id
+            )
+            if caption_kind == "detect" and ledger_kind in ("manual", "auto"):
+                caption_kind = ledger_kind
+        subtitle_payload = _load_json(Path(subtitle_track_path))
         result = import_subtitle_track_transcript(
             base_transcript=base_transcript,
             episode_id=args.episode_id,
             source_audio=source_audio,
             subtitle_payload=subtitle_payload,
-            subtitle_track_path=args.subtitle_track,
+            subtitle_track_path=subtitle_track_path,
             source_format=args.source_format,
             language=args.language,
             provider=args.provider,
             segment_review_status=args.segment_review_status,
             reviewed_by=args.reviewed_by,
             min_alignment_overlap_seconds=args.min_alignment_overlap_seconds,
-            caption_kind=args.caption_kind,
+            caption_kind=caption_kind,
         )
     except (OSError, json.JSONDecodeError, SubtitleTrackImportError) as exc:
         _print_failure(str(exc), fmt=args.format, dry_run=args.dry_run)
@@ -134,7 +141,8 @@ def run(argv: list[str]) -> int:
         str(Path(args.material_ledger)).replace("\\", "/") if args.material_ledger else None
     )
     payload["material_id"] = args.material_id
-    payload["subtitle_track"] = str(Path(args.subtitle_track)).replace("\\", "/")
+    payload["subtitle_track"] = str(Path(subtitle_track_path)).replace("\\", "/")
+    payload["subtitle_material_id"] = args.subtitle_material_id
     payload["output"] = str(output_path).replace("\\", "/")
 
     if result.schema_issues:
@@ -150,6 +158,44 @@ def run(argv: list[str]) -> int:
 
     _print_payload(payload, fmt=args.format)
     return 0
+
+
+def _usage_error(args: argparse.Namespace) -> str | None:
+    if args.base_transcript and (args.episode_id or args.material_id):
+        return "use either --base-transcript or --episode-id/--material-id (with --material-ledger), not both"
+    if not args.base_transcript and not (args.episode_id and args.material_ledger and args.material_id):
+        return "--base-transcript, or all of --episode-id --material-ledger --material-id, is required"
+    if bool(args.subtitle_track) == bool(args.subtitle_material_id):
+        return "give exactly one of --subtitle-track or --subtitle-material-id"
+    if args.subtitle_material_id and not args.material_ledger:
+        return "--subtitle-material-id requires --material-ledger"
+    return None
+
+
+def _subtitle_track_from_ledger(ledger_path: Path, material_id: str) -> tuple[str, str | None]:
+    """Return (track path, caption kind) of a subtitle_track material."""
+    if not ledger_path.exists():
+        raise SubtitleTrackImportError(f"material ledger not found: {ledger_path}")
+    ledger = load_ledger(ledger_path)
+    material = next(
+        (m for m in ledger.get("materials", []) if m.get("id") == material_id),
+        None,
+    )
+    if material is None:
+        raise SubtitleTrackImportError(f"material id not found in ledger: {material_id}")
+    if material.get("kind") != "subtitle_track":
+        raise SubtitleTrackImportError(
+            f"material {material_id!r} must be kind='subtitle_track' (actual={material.get('kind')!r})"
+        )
+    raw = Path(str(material.get("file_path") or ""))
+    candidates = [raw] if raw.is_absolute() else [Path.cwd() / raw, ledger_path.parent / raw]
+    track = next((c for c in candidates if c.is_file()), None)
+    if track is None:
+        raise SubtitleTrackImportError(f"subtitle track file not found for material {material_id!r}: {raw}")
+    if material.get("hash_sha256") and material["hash_sha256"] != compute_sha256(track):
+        raise SubtitleTrackImportError(f"subtitle track hash does not match ledger for material {material_id!r}")
+    readback = material.get("subtitle_track") or {}
+    return str(raw).replace("\\", "/"), readback.get("caption_kind")
 
 
 def _source_audio_from_ledger(ledger_path: Path, material_id: str) -> dict:

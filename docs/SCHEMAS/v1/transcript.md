@@ -223,6 +223,10 @@ INT-02a の標準 source audio は `episodes/<episode_id>/materials/<material_id
 
 `review.status="approved"` にする場合は `--reviewed-by` または patch 内 `review.reviewed_by` が必須で、全 segment が `accepted` または `rejected` でなければ失敗する。`--dry-run --format json` は `updated_segment_count`、`review_status`、`segment_review_counts`、`schema_ok`、`dry_run` を返し、ファイルを書き換えない。
 
+### ED-09b review TSV（2026-12-09）
+
+`export-transcript-review --transcript <t.json> --output <review.tsv> [--status unreviewed ...]` は segment ごとに 1 行の TSV（UTF-8 BOM 付き、列 `id / start / end / review_status / confidence / text / corrected_text / notes`、時刻は `MM:SS.mmm`）を書く。表計算ソフトで `corrected_text`・`review_status`・`notes`（複数は ` | ` 区切り）を埋めてタブ区切りで保存し、`review-transcript --transcript <t.json> --tsv <review.tsv>` で取り込む。取込は TSV を ED-09 v1 patch に変換してから同じ検証を通すので、時刻と provenance は変えられない。`text` 列が書き出し時から変わっている行は誤取込を防ぐため拒否する。`corrected_text` を入れて `review_status` を変えなかった `unreviewed` / `needs_fix` 行は `accepted` にする。
+
 ### ED-10 subtitle track import
 
 `import-subtitle-track` imports an official/external subtitle track into a `transcript.json`-compatible artifact. v1 supports YouTube JSON3 only (`--source-format youtube-json3`). The base transcript anchors `episode_id`, `language`, and `source_audio`; subtitle events become new `segments[]`.
@@ -239,6 +243,8 @@ python -m src.cli.main import-subtitle-track \
 
 When no STT transcript exists yet (2026-12-09), the source audio can come from the material ledger instead: `--episode-id <id> --material-ledger episodes/<id>/material_ledger.json --material-id <source_audio id>` (mutually exclusive with `--base-transcript`). The CLI reads the ledger entry (`kind="source_audio"`), re-hashes the file against `hash_sha256`, and reads WAV duration / sample rate / channels. Alignment is then skipped: `stt.params.alignment_mode="none"`, `base_transcript_*` are `null`, and a warning says the subtitle timing is not cross-checked against STT segments. With `--base-transcript`, `alignment_mode="base_transcript"`.
 
+The subtitle file can also come from the ledger: `--subtitle-material-id <id>` (exclusive with `--subtitle-track`, requires `--material-ledger`) reads a `kind="subtitle_track"` entry written by INT-02i `fetch-source-subtitles`, re-hashes the file, and uses the entry's `caption_kind` when `--caption-kind detect`. `stt.params.subtitle_material_id` records the id.
+
 YouTube auto captions (ASR) are importable from the same JSON3 format (2026-12-09). Live-stream archives usually have no manual Japanese track but do have an auto `ja` track (4 of 4 hololive talk archives checked that day). Auto tracks show two rolling lines, so each event lasts until it scrolls away and overlaps the next line. `--caption-kind detect` (default) treats a JSON3 with `aAppend` events as `auto`; `--caption-kind auto|manual` forces it. For `auto`: each segment end is clipped to the next segment start (`end_clipped_from=` note), bracketed sound tags such as `[音楽]` are moved to notes (`removed_caption_annotations=`; tag-only events are skipped), and segments default to `review_status="unreviewed"`. Manual tracks keep their timing and default to `accepted`. `stt.params` records `caption_kind`, `end_clipped_count`, and `annotation_removed_count`. On a 1h45m archive the auto track imported 2014 segments with 0 remaining overlaps (1636 ends clipped, 198 tags moved).
 
 Imported transcripts use `stt.engine="subtitle_track"`, `stt.provider="youtube_subtitles"`, and `stt.engine_version="youtube-json3"`. `stt.params` records the subtitle track path, source format, base transcript engine/provider/segment count, and alignment overlap threshold. Segment notes record either `aligned_base_segment_id=... overlap_seconds=...` or `no_base_segment_overlap_above=...`.
@@ -254,7 +260,11 @@ ED-10 adds `engine="subtitle_track"` for imported subtitle-track transcripts. Th
 | fake fixture | `fake` | any | implemented | （CLI で `--fixture-segments` を渡す） | ED-07 |
 | Vosk EN | `vosk` | `en` | implemented | `_tmp/stt_models/vosk-model-small-en-us-0.15` | ED-07b |
 | Vosk JP | `vosk` | `ja` | implemented | `_tmp/stt_models/vosk-model-small-ja-0.22` | JP-STT-01 |
-| whisper.cpp | `whisper-cpp` | any | proposed | — | future |
+| whisper.cpp | `whisper_cpp`（CLI `--engine whisper-cpp`） | multilingual（`*.en.bin` は en のみ） | implemented（実モデル検証は導入承認待ち） | `%LOCALAPPDATA%/ClipPipeGen/tools/whisper.cpp/models/ggml-large-v3-turbo-q5_0.bin` | INT-05 |
+
+### whisper.cpp（INT-05、2026-12-09）
+
+`transcribe-audio --engine whisper-cpp --model <ggml .bin> [--whisper-cli <path>] [--vad-model <silero ggml>] [--threads N]` は whisper.cpp の `whisper-cli` を subprocess で `-l <言語> -ojf -np` 実行し、全 JSON 出力の `transcription[].offsets`（ms）を segment に、token の `p` 平均（`[_` で始まる特殊 token を除く）を `confidence` にする。`whisper-cli` は `--whisper-cli`、環境変数 `CLIPPIPEGEN_WHISPER_CLI`、`%LOCALAPPDATA%/ClipPipeGen/tools/whisper.cpp/`、PATH の順に探す。binary・model・16 kHz 16-bit WAV のどれかが欠けると preflight 失敗で、他エンジンや fixture へは切り替えない。`stt.params` に model と binary の sha256、`install_receipt.json`（binary と同じか一つ上の階層。取得元 URL・release tag・sha256）、VAD の有無、繰り返し segment 数を残す。VAD なしと、直前と同じ文の連続（whisper の繰り返しループ疑い）は warning にする。
 | OpenAI Whisper | `whisper` | any | proposed | — | future |
 
 ### Vosk JP smoke

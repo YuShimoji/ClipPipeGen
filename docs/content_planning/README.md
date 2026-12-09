@@ -88,6 +88,19 @@ the candidate intent is consistent, and the content matches the explanation.
 This authorizes only future private/local fetch-prep planning, not fetch,
 rights, production, public use, or upload.
 
+EWS-06 (2026-12-09) runs the deferred `source_fetch_download` action:
+`run-source-fetch --workspace episodes/<episode_id>` re-reads
+`source_fetch_prep_plan.json` and `source_identity.decision.json`, and only when
+both are still `ok` / ready it runs `fetch-source-video`, `fetch-source-audio`,
+and `fetch-source-subtitles` for the plan's `source_url` (`--only` narrows it,
+`--check` reports readiness without fetching). It writes the aggregate receipt
+at the path EWS-04 planned (`materials/source/source_fetch_receipt.json`, one
+attempt per run) and each fetch keeps `materials/<id>/fetch_receipt.json`.
+Material ids already in the ledger are skipped unless `--force`. Rights stay a
+readback (`rights_approved=false`); a missing `rights_manifest.json` is created
+as a pending skeleton only with `--init-rights-skeleton`. The workspace
+inspector no longer counts ledger-registered media as unexpected.
+
 If you are reviewing as a human, open the CPD-12 operator cockpit first. The
 older CPD HTML pages are retained as internal readback and should not be used as
 separate report surfaces unless debugging a specific planning stage.

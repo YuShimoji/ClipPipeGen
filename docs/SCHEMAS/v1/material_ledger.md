@@ -67,7 +67,10 @@ JSON。配置は `episodes/<episode_id>/material_ledger.json`、または projec
 | `bgm` | BGM 素材 |
 | `se` | 効果音 |
 | `attribution_text` | 出典テキスト素材 |
+| `subtitle_track` | 元動画の字幕トラック（INT-02i。YouTube JSON3、subkind `youtube_json3_manual` / `youtube_json3_auto`） |
 | `other` | その他（subkind で詳細） |
+
+`subtitle_track` の entry は `subtitle_track` object（`caption_kind` / `track_key` / `language` / `track_name` / `source_format` / `event_count`）を持つ。`import-subtitle-track --subtitle-material-id` はこの `caption_kind` と `hash_sha256` を読む。
 
 ### `source_audio` 標準（INT-02a）
 
@@ -109,6 +112,18 @@ JSON。配置は `episodes/<episode_id>/material_ledger.json`、または projec
 - `sidecar.json` は通常の `material_sidecar.schema` に従い、`source.retrieval_method="asset_fetch_local_media_video"` と `media_metadata` を記録する。
 - `fetch_receipt.json` は同じ material directory に保存し、FFprobe path/version、metadata、warnings、rollback 対象を記録する。
 
+### 派生素材（INT-03 / INT-04、2026-12-09）
+
+既存の台帳素材から作った画像は、元素材の sidecar から `license`・`usage_conditions`・`restrictions`・`attribution_text` を写し、`source.kind="derived_from_other_asset"`（`source.original_source_kind` に元の kind）と `derived_from`（`original_asset_id`・`original_hash_sha256`・`derivation_kind`・`derived_at`・`tool` ほか）を持つ。実装は `src/pipeline/material_derivation.py`。
+
+| CLI | 入力 | 登録される素材 |
+|---|---|---|
+| `extract-source-frame --video-material-id <id> --at <秒> --material-id <id>` | 台帳の `source_video`（FFmpeg で 1 枚） | `kind="other"`・`subkind="video_frame_png"`・`intended_uses=["reference_only"]`、`derivation_kind="frame_capture"` |
+| `receive-bg-removed-image --original-material-id <id> --file <png> --material-id <id> [--tool]` | 人や外部ツールが背景を抜いた PNG | `kind="character_image"`・`subkind="transparent_png"`（既定 `intended_uses=["thumbnail"]`）、`derivation_kind="background_removed"` |
+| `remove-background --original-material-id <id> --material-id <id> [--model isnet-anime] [--rembg-path]` | 台帳の画像を rembg で処理 | 上と同じ。`derived_from.rembg` に rembg の場所・モデル・ライセンス |
+
+透過 PNG は `alpha_readback` を残し、全面不透明は warning に留める。元素材の `source.kind` が `unverified` のときと rights が `passed` でないときも warning を出す（登録は止めない）。rembg は `isnet-anime` だけを許可し、非商用ライセンスの `bria-rmbg`（rembg の既定）は拒否する。rembg は初回にモデルを自動取得するため、許可リストへの追加はダウンロード承認と同じ扱いにする。モデル置き場は `U2NET_HOME`（未設定なら `%LOCALAPPDATA%/ClipPipeGen/tools/rembg/models`）。
+
 ### `intended_uses` 候補
 
 | 値 | 説明 |
@@ -118,6 +133,7 @@ JSON。配置は `episodes/<episode_id>/material_ledger.json`、または projec
 | `editing_bg` | 動画編集中の背景 |
 | `editing_audio` | 動画編集中の音声 |
 | `editing_video` | 動画編集中の映像 source |
+| `transcript_source` | transcript の元データ（字幕トラック等） |
 | `description_text` | 概要欄テキスト |
 | `reference_only` | 参考のみ（最終出力に含めない） |
 
@@ -176,9 +192,9 @@ MS-01 validator が以下を強制する：
 | `register-material` | 素材を ledger に追加（sidecar 必須） |
 | `fetch-source-audio` | source audio WAV を生成/取得し、sidecar・receipt・ledger entry をまとめて作成 |
 | `fetch-source-video` | source video file を取得/登録し、sidecar・receipt・ledger entry と FFprobe metadata をまとめて作成 |
-| `list-materials` | 未実装（2026-12-09 確認。`src/cli/main.py` に無い）。予定: ledger を表示（filter: kind / intended_uses） |
+| `list-materials` | ledger を表示（MS-01b、2026-12-09）。`--kind` / `--intended-use` で絞り込み、ファイル有無と派生元を併記。archived は `--include-archived` のときだけ表示 |
 | `audit-material-ledger` | 整合性チェック（hash・sidecar・compliance_link）と transparent_png の alpha warning。NLMYTGen の `audit-*` 命名規則に揃える |
-| `remove-material` | 未実装（2026-12-09 確認）。予定: 物理削除はせず ledger entry を `archived` フラグで残す |
+| `remove-material` | 物理削除はせず entry に `archived`（`archived_at` / `archived_by` / `reason` / `files_kept`）を付ける（MS-01b、2026-12-09）。派生素材が残る元素材を archive すると warning。`--restore` で戻す |
 
 ## 後続バージョンの予定
 

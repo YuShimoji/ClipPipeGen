@@ -43,6 +43,7 @@ Subcommands:
     prepare-source-identity-decision EWS-03: create pending local decision template.
     record-source-identity-decision EWS-03: validate/write local decision record.
     plan-source-fetch-prep EWS-04: decision-gated local source fetch-prep plan.
+    run-source-fetch       EWS-06: run video/audio/subtitle fetch for a ready workspace.
     build-episode-review-bundle SH-08: existing artifacts -> single diagnostic review bundle.
     build-human-preview-session SH-08: alias for the single human preview session bundle.
     build-external-source-registry HUB-01: local RSS/manual fixtures -> source registry.
@@ -73,9 +74,16 @@ Subcommands:
     reconstitute-out07-review OUT-07: current media revision -> baseline-first combined poster review.
     build-out07-direction-proxy OUT-07: Thank source -> one native-cover direction proxy.
     build-non-repo-handoff   SH: local binary artifact -> handoff manifest/report.
-    transcribe-audio         ED-07: local audio -> transcript.json (fake or optional Vosk).
+    transcribe-audio         ED-07: local audio -> transcript.json (fake, optional Vosk or whisper.cpp).
     fetch-source-audio       INT-02: create/register source_audio WAV material.
     fetch-source-video       INT-02f: create/register source_video material.
+    fetch-source-subtitles   INT-02i: fetch one subtitle track (json3, manual or auto captions) as material.
+    extract-source-frame     INT-03: capture one PNG frame from a ledger source_video as a derived material.
+    receive-bg-removed-image INT-03: register a background-removed PNG derived from a ledger material.
+    remove-background        INT-04: run rembg (isnet-anime) on a ledger image and register the transparent PNG.
+    list-materials           MS-01b: list ledger materials (filter by kind / intended use; archived hidden).
+    remove-material          MS-01b: archive a ledger entry (files kept); --restore clears it.
+    export-transcript-review ED-09b: transcript.json -> review TSV (apply with review-transcript --tsv).
     render-tiny-proof        OUT-01: source video/audio + edit_pack -> diagnostic video.
     render-production        OUT-15: timeline + ED-21 subtitles -> YouTube-spec MP4 + receipt.
     verify-production-render OUT-16: video vs receipt + latest human production_render decision.
@@ -142,7 +150,10 @@ from . import (
     check_cut_context,
     build_cut_selection_packet,
     export_nle,
+    export_transcript_review,
+    extract_source_frame,
     fetch_source_audio,
+    fetch_source_subtitles,
     fetch_source_video,
     generate_cuts,
     generate_subtitles,
@@ -151,17 +162,22 @@ from . import (
     init_episode,
     init_episode_workspace,
     inspect_episode_workspace,
+    list_materials,
     measure_subtitle_width,
     patch_thumbnail,
     plan_source_fetch_prep,
     prepare_source_identity_decision,
     register_material,
+    remove_background,
+    remove_material,
     render_tiny_proof,
     record_evidence_linked_comparison_decision,
+    receive_bg_removed_image,
     record_source_identity_decision,
     repair_second_source_review_access,
     resolve_episode_seed_sources,
     review_transcript,
+    run_source_fetch,
     select_editorial_form,
     set_compliance,
     status_episode,
@@ -208,6 +224,7 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "prepare-source-identity-decision": prepare_source_identity_decision.run,
     "record-source-identity-decision": record_source_identity_decision.run,
     "plan-source-fetch-prep": plan_source_fetch_prep.run,
+    "run-source-fetch": run_source_fetch.run,
     "build-episode-review-bundle": build_episode_review_bundle.run,
     "build-human-preview-session": build_episode_review_bundle.run_human_preview_session,
     "build-external-source-registry": build_external_source_registry.run,
@@ -243,6 +260,13 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "transcribe-audio": transcribe_audio.run,
     "fetch-source-audio": fetch_source_audio.run,
     "fetch-source-video": fetch_source_video.run,
+    "fetch-source-subtitles": fetch_source_subtitles.run,
+    "extract-source-frame": extract_source_frame.run,
+    "receive-bg-removed-image": receive_bg_removed_image.run,
+    "remove-background": remove_background.run,
+    "list-materials": list_materials.run,
+    "remove-material": remove_material.run,
+    "export-transcript-review": export_transcript_review.run,
     "render-tiny-proof": render_tiny_proof.run,
     "render-production": render_production.run,
     "verify-production-render": verify_production_render.run,

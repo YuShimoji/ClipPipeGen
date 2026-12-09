@@ -816,11 +816,34 @@ def contract_action_ids(contract: dict[str, Any], key: str) -> list[str]:
 def find_unexpected_media_like_files(workspace_root: Path) -> list[Path]:
     if not workspace_root.exists():
         return []
+    registered = ledger_registered_relative_paths(workspace_root)
     return [
         path
         for path in sorted(workspace_root.rglob("*"))
-        if path.is_file() and path.suffix.lower() in MEDIA_LIKE_EXTENSIONS
+        if path.is_file()
+        and path.suffix.lower() in MEDIA_LIKE_EXTENSIONS
+        and path.relative_to(workspace_root).as_posix() not in registered
     ]
+
+
+def ledger_registered_relative_paths(workspace_root: Path) -> set[str]:
+    """Workspace-relative paths of media registered in material_ledger.json (EWS-06 fetch output)."""
+
+    ledger_path = workspace_root / "material_ledger.json"
+    if not ledger_path.is_file():
+        return set()
+    try:
+        ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return set()
+    materials = ledger.get("materials") if isinstance(ledger, dict) else None
+    marker = f"/{workspace_root.name}/"
+    registered: set[str] = set()
+    for entry in materials if isinstance(materials, list) else []:
+        file_path = str((entry or {}).get("file_path") or "").replace("\\", "/") if isinstance(entry, dict) else ""
+        if marker in f"/{file_path}":
+            registered.add(f"/{file_path}".split(marker, 1)[1])
+    return registered
 
 
 def derive_manifest_state(manifest: dict[str, Any]) -> str:
