@@ -35,6 +35,11 @@ def run(argv: list[str]) -> int:
         "--rights-acceptance",
         help="本人の rights acceptance 記録（record-decision kind=rights_acceptance の出力）",
     )
+    parser.add_argument(
+        "--decision-base-dir",
+        default=".",
+        help="record-decision を実行した基準フォルダ（既定: 現在のフォルダ。record-decision の既定と同じ）",
+    )
     parser.add_argument("--receipt", help="既定: publish_draft と同じフォルダの upload_receipt.json")
     parser.add_argument("--dry-run", action="store_true", help="通信せず preflight JSON を出す")
     parser.add_argument("--allow-reupload", action="store_true", help="upload 済みでも別の動画として送る")
@@ -50,10 +55,15 @@ def run(argv: list[str]) -> int:
     draft_path = Path(args.publish_draft)
     receipt = Path(args.receipt) if args.receipt else default_receipt_path(draft_path)
     decision = Path(args.rights_acceptance) if args.rights_acceptance else None
+    base_dir = Path(args.decision_base_dir)
 
     if args.dry_run:
         pre = build_preflight(
-            draft_path, decision_path=decision, receipt_path=receipt, allow_reupload=args.allow_reupload
+            draft_path,
+            decision_path=decision,
+            receipt_path=receipt,
+            allow_reupload=args.allow_reupload,
+            decision_base_dir=base_dir,
         )
         print(json.dumps(pre, ensure_ascii=False, indent=2))
         return 0 if pre["ready"] else 1
@@ -78,6 +88,7 @@ def run(argv: list[str]) -> int:
                 receipt_path=receipt,
                 allow_reupload=args.allow_reupload,
                 skip_thumbnail=args.skip_thumbnail,
+                decision_base_dir=base_dir,
             )
     except (OAuthError, UploadError) as exc:
         print(f"upload-youtube failed: {exc}", file=sys.stderr)

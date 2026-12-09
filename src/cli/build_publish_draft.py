@@ -12,27 +12,15 @@ from src.pipeline.publish_draft import (
     DEFAULT_CATEGORY_ID,
     PublishDraftError,
     build_publish_draft,
+    media_from_production_render,
     save_publish_draft,
-    sha256_file,
+    thumbnail_from_export,
     validate_publish_draft,
 )
 
 
 def _yes_no(value: str) -> bool:
     return value == "yes"
-
-
-def _thumbnail_from_export(path: Path) -> Path:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("errors"):
-        raise PublishDraftError(f"thumbnail_export has errors: {data['errors']}")
-    image = data.get("output_image") or {}
-    image_path = Path(image.get("path") or "")
-    if not image_path.is_file():
-        raise PublishDraftError(f"thumbnail_export output_image not found: {image_path}")
-    if image.get("sha256") and sha256_file(image_path) != image["sha256"]:
-        raise PublishDraftError("thumbnail_export output_image changed after export")
-    return image_path
 
 
 def run(argv: list[str]) -> int:
@@ -44,7 +32,12 @@ def run(argv: list[str]) -> int:
         ),
     )
     parser.add_argument("--episode-dir", required=True)
-    parser.add_argument("--media", required=True, help="アップロードする動画ファイル")
+    media = parser.add_mutually_exclusive_group(required=True)
+    media.add_argument(
+        "--production-render",
+        help="render-production の出力フォルダ（production_render_receipt.json の sha256 と動画を照合する）",
+    )
+    media.add_argument("--media", help="アップロードする動画ファイル（receipt を使わない場合）")
     thumb = parser.add_mutually_exclusive_group()
     thumb.add_argument("--thumbnail", help="サムネ画像（.jpg / .png）")
     thumb.add_argument("--thumbnail-export", help="finalize-thumbnail の thumbnail_export.json")
@@ -79,13 +72,21 @@ def run(argv: list[str]) -> int:
 
     try:
         thumbnail = None
+        export_ref = None
         if args.thumbnail:
             thumbnail = Path(args.thumbnail)
         elif args.thumbnail_export:
-            thumbnail = _thumbnail_from_export(Path(args.thumbnail_export))
+            thumbnail, export_ref = thumbnail_from_export(Path(args.thumbnail_export))
+        render_ref = None
+        if args.production_render:
+            media_path, render_ref = media_from_production_render(Path(args.production_render))
+        else:
+            media_path = Path(args.media)
         draft = build_publish_draft(
             episode_dir=episode_dir,
-            media_path=Path(args.media),
+            media_path=media_path,
+            production_render=render_ref,
+            thumbnail_export=export_ref,
             thumbnail_path=thumbnail,
             title=args.title,
             description=description,

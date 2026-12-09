@@ -221,6 +221,32 @@ def default_receipt_path(draft_path: Path) -> Path:
     return draft_path.parent / "upload_receipt.json"
 
 
+def _production_acceptance_readback(
+    draft: dict[str, Any], draft_dir: Path, root: Path
+) -> dict[str, Any] | None:
+    """OUT-16 の人の受入状態を読むだけ（upload の可否には使わない）。"""
+    ref = (draft.get("media") or {}).get("production_render")
+    if not isinstance(ref, dict) or not ref.get("receipt_path"):
+        return None
+    package = resolve_draft_path(str(ref["receipt_path"]), draft_dir).parent
+    try:
+        from src.integrations.render.production_render import production_acceptance_status
+
+        status = production_acceptance_status(package, root=root)
+    except Exception as exc:  # readback の失敗は upload を止めない
+        return {"state": "unreadable", "accepted": False, "error": f"{type(exc).__name__}: {exc}"}
+    latest = status.get("latest_decision") or {}
+    return {
+        "state": status.get("state"),
+        "accepted": bool(status.get("accepted")),
+        "package_dir": status.get("package_dir"),
+        "video_sha256": status.get("video_sha256"),
+        "decision_count": status.get("decision_count"),
+        "latest_reviewer": latest.get("reviewer"),
+        "record_command": status.get("record_command"),
+    }
+
+
 def build_preflight(
     draft_path: Path,
     *,
@@ -228,16 +254,31 @@ def build_preflight(
     receipt_path: Path,
     verifier: DecisionVerifier | None = None,
     allow_reupload: bool = False,
+    decision_base_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """通信せずに upload の可否と送る内容を返す（integration 実行 contract の preflight）。"""
+    """通信せずに upload の可否と送る内容を返す（integration 実行 contract の preflight）。
+
+    ``decision_base_dir`` は record-decision を実行したときの基準フォルダ（subject の相対パスの起点）。
+    既定は現在のフォルダで、record-decision の既定と同じ。
+    """
     draft = load_publish_draft(draft_path)
     draft_dir = draft_path.parent
+    base_dir = Path(decision_base_dir) if decision_base_dir is not None else Path.cwd()
     draft_sha = _sha256_file(draft_path)
     issues = validate_publish_draft(draft, draft_dir=draft_dir)
     errors = [i.to_dict() for i in issues if i.severity == "error"]
+    privacy = (draft.get("status") or {}).get("privacyStatus") or "private"
     rights_gate = check_rights_acceptance(
-        decision_path, publish_draft_sha256=draft_sha, base_dir=draft_dir, verifier=verifier
+        decision_path,
+        publish_draft_sha256=draft_sha,
+        privacy_status=privacy,
+        base_dir=base_dir,
+        verifier=verifier,
     )
+    warnings: list[str] = []
+    render_acceptance = _production_acceptance_readback(draft, draft_dir, base_dir)
+    if render_acceptance is not None and render_acceptance.get("state") != "accepted":
+        warnings.append(f"production render acceptance is {render_acceptance.get('state')} (readback only)")
     blockers: list[str] = []
     if errors:
         blockers.append("publish_draft has validation errors")
@@ -257,6 +298,7 @@ def build_preflight(
         "action": "youtube_videos_insert",
         "ready": not blockers,
         "blockers": blockers,
+        "warnings": warnings,
         "publish_draft": {"path": str(draft_path), "sha256": draft_sha},
         "episode_id": draft.get("episode_id"),
         "media": {
@@ -272,6 +314,7 @@ def build_preflight(
         "title": (draft.get("snippet") or {}).get("title"),
         "rights_readback": draft.get("rights"),
         "rights_acceptance": rights_gate,
+        "production_render_acceptance": render_acceptance,
         "validation_issues": [i.to_dict() for i in issues],
         "quota": {
             "videos_insert": "1 call from the Video Uploads bucket (default 100/day per project)",
@@ -293,12 +336,18 @@ def run_upload(
     sleep: Callable[[float], None] = time.sleep,
     allow_reupload: bool = False,
     skip_thumbnail: bool = False,
+    decision_base_dir: Path | None = None,
 ) -> dict[str, Any]:
     """preflight → upload → thumbnails.set → upload_receipt.json。preflight が通らなければ送らない。"""
     draft_path = Path(draft_path)
     receipt = Path(receipt_path) if receipt_path else default_receipt_path(draft_path)
     pre = build_preflight(
-        draft_path, decision_path=decision_path, receipt_path=receipt, verifier=verifier, allow_reupload=allow_reupload
+        draft_path,
+        decision_path=decision_path,
+        receipt_path=receipt,
+        verifier=verifier,
+        allow_reupload=allow_reupload,
+        decision_base_dir=decision_base_dir,
     )
     if not pre["ready"]:
         raise UploadError("preflight blocked: " + "; ".join(pre["blockers"]))
@@ -319,6 +368,8 @@ def run_upload(
         "media": {"sha256": pre["media"]["sha256"], "size_bytes": size, "mime": pre["media"]["mime"]},
         "thumbnail_input": pre["thumbnail"],
         "rights_acceptance": pre["rights_acceptance"],
+        "production_render_acceptance": pre["production_render_acceptance"],
+        "warnings": pre["warnings"],
         "rights_readback": draft.get("rights"),
         "request": {
             "privacyStatus": draft["status"]["privacyStatus"],
@@ -369,7 +420,18 @@ def run_upload(
     thumb = draft.get("thumbnail")
     if thumb and not skip_thumbnail and video_id:
         thumb_path = Path(pre["thumbnail"]["path"])
-        record["thumbnail_result"] = set_thumbnail(video_id, thumb_path, thumb.get("mime") or "image/jpeg", token, transport)
+        # 動画送信中にサムネが差し替わっていないか、送る直前に実ファイルで確かめる
+        current = _sha256_file(thumb_path) if thumb_path.is_file() else None
+        if current != pre["thumbnail"]["sha256"]:
+            record["thumbnail_result"] = {
+                "status": "failed",
+                "http_status": None,
+                "error": "thumbnail file changed since the upload preflight; not sent",
+            }
+        else:
+            record["thumbnail_result"] = set_thumbnail(
+                video_id, thumb_path, thumb.get("mime") or "image/jpeg", token, transport
+            )
         attempts.append({"action": "thumbnails_set", "result": record["thumbnail_result"]["status"], "at": _iso_now()})
         if record["thumbnail_result"]["status"] != "set":
             record["state"] = "uploaded_thumbnail_failed"

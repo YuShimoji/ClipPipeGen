@@ -9,13 +9,16 @@ YouTube へ送る metadata と、送る実ファイル・rights manifest の has
 ```powershell
 python -m src.cli.main update-rights-manifest --rights-manifest episodes\<id>\rights_manifest.json --from-info-json <yt-dlp info.json> --talent-name <名前> --talent-agency hololive --talent-guideline-url <公式URL> --add-disclosure "source_link=元動画: <URL>"
 python -m src.cli.main set-compliance --rights-manifest episodes\<id>\rights_manifest.json --status passed --checked-by user:<name>
-python -m src.cli.main build-publish-draft --episode-dir episodes\<id> --media <final.mp4> --thumbnail-export <thumbnail_export.json> --title "<タイトル>" --description-file <desc.txt> --made-for-kids no --synthetic-media no
-python -m src.cli.main upload-youtube --publish-draft episodes\<id>\publish_draft.json --rights-acceptance <判定記録> --dry-run
+python -m src.cli.main finalize-thumbnail --image <YMM4 書き出し画像> --output episodes\<id>	humbnail.jpg --output-result episodes\<id>	humbnail_export.json
+python -m src.cli.main build-publish-draft --episode-dir episodes\<id> --production-render <render-production の出力フォルダ> --thumbnail-export episodes\<id>	humbnail_export.json --title "<タイトル>" --description-file <desc.txt> --made-for-kids no --synthetic-media no
+python -m src.cli.main record-decision --kind rights_acceptance --subject rights_manifest=episodes\<id>ights_manifest.json --subject publish_draft=episodes\<id>\publish_draft.json --decision-inline '{"verdict":"accept","reviewer":"user:<name>","reviewed_at":"<タイムゾーン付き ISO 8601>","scope":"private_upload"}' --output episodes\<id>\decisionsights_acceptance.json
+python -m src.cli.main upload-youtube --publish-draft episodes\<id>\publish_draft.json --rights-acceptance episodes\<id>\decisionsights_acceptance.json --dry-run
 python -m src.cli.main youtube-auth --client-secrets <repo外の client JSON>
 python -m src.cli.main upload-youtube --publish-draft episodes\<id>\publish_draft.json --rights-acceptance <判定記録> --client-secrets <repo外の client JSON>
 ```
 
-`--rights-acceptance` は SH-11 の共通 recorder（`record-decision`、kind=`rights_acceptance`）で本人が publish_draft に対して記録したもの。
+`--rights-acceptance` は SH-11 の共通 recorder（`record-decision`、kind=`rights_acceptance`）で本人が記録したもの。必須 subject は `rights_manifest` と `publish_draft`。record-decision を repo ルート以外で実行した（`--base-dir` を指定した）ときは、upload-youtube にも同じフォルダを `--decision-base-dir` で渡す。
+`--production-render` を使わない場合は `--media <動画>` を指定する（どちらか一方）。`--thumbnail` で画像を直接渡すこともできる。
 
 ## publish_draft.json
 
@@ -28,7 +31,9 @@ python -m src.cli.main upload-youtube --publish-draft episodes\<id>\publish_draf
 | `episode_id` | string | rights_manifest の episode_id |
 | `created_at` | ISO 8601 | |
 | `media` | `{path, sha256, size_bytes, mime}` | 送る動画。作成後に変わると error |
+| `media.production_render` | `{receipt_path, receipt_sha256, feature_id}` | `--production-render` 時。作成時に `production_render_receipt.json` の `artifact.sha256` と動画の実 hash を照合する。receipt が後で変わると error `PRODUCTION_RENDER_RECEIPT_CHANGED`、動画と食い違うと `PRODUCTION_RENDER_SHA256_MISMATCH` |
 | `thumbnail` | 同上 または `null` | jpeg / png。`null` なら thumbnails.set を行わない（warning） |
+| `thumbnail.thumbnail_export` | `{path, sha256}` | `--thumbnail-export` 時。`errors == []` かつ severity=error の finding が無いこと、`output_image.sha256` と実画像の一致を作成時と検証時に確かめる（`THUMBNAIL_EXPORT_NOT_USABLE` / `THUMBNAIL_EXPORT_IMAGE_MISMATCH` / `THUMBNAIL_EXPORT_CHANGED`） |
 | `rights.rights_manifest_path` | string | |
 | `rights.content_sha256` | string | 作成時の rights manifest 本文 hash（`compliance_check.content_sha256` と同じ計算）。manifest が後で変わると error `RIGHTS_MANIFEST_CHANGED` |
 | `rights.compliance_status` / `rights.binding_state` | string | readback。値では止めない（`current` 以外は warning） |
@@ -51,8 +56,11 @@ python -m src.cli.main upload-youtube --publish-draft episodes\<id>\publish_draf
 `upload-youtube --dry-run` は通信せずに次を JSON で返す。`ready=false` なら送らない。
 
 1. publish_draft に error が無い（実ファイル・rights manifest の hash 一致を含む）
-2. rights acceptance: SH-11 `verify_decision` が `state=current`、`kind=rights_acceptance`、`decision=accept`、かつ `artifacts[role=publish_draft].sha256` が今の publish_draft.json の SHA-256 と一致。照合器が無い checkout では拒否
+2. rights acceptance: SH-11 `verify_decision(receipt_path, base_dir)` が `state=current`、`subjects[role=publish_draft].recorded_sha256` が今の publish_draft.json の SHA-256 と一致、`kind=rights_acceptance`、`verdict=accept`、`scope` が privacyStatus に必要な範囲を含む（`private_upload` < `unlisted_upload` < `public_upload` < `monetized`。unlisted には `unlisted_upload` 以上が要る）。照合器が無い checkout では拒否
 3. 同じ receipt に upload 済み（`uploaded` / `uploaded_thumbnail_failed`）が無い。`--allow-reupload` 時は旧 receipt を `upload_receipt.<n>.json` へ退避する
+
+本番レンダーの人の受入（OUT-16、`production_acceptance_status`）は `production_render_acceptance` と `warnings` に読み出すだけで、upload の可否には使わない。
+サムネは動画送信の後、thumbnails.set の直前にも実ファイルの hash を照合し、変わっていれば送らず `thumbnail_result.status=failed` にする。
 
 rights の値（`compliance_check.status`・`permitted=false` 等）だけでは止めない。止める条件は本人の acceptance 記録が exact な publish_draft に current であることだけ（INVARIANTS「explicit rights / publishing acceptance step」）。
 
@@ -68,6 +76,7 @@ rights の値（`compliance_check.status`・`permitted=false` 等）だけでは
 | `publish_draft` | `{path, sha256}` |
 | `media` / `thumbnail_input` | 送ったファイルの hash |
 | `rights_acceptance` | preflight の照合結果 |
+| `production_render_acceptance` / `warnings` | 本番レンダー受入の readback（`media.production_render` が無ければ `null`） |
 | `rights_readback` | publish_draft の rights 欄 |
 | `request` | privacyStatus・title・categoryId・madeForKids・syntheticMedia |
 | `video` | `{id, privacyStatus, uploadStatus, studio_url, watch_url}`（失敗時 `null`） |
