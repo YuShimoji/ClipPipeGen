@@ -232,6 +232,20 @@ def build_stderr_digest(stderr: str | None) -> dict[str, Any]:
     }
 
 
+def last_error_line(stderr: str | None) -> str | None:
+    """Return the last ``ERROR:`` line of tool stderr, scrubbed, for failure messages.
+
+    The digest keeps only a hash in the exception text, which left operators
+    unable to tell e.g. an HTTP 403 from a missing format. URLs and secret-ish
+    query values are scrubbed before the line is shown.
+    """
+    for line in reversed((stderr or "").splitlines()):
+        stripped = line.strip()
+        if stripped.startswith("ERROR:"):
+            return _scrub_secretish_text(stripped)[:300]
+    return None
+
+
 def _read_ffmpeg_version(ffmpeg_path: str, *, runner: Runner) -> str:
     try:
         result = runner(

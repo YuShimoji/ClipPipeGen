@@ -243,10 +243,12 @@ def fetch_url_audio(
         if download_result.returncode != 0:
             if output_file.exists():
                 output_file.unlink()
+            error_line = ffmpeg_audio.last_error_line(download_result.stderr)
             raise YtDlpAudioError(
                 "yt-dlp download failed: "
                 f"exit_code={download_result.returncode}; "
                 f"stderr_sha256={ytdlp_digest['sha256']}"
+                + (f"; {error_line}" if error_line else "")
             )
 
         intermediate, selection_warnings = _select_intermediate_file(tmp_dir)

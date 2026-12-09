@@ -305,10 +305,12 @@ def fetch_url_video(
     ytdlp_digest = ffmpeg_audio.build_stderr_digest(download_result.stderr)
     if download_result.returncode != 0:
         _cleanup_source_video_outputs(out_dir)
+        error_line = ffmpeg_audio.last_error_line(download_result.stderr)
         raise YtDlpVideoError(
             "yt-dlp download failed: "
             f"exit_code={download_result.returncode}; "
             f"stderr_sha256={ytdlp_digest['sha256']}"
+            + (f"; {error_line}" if error_line else "")
         )
 
     produced = _existing_source_video_files(out_dir)
