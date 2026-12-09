@@ -132,6 +132,36 @@ def test_ytdlp_failure_does_not_leave_source_wav(tmp_path: Path):
     assert not output_wav.exists()
 
 
+def test_ytdlp_failure_message_shows_scrubbed_error_line(tmp_path: Path):
+    # 2026-12-09: 長尺アーカイブで HTTP 403 になったとき、hash だけでは理由が分からなかった
+    def runner(args, *, capture_output, text, timeout):
+        if args == ["fake-ytdlp", "--version"]:
+            return subprocess.CompletedProcess(args, 0, stdout="2026.03.17\n", stderr="")
+        return subprocess.CompletedProcess(
+            args,
+            1,
+            stdout="",
+            stderr=(
+                "[youtube] AAA: Downloading webpage\n"
+                "ERROR: unable to download https://rr1.example/videoplayback?sig=abc&token=secret: "
+                "HTTP Error 403: Forbidden\n"
+            ),
+        )
+
+    with pytest.raises(yt_dlp_audio.YtDlpAudioError) as exc:
+        yt_dlp_audio.fetch_url_audio(
+            source_url="https://www.youtube.com/watch?v=AAA",
+            output_path=tmp_path / "source.wav",
+            yt_dlp_path="fake-ytdlp",
+            ffmpeg_path="fake-ffmpeg",
+            runner=runner,
+        )
+    message = str(exc.value)
+    assert "HTTP Error 403: Forbidden" in message
+    assert "ERROR: unable to download <url>" in message
+    assert "secret" not in message and "sig=abc" not in message
+
+
 def test_scrub_url_for_readback_removes_query_fragment_and_userinfo():
     scrubbed = yt_dlp_audio.scrub_url_for_readback(
         "https://user:password@example.com/watch?v=AAA&token=secret#frag"

@@ -12,7 +12,7 @@ INT-02f は `fetch-source-video --mode local-media-video` を追加し、既存�
 
 INT-02g は **spec only**。`yt-dlp-video` の URL source video fetch contract を仕様化するが、yt-dlp 実行、network fetch、CLI mode 追加は行わない。詳細は [YTDLP_VIDEO_SPEC.md](YTDLP_VIDEO_SPEC.md) を正本とする。
 
-INT-02h は INT-02g の contract に従い、`fetch-source-video --mode yt-dlp-video` を source video URL fetch のみに限定して実装済み。yt-dlp は `src/integrations/asset_fetch/yt_dlp_video.py` 内で URL から `source_video.<ext>` を取得し、許容 container（mp4 / mkv / webm）外は failure cleanup する。FFprobe は metadata readback のみ。FFmpeg normalize は使わず、yt-dlp 出力をそのまま source_video として保存する。default format selector は `best[ext=mp4]/best[ext=mkv]/best[ext=webm]/best`、CLI `--format-selector` で operator が上書き可。archive.org `BigBuckBunny_124` で actual operator URL smoke 完了済み。
+INT-02h は INT-02g の contract に従い、`fetch-source-video --mode yt-dlp-video` を source video URL fetch のみに限定して実装済み。yt-dlp は `src/integrations/asset_fetch/yt_dlp_video.py` 内で URL から `source_video.<ext>` を取得し、許容 container（mp4 / mkv / webm）外は failure cleanup する。FFprobe は metadata readback のみ。FFmpeg normalize は使わず、yt-dlp 出力をそのまま source_video として保存する。default format selector は `bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b`（映像と音声の別 stream を yt-dlp が `--merge-output-format mp4/mkv` で stream copy 結合する。2026-12-09 に YouTube が単一ファイル形式へ HTTP 403 を返すことを確認し、旧 default `bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b`（別 stream を stream copy 結合） から変更）、CLI `--format-selector` で operator が上書き可。archive.org `BigBuckBunny_124` で actual operator URL smoke 完了済み。
 
 OUT-01 はこの asset_fetch 境界の外側で `render-tiny-proof` を追加し、取得済み source_video / source_audio / edit_pack selected cut から diagnostic rendered artifact を作る。OUT-01c では `edit_pack.subtitles[]` 由来の diagnostic subtitle overlay、OUT-01d では subtitle timing / filter failure detail readback も同じ render integration に閉じ込める。これは asset acquisition ではなく output proof であり、source-video URL fetch、GUI action、production render acceptance、subtitle design acceptance には進まない。
 
@@ -30,7 +30,7 @@ SH-05 local-preview-pack は INT-02 の実 downloader ではない。既存 `fet
 | INT-02e | done | `fetch-source-audio --mode yt-dlp-audio`。source audio URL fetch のみに限定して実装済み。technical smoke URL で receipt / sidecar / ledger / WAV readback を確認 |
 | INT-02f | done | `fetch-source-video --mode local-media-video`。local source video をコピー登録し、FFprobe metadata / receipt / sidecar / ledger readback を確認 |
 | INT-02g | done | `yt-dlp-video` boundary spec only。URL fetch / network / yt-dlp / FFprobe metadata readback / receipt / rights / human / GUI / render / STT の責務を分離。詳細は [YTDLP_VIDEO_SPEC.md](YTDLP_VIDEO_SPEC.md) |
-| INT-02h | done | `fetch-source-video --mode yt-dlp-video`。source video URL fetch のみに限定して実装済み。許容 container は mp4 / mkv / webm、default format selector は `best[ext=mp4]/best[ext=mkv]/best[ext=webm]/best`、URL scrub と partial download cleanup を持つ。`source_video.<ext>` / sidecar / receipt / ledger entry を生成し、rights snapshot は `hard_gate=false` / `production_acceptance=false`。archive.org `BigBuckBunny_124` で actual operator URL smoke 完了済み |
+| INT-02h | done | `fetch-source-video --mode yt-dlp-video`。source video URL fetch のみに限定して実装済み。許容 container は mp4 / mkv / webm、default format selector は `bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b`（別 stream を stream copy 結合）、URL scrub と partial download cleanup を持つ。`source_video.<ext>` / sidecar / receipt / ledger entry を生成し、rights snapshot は `hard_gate=false` / `production_acceptance=false`。archive.org `BigBuckBunny_124` で actual operator URL smoke 完了済み |
 
 ## Tool 責務
 
@@ -185,10 +185,10 @@ receipt は INT-02a fields に加えて、以下を記録する。
 | yt-dlp | `src/integrations/asset_fetch/yt_dlp_video.py` 内で URL から source video を取得し、`source_video.<ext>` として保存する。intermediate は持たない |
 | FFprobe | `source_video.<ext>` の metadata（duration / container / codec / resolution / fps / stream count）を読むだけ。INT-02f と同じ `source_video.probe_video` を再利用する |
 | FFmpeg | INT-02h でも使わない。normalize / cut / concat / subtitle burn-in / render / encode はしない |
-| format selector | default は `best[ext=mp4]/best[ext=mkv]/best[ext=webm]/best`。`--format-selector` で operator が上書き可。yt-dlp default には依存させない |
+| format selector | default は `bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b`（別 stream を stream copy 結合）。`--format-selector` で operator が上書き可。yt-dlp default には依存させない |
 | 許容 container | `mp4` / `mkv` / `webm` のみ受容。許容外を yt-dlp が選んだ場合は partial download を削除し sidecar / receipt / ledger を書かない |
 | dry-run | network / subprocess を呼ばず、yt-dlp / FFprobe discovery、command plan、scrubbed URL、format selector、allowed containers、conflicts、expected outputs を JSON readback する |
-| receipt | `tools[]` に yt-dlp / FFprobe、`commands[]` に download / probe、`chosen_format` に format id / vcodec / acodec / ext / resolution / fps / filesize、`container`、`source_pipeline.intermediate_retained=false`、`rights_snapshot.hard_gate=false` / `production_acceptance=false`、URL scrub（query / fragment / userinfo / signed URL token）を保存 |
+| receipt | `tools[]` に yt-dlp / FFprobe、`commands[]` に download / probe、`chosen_format` に format id / vcodec / acodec / ext / resolution / fps / filesize（yt-dlp `--print before_dl:` で取得。`after_video:` では全項目 NA になるため 2026-12-09 に変更）、`container`、`source_pipeline.intermediate_retained=false`、`rights_snapshot.hard_gate=false` / `production_acceptance=false`、URL scrub（query / fragment / userinfo / signed URL token）を保存 |
 | GUI | fetch button は追加しない。GUI から fetch / build / render / upload を起動しない |
 | STT / Editing | `transcribe-audio`、`generate-cuts`、`check-cut-context`、`generate-subtitles`、`render-tiny-proof` に URL / yt-dlp を混ぜない |
 | Output | cut / concat、subtitle burn-in、render / encode、`fetch-source-audio` への侵食、production / creative / publish acceptance は追加しない |

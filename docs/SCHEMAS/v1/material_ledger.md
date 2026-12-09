@@ -52,6 +52,7 @@ JSON。配置は `episodes/<episode_id>/material_ledger.json`、または projec
 | `registered_at` | string (ISO 8601) | ✓ | 登録時刻 |
 | `registered_by` | string | ✓ | 登録者 |
 | `compliance_link` | object | ✓ | Compliance との紐付け |
+| `alpha_readback` | object | optional | `character_image` / `transparent_png` の登録時に PNG の alpha 値を実測した readback（下記） |
 
 ### `kind` 候補
 
@@ -134,6 +135,29 @@ JSON。配置は `episodes/<episode_id>/material_ledger.json`、または projec
 | `rights_manifest_id` | この素材が紐付く `rights_manifest.episode_id` |
 | `compliance_status_at_registration` | 登録時の `compliance_check.status` snapshot。実行時は manifest 側を再 read する |
 
+### `alpha_readback`（MS-03、2026-12-09）
+
+IHDR の color_type だけでは「alpha channel はあるが全面不透明」（背景切り抜きが効いていない）を見分けられないため、登録時に stdlib（zlib）で IDAT を展開して alpha を数える。対象は color_type 4/6、bit depth 8/16、interlace 0/1（Adam7）。
+
+```json
+{
+  "decoded": true,
+  "reason": null,
+  "width": 640,
+  "height": 360,
+  "pixel_count": 230400,
+  "transparent_pixel_count": 120000,
+  "translucent_pixel_count": 508,
+  "opaque_pixel_count": 109892,
+  "transparent_ratio": 0.520833,
+  "has_transparency": true
+}
+```
+
+- `has_transparency=false`（全画素が不透明）は登録を止めず、`register-material` と `audit-material-ledger` が warning を出す。audit の合否には入れない。
+- 読めない PNG は `decoded=false` と `reason` を残し、目視確認を促す warning を出す。
+- 旧 entry（このフィールド無し）は audit 時にその場で実測する。
+
 ## バリデーション規則
 
 MS-01 validator が以下を強制する：
@@ -143,7 +167,7 @@ MS-01 validator が以下を強制する：
 3. `sidecar_path` 先のファイルが実在し、material_sidecar.schema を満たす
 4. `intended_uses` が空配列でない
 5. `compliance_link.rights_manifest_id` が同 episode の rights_manifest と一致
-6. `kind == "character_image"` で `subkind == "transparent_png"` の場合、ファイル形式が PNG かつアルファチャンネルを持つ（PNG header + IHDR チェック、外部依存なし）
+6. `kind == "character_image"` で `subkind == "transparent_png"` の場合、ファイル形式が PNG かつアルファチャンネルを持つ（PNG header + IHDR チェック、外部依存なし）。alpha の実測は `alpha_readback` に残し、全面不透明は warning に留める
 
 ## CLI 操作
 
@@ -152,9 +176,9 @@ MS-01 validator が以下を強制する：
 | `register-material` | 素材を ledger に追加（sidecar 必須） |
 | `fetch-source-audio` | source audio WAV を生成/取得し、sidecar・receipt・ledger entry をまとめて作成 |
 | `fetch-source-video` | source video file を取得/登録し、sidecar・receipt・ledger entry と FFprobe metadata をまとめて作成 |
-| `list-materials` | ledger を表示（filter: kind / intended_uses） |
-| `audit-material-ledger` | 整合性チェック（hash・sidecar・compliance_link）。NLMYTGen の `audit-*` 命名規則に揃える |
-| `remove-material` | 物理削除はせず ledger entry を `archived` フラグで残す |
+| `list-materials` | 未実装（2026-12-09 確認。`src/cli/main.py` に無い）。予定: ledger を表示（filter: kind / intended_uses） |
+| `audit-material-ledger` | 整合性チェック（hash・sidecar・compliance_link）と transparent_png の alpha warning。NLMYTGen の `audit-*` 命名規則に揃える |
+| `remove-material` | 未実装（2026-12-09 確認）。予定: 物理削除はせず ledger entry を `archived` フラグで残す |
 
 ## 後続バージョンの予定
 

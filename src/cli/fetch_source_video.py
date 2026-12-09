@@ -48,7 +48,9 @@ def run(argv: list[str]) -> int:
         default=yt_dlp_video.DEFAULT_FORMAT_SELECTOR,
         help=(
             "yt-dlp -f expression used in --mode yt-dlp-video; defaults to "
-            "best[ext=mp4]/best[ext=mkv]/best[ext=webm]/best"
+            f"{yt_dlp_video.DEFAULT_FORMAT_SELECTOR} (separate video+audio "
+            "streams remuxed by yt-dlp into "
+            f"{yt_dlp_video.MERGE_OUTPUT_FORMAT}; stream copy only)"
         ),
     )
     parser.add_argument("--root", default="episodes")

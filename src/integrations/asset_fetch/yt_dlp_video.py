@@ -30,9 +30,18 @@ COMMAND_TIMEOUT_SECONDS = 1800
 VERSION_TIMEOUT_SECONDS = 15
 
 ALLOWED_CONTAINERS: tuple[str, ...] = ("mp4", "mkv", "webm")
+# YouTube now answers HTTP 403 for most single-file (progressive) formats, so the
+# default asks for separate video+audio streams and lets yt-dlp remux them
+# (stream copy, no re-encode). H.264 + AAC in MP4 is preferred because the
+# downstream FFmpeg / NLE paths read it without surprises; any video+audio pair,
+# then any single file, are the fallbacks.
 DEFAULT_FORMAT_SELECTOR = (
-    "best[ext=mp4]/best[ext=mkv]/best[ext=webm]/best"
+    "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]"
+    "/bv*[ext=mp4]+ba[ext=m4a]"
+    "/bv*+ba"
+    "/b"
 )
+MERGE_OUTPUT_FORMAT = "mp4/mkv"
 OUTPUT_BASENAME = "source_video"
 OUTPUT_TEMPLATE_SUFFIX = "source_video.%(ext)s"
 CHOSEN_FORMAT_SEPARATOR = "\t"
@@ -49,7 +58,9 @@ CHOSEN_FORMAT_FIELDS = (
     "format_note",
 )
 CHOSEN_FORMAT_PRINT_TEMPLATE = (
-    f"after_video:{CHOSEN_FORMAT_MARKER}{CHOSEN_FORMAT_SEPARATOR}"
+    # ``before_dl`` runs after format selection, so the selected format fields
+    # are populated; ``after_video`` reports them as NA (observed 2026-12-09).
+    f"before_dl:{CHOSEN_FORMAT_MARKER}{CHOSEN_FORMAT_SEPARATOR}"
     + CHOSEN_FORMAT_SEPARATOR.join(f"%({field})s" for field in CHOSEN_FORMAT_FIELDS)
 )
 
@@ -84,6 +95,8 @@ class YtDlpVideoPlan:
     yt_dlp_command: list[str] | None
     yt_dlp_command_summary: str | None
     warnings: list[str]
+    ffmpeg_location: str | None = None
+    merge_output_format: str = MERGE_OUTPUT_FORMAT
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -96,6 +109,8 @@ class YtDlpVideoPlan:
             "output_template": self.output_template,
             "format_selector": self.format_selector,
             "allowed_containers": list(self.allowed_containers),
+            "merge_output_format": self.merge_output_format,
+            "ffmpeg_location": self.ffmpeg_location,
             "yt_dlp_command": _scrub_command_for_readback(self.yt_dlp_command),
             "yt_dlp_command_summary": self.yt_dlp_command_summary,
             "warnings": self.warnings,
@@ -179,6 +194,12 @@ def build_plan(
             "ffprobe not found via --ffprobe-path, "
             f"{source_video_adapter.FFPROBE_ENV_VAR}, or PATH"
         )
+    ffmpeg_location = _sibling_ffmpeg_dir(resolved_ffprobe)
+    if ffmpeg_location is None:
+        warnings.append(
+            "no ffmpeg next to ffprobe; yt-dlp will look up ffmpeg itself for "
+            "video+audio stream merging (remux only)"
+        )
 
     if resolved_ytdlp is None:
         return YtDlpVideoPlan(
@@ -194,12 +215,14 @@ def build_plan(
             yt_dlp_command=None,
             yt_dlp_command_summary=None,
             warnings=warnings,
+            ffmpeg_location=ffmpeg_location,
         )
     command = _download_command(
         resolved_ytdlp,
         source_url,
         output_template,
         format_selector,
+        ffmpeg_location=ffmpeg_location,
     )
     return YtDlpVideoPlan(
         yt_dlp_path=resolved_ytdlp,
@@ -214,6 +237,7 @@ def build_plan(
         yt_dlp_command=command,
         yt_dlp_command_summary=_command_summary(command),
         warnings=warnings,
+        ffmpeg_location=ffmpeg_location,
     )
 
 
@@ -262,6 +286,7 @@ def fetch_url_video(
         source_url,
         output_template,
         format_selector,
+        ffmpeg_location=plan.ffmpeg_location,
     )
 
     try:
@@ -280,10 +305,12 @@ def fetch_url_video(
     ytdlp_digest = ffmpeg_audio.build_stderr_digest(download_result.stderr)
     if download_result.returncode != 0:
         _cleanup_source_video_outputs(out_dir)
+        error_line = ffmpeg_audio.last_error_line(download_result.stderr)
         raise YtDlpVideoError(
             "yt-dlp download failed: "
             f"exit_code={download_result.returncode}; "
             f"stderr_sha256={ytdlp_digest['sha256']}"
+            + (f"; {error_line}" if error_line else "")
         )
 
     produced = _existing_source_video_files(out_dir)
@@ -390,19 +417,41 @@ def _download_command(
     source_url: str,
     output_template: str,
     format_selector: str,
+    *,
+    ffmpeg_location: str | None = None,
 ) -> list[str]:
-    return [
+    command = [
         yt_dlp_path,
         "--no-playlist",
         "--no-progress",
         "-f",
         format_selector,
-        "--print",
-        CHOSEN_FORMAT_PRINT_TEMPLATE,
-        "-o",
-        output_template,
-        source_url,
+        "--merge-output-format",
+        MERGE_OUTPUT_FORMAT,
     ]
+    if ffmpeg_location:
+        command.extend(["--ffmpeg-location", ffmpeg_location])
+    command.extend(
+        [
+            "--print",
+            CHOSEN_FORMAT_PRINT_TEMPLATE,
+            "-o",
+            output_template,
+            source_url,
+        ]
+    )
+    return command
+
+
+def _sibling_ffmpeg_dir(ffprobe_path: str | None) -> str | None:
+    """Return ffprobe's directory when an ffmpeg executable sits next to it."""
+    if not ffprobe_path:
+        return None
+    parent = Path(ffprobe_path).parent
+    for name in ("ffmpeg.exe", "ffmpeg"):
+        if (parent / name).is_file():
+            return parent.as_posix()
+    return None
 
 
 def _existing_source_video_files(out_dir: Path) -> list[Path]:

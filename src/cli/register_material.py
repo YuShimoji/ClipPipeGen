@@ -11,6 +11,7 @@ from pathlib import Path
 
 from src.pipeline.material_ledger import (
     LedgerError,
+    alpha_readback_warnings,
     build_skeleton,
     load_ledger,
     register_material,
@@ -86,6 +87,18 @@ def run(argv: list[str]) -> int:
         return 1
 
     save_ledger(ledger, ledger_path)
-    new_id = ledger["materials"][-1]["id"]
+    new_entry = ledger["materials"][-1]
+    new_id = new_entry["id"]
     print(f"registered: {new_id} -> {ledger_path}")
+    readback = new_entry.get("alpha_readback")
+    if isinstance(readback, dict) and readback.get("decoded"):
+        print(
+            "alpha_readback: "
+            f"transparent={readback['transparent_pixel_count']} "
+            f"translucent={readback['translucent_pixel_count']} "
+            f"opaque={readback['opaque_pixel_count']} "
+            f"transparent_ratio={readback['transparent_ratio']}"
+        )
+    for warning in alpha_readback_warnings(new_entry):
+        print(f"warning: {warning}", file=sys.stderr)
     return 0
