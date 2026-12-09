@@ -11,6 +11,7 @@ from src.integrations.render.real_video_pipeline import (
     RealVideoPipelineError,
     build_real_video,
 )
+from src.pipeline.editorial_decision import EditorialDecisionError, record_decision_command
 
 
 def run(argv: list[str]) -> int:
@@ -91,6 +92,12 @@ def run(argv: list[str]) -> int:
         key: str(value) if isinstance(value, Path) else value
         for key, value in result.items()
     }
+    try:
+        payload["record_decision_command"] = record_decision_command(
+            result.get("output_dir") or args.output_dir
+        )
+    except EditorialDecisionError:
+        payload["record_decision_command"] = None
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
@@ -101,5 +108,7 @@ def run(argv: list[str]) -> int:
         )
         print(f"video: {result['final_video']}")
         print(f"review: {result['review_index']}")
+        if payload["record_decision_command"]:
+            print(f"record verdict: {payload['record_decision_command']}")
     return 0
 

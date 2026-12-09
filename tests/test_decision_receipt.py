@@ -44,14 +44,25 @@ def _candidate(tmp_path: Path, name: str = "candidate.mp4", data: bytes = b"vide
     return path
 
 
+def _manifest(tmp_path: Path) -> Path:
+    path = tmp_path / "episodes" / "ep1" / "renders" / "r1" / "run_manifest.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"artifact_id": "r1"}', encoding="utf-8")
+    return path
+
+
 def test_record_binds_subject_sha_and_self_sha_then_verifies_current(tmp_path: Path):
     video = _candidate(tmp_path)
+    manifest = _manifest(tmp_path)
     out = tmp_path / "episodes" / "ep1" / "review" / "decisions" / "editorial_001.json"
 
     result = record_decision(
         kind="editorial",
         decision=_decision(dimensions={"pacing": "pass"}),
-        subjects=[("artifact", "episodes/ep1/renders/r1/candidate.mp4")],
+        subjects=[
+            ("artifact", "episodes/ep1/renders/r1/candidate.mp4"),
+            ("manifest", "episodes/ep1/renders/r1/run_manifest.json"),
+        ],
         output_path=out,
         base_dir=tmp_path,
     )
@@ -66,7 +77,13 @@ def test_record_binds_subject_sha_and_self_sha_then_verifies_current(tmp_path: P
             "path": "episodes/ep1/renders/r1/candidate.mp4",
             "sha256": _sha(video),
             "size_bytes": len(b"video-bytes"),
-        }
+        },
+        {
+            "role": "manifest",
+            "path": "episodes/ep1/renders/r1/run_manifest.json",
+            "sha256": _sha(manifest),
+            "size_bytes": manifest.stat().st_size,
+        },
     ]
     assert receipt["receipt_self_sha256"] == dr.receipt_self_sha256(receipt)
     assert receipt["boundary"]["grants_other_gates"] is False
@@ -83,7 +100,7 @@ def test_verify_reports_stale_after_subject_bytes_change(tmp_path: Path):
     record_decision(
         kind="editorial",
         decision=_decision(),
-        subjects=[("artifact", str(video))],
+        subjects=[("artifact", str(video)), ("manifest", str(_manifest(tmp_path)))],
         output_path=out,
         base_dir=tmp_path,
     )
@@ -105,7 +122,7 @@ def test_existing_receipt_is_never_overwritten(tmp_path: Path):
         record_decision(
             kind="editorial",
             decision=_decision(),
-            subjects=[("artifact", str(video))],
+            subjects=[("artifact", str(video)), ("manifest", str(_manifest(tmp_path)))],
             output_path=out,
             base_dir=tmp_path,
         )
@@ -122,7 +139,7 @@ def test_expected_sha_mismatch_is_refused_and_nothing_is_written(tmp_path: Path)
         record_decision(
             kind="editorial",
             decision=_decision(),
-            subjects=[("artifact", str(video))],
+            subjects=[("artifact", str(video)), ("manifest", str(_manifest(tmp_path)))],
             expected_sha256={"artifact": "0" * 64},
             output_path=out,
             base_dir=tmp_path,
@@ -181,6 +198,7 @@ def test_rights_acceptance_needs_scope_but_pending_rights_values_never_block(tmp
         ("editorial", _decision(scope="private_upload"), [("artifact", "x")]),
         ("editorial", {**_decision(), "approved_by_ai": True}, [("artifact", "x")]),
         ("editorial", _decision(), [("evidence", "x")]),
+        ("editorial", _decision(), [("artifact", "x")]),  # ED-19 needs the run manifest too
         ("unknown_kind", _decision(), [("artifact", "x")]),
     ],
 )
@@ -204,7 +222,7 @@ def test_tampered_receipt_is_invalid(tmp_path: Path):
     record_decision(
         kind="editorial",
         decision=_decision(),
-        subjects=[("artifact", str(video))],
+        subjects=[("artifact", str(video)), ("manifest", str(_manifest(tmp_path)))],
         output_path=out,
         base_dir=tmp_path,
     )
