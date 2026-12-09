@@ -269,6 +269,8 @@ ED-10 adds `engine="subtitle_track"` for imported subtitle-track transcripts. Th
 
 実測（2026-12-09、whisper.cpp b5907・`ggml-large-v3-turbo-q5_0.bin`・CPU 8 thread）: JP pilot（142 秒、ホロライブ切り抜き）を手動字幕トラックと比べた CER（NFKC 後に文字・数字だけ残し、連続する同一字幕イベントを 1 つにする、同じ区間）は Vosk small-ja 0.762、whisper VAD なし 0.510（繰り返し 8 件）、whisper＋Silero VAD 0.483（繰り返し 0 件）、処理時間は約 1.6 分。手動字幕は表示用の原稿で、話者の口癖（「です」→「ねち」等）・絵文字・画面演出文字を含むため、この CER は誤認識率の上限側の値になる。`--initial-prompt` にタレント名を入れると繰り返し 45 件・CER 0.699 に悪化したので既定では使わない。日本語の推奨は `--vad-model` 付き。
 
+長尺（1 時間 45 分の雑談配信）では 52 分で 1453 segment。YouTube 自動字幕との差は雑談区間で 9〜23%（長音「ー」の有無を含む）。冒頭の歌はほぼ書き起こさない。一方で VAD が音楽を飛ばした直後の 1 segment が 5〜185 秒に伸びた（実際の発話は 183 秒付近）。このため 30 秒以上で 1 文字/秒未満の segment は位置を動かさず `review_status=needs_fix` と `notes` の `suspect_timing` を付け、warning と `stt.params.suspect_timing_segment_count` に残す。`export-transcript-review --status needs_fix` で確認対象だけを書き出せる。
+
 ### Vosk JP smoke
 
 operator runbook: JP_STT_SMOKE.md（model 入手 / 日本語 audio source 候補 / smoke 手順 / readback / トラブルシュート）
