@@ -74,6 +74,9 @@ Subcommands:
     fetch-source-audio       INT-02: create/register source_audio WAV material.
     fetch-source-video       INT-02f: create/register source_video material.
     fetch-source-subtitles   INT-02i: fetch one subtitle track (json3, manual or auto captions) as material.
+    extract-source-frame     INT-03: capture one PNG frame from a ledger source_video as a derived material.
+    receive-bg-removed-image INT-03: register a background-removed PNG derived from a ledger material.
+    remove-background        INT-04: run rembg (isnet-anime) on a ledger image and register the transparent PNG.
     render-tiny-proof        OUT-01: source video/audio + edit_pack -> diagnostic video.
     generate-cuts            ED-02: transcript.json -> edit_pack.cut_candidates[].
     check-cut-context        ED-03: review cut boundaries against transcript context.
@@ -133,6 +136,7 @@ from . import (
     build_subtitle_typography_decoration_comparison,
     check_cut_context,
     export_nle,
+    extract_source_frame,
     fetch_source_audio,
     fetch_source_subtitles,
     fetch_source_video,
@@ -148,8 +152,10 @@ from . import (
     plan_source_fetch_prep,
     prepare_source_identity_decision,
     register_material,
+    remove_background,
     render_tiny_proof,
     record_evidence_linked_comparison_decision,
+    receive_bg_removed_image,
     record_source_identity_decision,
     repair_second_source_review_access,
     resolve_episode_seed_sources,
@@ -238,6 +244,9 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "fetch-source-audio": fetch_source_audio.run,
     "fetch-source-video": fetch_source_video.run,
     "fetch-source-subtitles": fetch_source_subtitles.run,
+    "extract-source-frame": extract_source_frame.run,
+    "receive-bg-removed-image": receive_bg_removed_image.run,
+    "remove-background": remove_background.run,
     "render-tiny-proof": render_tiny_proof.run,
     "generate-cuts": generate_cuts.run,
     "check-cut-context": check_cut_context.run,

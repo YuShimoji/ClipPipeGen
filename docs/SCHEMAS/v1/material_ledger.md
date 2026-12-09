@@ -112,6 +112,18 @@ JSON。配置は `episodes/<episode_id>/material_ledger.json`、または projec
 - `sidecar.json` は通常の `material_sidecar.schema` に従い、`source.retrieval_method="asset_fetch_local_media_video"` と `media_metadata` を記録する。
 - `fetch_receipt.json` は同じ material directory に保存し、FFprobe path/version、metadata、warnings、rollback 対象を記録する。
 
+### 派生素材（INT-03 / INT-04、2026-12-09）
+
+既存の台帳素材から作った画像は、元素材の sidecar から `license`・`usage_conditions`・`restrictions`・`attribution_text` を写し、`source.kind="derived_from_other_asset"`（`source.original_source_kind` に元の kind）と `derived_from`（`original_asset_id`・`original_hash_sha256`・`derivation_kind`・`derived_at`・`tool` ほか）を持つ。実装は `src/pipeline/material_derivation.py`。
+
+| CLI | 入力 | 登録される素材 |
+|---|---|---|
+| `extract-source-frame --video-material-id <id> --at <秒> --material-id <id>` | 台帳の `source_video`（FFmpeg で 1 枚） | `kind="other"`・`subkind="video_frame_png"`・`intended_uses=["reference_only"]`、`derivation_kind="frame_capture"` |
+| `receive-bg-removed-image --original-material-id <id> --file <png> --material-id <id> [--tool]` | 人や外部ツールが背景を抜いた PNG | `kind="character_image"`・`subkind="transparent_png"`（既定 `intended_uses=["thumbnail"]`）、`derivation_kind="background_removed"` |
+| `remove-background --original-material-id <id> --material-id <id> [--model isnet-anime] [--rembg-path]` | 台帳の画像を rembg で処理 | 上と同じ。`derived_from.rembg` に rembg の場所・モデル・ライセンス |
+
+透過 PNG は `alpha_readback` を残し、全面不透明は warning に留める。元素材の `source.kind` が `unverified` のときと rights が `passed` でないときも warning を出す（登録は止めない）。rembg は `isnet-anime` だけを許可し、非商用ライセンスの `bria-rmbg`（rembg の既定）は拒否する。rembg は初回にモデルを自動取得するため、許可リストへの追加はダウンロード承認と同じ扱いにする。モデル置き場は `U2NET_HOME`（未設定なら `%LOCALAPPDATA%/ClipPipeGen/tools/rembg/models`）。
+
 ### `intended_uses` 候補
 
 | 値 | 説明 |
