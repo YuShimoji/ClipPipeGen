@@ -1,17 +1,17 @@
 # ClipPipeGen GUI (MVP / Phase 1)
 
-Slice 1 の artifact を読み取って、episode の状態を見るだけの read-only operator console。Electron 製。
+episode の artifact を読み取り、状態の確認と一部のローカル CLI 実行を行う operator console。Electron 製。
 
 ## 構成
 
 ```
 gui/
-├── main.cjs       # Electron main process（spawn `python -m src.cli.main status-episode`）
-├── preload.cjs    # contextBridge（window.clipPipe.statusEpisode）
-├── renderer.html  # 単一ページ・5 タブ（Episode / Rights / Materials / Thumbnail / Settings）
+├── main.cjs       # Electron main process（作業領域ルートで `src.cli.main` を spawn、episode 一覧）
+├── preload.cjs    # contextBridge（window.clipPipe.*）
+├── renderer.html  # 単一ページ・7 タブ（Episode / Rights / Materials / Editing / Preview Pack / Thumbnail / Settings）
 ├── renderer.js    # タブ切替・status カード・detail レンダリング
 ├── styles.css     # warm light scheme（docs/GUI_CONVENTIONS.md §1 が正本）
-├── smoke.cjs      # node 単体での smoke（Electron なしで status-episode JSON shape を確認）
+├── smoke.cjs      # node 単体での smoke（Electron なし。画面要素と status-episode の pipeline JSON を確認）
 └── README.md
 ```
 
@@ -19,6 +19,8 @@ gui/
 
 ## できること
 
+- 作業領域の `episodes/` 一覧（更新日の新しい順、末尾に sample）。行を選ぶとその episode を読む
+- 通し stage 11 段（rights → source media → transcript → cuts → context → subtitles → render → NLE export → thumbnail → publish draft → private upload receipt）の状態と根拠ファイル、未完了段の次コマンド。`status-episode` の `pipeline` を表示するだけで、承認や gate ではない
 - 1 episode dir の `rights / materials / editing / thumbnail` lane state（ready / blocked / manual_needed / missing）
 - `status-episode` の `next_action`（owner / action / reason）
 - `bridge_config` の readiness（Settings タブ）
@@ -62,6 +64,12 @@ Python が PATH にない場合は環境変数で指定：
 
 ```bash
 CLIPPIPEGEN_PYTHON=/path/to/python npm start
+```
+
+episode が別の checkout にある場合（worktree で GUI を試すとき等）は作業領域ルートを指定する。`episodes/`・ledger の相対パス・`config/` はこのルートから読み、Python コードは GUI のあるリポから読む。Settings タブの Workspace に現在値が出る。
+
+```powershell
+$env:CLIPPIPEGEN_WORKSPACE = 'C:\path	o\main\checkout'; npm start
 ```
 
 ## 既知の前提

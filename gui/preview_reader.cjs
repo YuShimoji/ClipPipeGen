@@ -128,8 +128,8 @@ function createPreviewReader(repoRoot) {
       return {
         ok: false,
         state: "blocked",
-        error: "Preview pack ingest is limited to this repository.",
-        validationIssues: ["selected path is outside the repository"],
+        error: "Preview pack ingest is limited to the workspace root (CLIPPIPEGEN_WORKSPACE or the repo checkout).",
+        validationIssues: ["selected path is outside the workspace root"],
         artifacts: [],
         warnings: [],
         candidateManifests: candidates,

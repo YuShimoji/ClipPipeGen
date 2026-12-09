@@ -38,7 +38,7 @@ NLMYTGen 側にも同じ語彙を提案する（lane / readback 状態表示の�
 
 ## 3. タブ命名規約
 
-- 主軸 4 レーン + 設定 = タブ並び順は左から **Episode / Rights / Materials / Thumbnail / Settings**
+- タブ並び順は左から **Episode / Rights / Materials / Editing / Preview Pack / Thumbnail / Settings**（Episode は episode 一覧と通し stage、Settings は作業領域ルートと bridge readiness）
 - Editing / Publishing は実装済み範囲だけ tab に出す。未実装 action は禁止ではなく未実装として扱う。
 - レーン名は英語短称で揃える（NLMYTGen と並べた時の視覚一貫性のため）。
 
