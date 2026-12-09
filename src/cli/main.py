@@ -79,6 +79,7 @@ Subcommands:
     remove-background        INT-04: run rembg (isnet-anime) on a ledger image and register the transparent PNG.
     list-materials           MS-01b: list ledger materials (filter by kind / intended use; archived hidden).
     remove-material          MS-01b: archive a ledger entry (files kept); --restore clears it.
+    export-transcript-review ED-09b: transcript.json -> review TSV (apply with review-transcript --tsv).
     render-tiny-proof        OUT-01: source video/audio + edit_pack -> diagnostic video.
     generate-cuts            ED-02: transcript.json -> edit_pack.cut_candidates[].
     check-cut-context        ED-03: review cut boundaries against transcript context.
@@ -138,6 +139,7 @@ from . import (
     build_subtitle_typography_decoration_comparison,
     check_cut_context,
     export_nle,
+    export_transcript_review,
     extract_source_frame,
     fetch_source_audio,
     fetch_source_subtitles,
@@ -253,6 +255,7 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "remove-background": remove_background.run,
     "list-materials": list_materials.run,
     "remove-material": remove_material.run,
+    "export-transcript-review": export_transcript_review.run,
     "render-tiny-proof": render_tiny_proof.run,
     "generate-cuts": generate_cuts.run,
     "check-cut-context": check_cut_context.run,

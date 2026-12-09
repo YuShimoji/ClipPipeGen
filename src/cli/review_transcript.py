@@ -14,6 +14,7 @@ from src.pipeline.transcript import (
     load_transcript,
     save_transcript,
 )
+from src.pipeline.transcript_review_tsv import read_review_tsv, tsv_to_patch
 
 
 def run(argv: list[str]) -> int:
@@ -25,7 +26,9 @@ def run(argv: list[str]) -> int:
         ),
     )
     parser.add_argument("--transcript", required=True)
-    parser.add_argument("--patch", required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--patch", help="ED-09 v1 JSON patch")
+    source.add_argument("--tsv", help="ED-09b review TSV written by export-transcript-review")
     parser.add_argument(
         "--reviewed-by",
         help="Human reviewer identifier. Required when review.status=approved.",
@@ -36,19 +39,26 @@ def run(argv: list[str]) -> int:
 
     try:
         transcript = load_transcript(args.transcript)
-        patch = _load_patch(Path(args.patch))
+        tsv_warnings: list[str] = []
+        if args.tsv:
+            patch, tsv_warnings = tsv_to_patch(transcript, read_review_tsv(Path(args.tsv)))
+        else:
+            patch = _load_patch(Path(args.patch))
         result = apply_review_patch(
             transcript,
             patch,
             reviewed_by=args.reviewed_by,
         )
-    except (OSError, json.JSONDecodeError, TranscriptReviewError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, TranscriptReviewError) as exc:
         _print_failure(str(exc), fmt=args.format, dry_run=args.dry_run)
         return 1
 
     payload = result.to_dict(dry_run=args.dry_run)
     payload["transcript"] = str(Path(args.transcript)).replace("\\", "/")
-    payload["patch"] = str(Path(args.patch)).replace("\\", "/")
+    payload["patch"] = str(Path(args.patch or args.tsv)).replace("\\", "/")
+    if args.tsv:
+        payload["tsv_segment_patches"] = len(patch["segments"])
+        payload["tsv_warnings"] = tsv_warnings
 
     if result.schema_issues:
         _print_payload(payload, fmt=args.format)

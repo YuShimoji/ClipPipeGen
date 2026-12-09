@@ -223,6 +223,10 @@ INT-02a の標準 source audio は `episodes/<episode_id>/materials/<material_id
 
 `review.status="approved"` にする場合は `--reviewed-by` または patch 内 `review.reviewed_by` が必須で、全 segment が `accepted` または `rejected` でなければ失敗する。`--dry-run --format json` は `updated_segment_count`、`review_status`、`segment_review_counts`、`schema_ok`、`dry_run` を返し、ファイルを書き換えない。
 
+### ED-09b review TSV（2026-12-09）
+
+`export-transcript-review --transcript <t.json> --output <review.tsv> [--status unreviewed ...]` は segment ごとに 1 行の TSV（UTF-8 BOM 付き、列 `id / start / end / review_status / confidence / text / corrected_text / notes`、時刻は `MM:SS.mmm`）を書く。表計算ソフトで `corrected_text`・`review_status`・`notes`（複数は ` | ` 区切り）を埋めてタブ区切りで保存し、`review-transcript --transcript <t.json> --tsv <review.tsv>` で取り込む。取込は TSV を ED-09 v1 patch に変換してから同じ検証を通すので、時刻と provenance は変えられない。`text` 列が書き出し時から変わっている行は誤取込を防ぐため拒否する。`corrected_text` を入れて `review_status` を変えなかった `unreviewed` / `needs_fix` 行は `accepted` にする。
+
 ### ED-10 subtitle track import
 
 `import-subtitle-track` imports an official/external subtitle track into a `transcript.json`-compatible artifact. v1 supports YouTube JSON3 only (`--source-format youtube-json3`). The base transcript anchors `episode_id`, `language`, and `source_audio`; subtitle events become new `segments[]`.
