@@ -30,6 +30,7 @@ from typing import Any, Mapping
 
 from src.integrations.render import ffmpeg_tiny
 from src.integrations.render import production_subtitles
+from src.integrations.render import render_core
 from src.integrations.render import real_video_pipeline as out12
 
 RECEIPT_SCHEMA_VERSION = "clippipegen.production_render_receipt.v1"
@@ -195,15 +196,19 @@ def build_filter_complex(
     cuts: list[Mapping[str, Any]], *, ass_path: Path, fonts_dir: Path, frame_rate: str = "30/1"
 ) -> str:
     filters: list[str] = []
-    concat_inputs: list[str] = []
+    labels: list[str] = []
     for index, cut in enumerate(cuts):
         start_value, end_value = frame_snapped_range(cut, frame_rate)
-        start = _seconds(start_value)
-        end = _seconds(end_value)
-        filters.append(f"[0:v:0]trim=start={start}:end={end},setpts=PTS-STARTPTS[v{index}]")
-        filters.append(f"[0:a:0]atrim=start={start}:end={end},asetpts=PTS-STARTPTS[a{index}]")
-        concat_inputs.extend((f"[v{index}]", f"[a{index}]"))
-    filters.append(f"{''.join(concat_inputs)}concat=n={len(cuts)}:v=1:a=1[vcat][acat]")
+        filters.extend(
+            render_core.trim_segment_filters(
+                input_index=0,
+                start=_seconds(start_value),
+                end=_seconds(end_value),
+                label=str(index),
+            )
+        )
+        labels.append(str(index))
+    filters.append(render_core.concat_filter(labels))
     filters.append(
         f"[vcat]ass=filename='{_escape_filter_path(ass_path)}'"
         f":fontsdir='{_escape_filter_path(fonts_dir)}',"
@@ -216,7 +221,7 @@ def build_filter_complex(
         f"[acat]loudnorm=I=-14:TP=-1.5:LRA=11,aresample={AUDIO_SAMPLE_RATE},"
         f"aformat=sample_rates={AUDIO_SAMPLE_RATE}:channel_layouts=stereo[aout]"
     )
-    return ";\n".join(filters) + "\n"
+    return render_core.join_filters(filters)
 
 
 def build_encode_command(
@@ -227,63 +232,46 @@ def build_encode_command(
     output_path: Path,
     frame_rate: str,
 ) -> list[str]:
+    return render_core.encode_command(
+        ffmpeg_path=ffmpeg_path,
+        inputs=[source_path],
+        filter_script=filter_script,
+        output_path=output_path,
+        settings=encode_settings(frame_rate),
+    )
+
+
+def encode_settings(frame_rate: str) -> render_core.EncodeSettings:
+    """YouTube recommended upload settings for one source frame rate."""
+
     keyint = keyframe_interval(frame_rate)
     x264_params = (
         f"keyint={keyint}:min-keyint={keyint}:scenecut=0:open-gop=0:"
         f"bframes={MAX_CONSECUTIVE_B_FRAMES}:b-pyramid=none"
     )
-    return [
-        ffmpeg_path,
-        "-hide_banner",
-        "-loglevel",
-        "verbose",
-        "-y",
-        "-i",
-        str(source_path),
-        "-filter_complex_script",
-        str(filter_script),
-        "-map",
-        "[vout]",
-        "-map",
-        "[aout]",
-        "-r",
-        str(frame_rate),
-        "-fps_mode",
-        "cfr",
-        "-c:v",
-        "libx264",
-        "-preset",
-        VIDEO_PRESET,
-        "-crf",
-        str(VIDEO_CRF),
-        "-profile:v",
-        "high",
-        "-pix_fmt",
-        "yuv420p",
-        "-x264-params",
-        x264_params,
-        "-colorspace",
-        "bt709",
-        "-color_primaries",
-        "bt709",
-        "-color_trc",
-        "bt709",
-        "-color_range",
-        "tv",
-        "-c:a",
-        "aac",
-        "-profile:a",
-        "aac_low",
-        "-b:a",
-        AUDIO_BITRATE,
-        "-ar",
-        str(AUDIO_SAMPLE_RATE),
-        "-ac",
-        "2",
-        "-movflags",
-        "+faststart",
-        str(output_path),
-    ]
+    return render_core.EncodeSettings(
+        leading=("-hide_banner", "-loglevel", "verbose", "-y"),
+        pre_video=("-r", str(frame_rate), "-fps_mode", "cfr"),
+        preset=VIDEO_PRESET,
+        crf=VIDEO_CRF,
+        video_options=("-profile:v", "high"),
+        post_pixel_format=(
+            "-x264-params",
+            x264_params,
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-color_range",
+            "tv",
+        ),
+        audio_options=("-profile:a", "aac_low"),
+        audio_bitrate=AUDIO_BITRATE,
+        audio_sample_rate=AUDIO_SAMPLE_RATE,
+        audio_channels=2,
+    )
 
 
 # --------------------------------------------------------------------------- run

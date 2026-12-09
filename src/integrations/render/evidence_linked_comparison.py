@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from src.integrations.render import ffmpeg_tiny
+from src.integrations.render import render_core
 
 PLAN_SCHEMA_VERSION = "clippipegen.s2.evidence_linked_comparison_plan.v1"
 DIRECTION_SCHEMA_VERSION = "clippipegen.s2.evidence_linked_comparison_direction.v1"
@@ -1081,6 +1082,14 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
     return header + "\n".join(events) + "\n"
 
 
+ENCODE_SETTINGS = render_core.EncodeSettings(
+    leading=("-y", "-hide_banner", "-loglevel", "error"),
+    preset="fast",
+    crf=19,
+    post_pixel_format=("-r", str(OUTPUT_FPS)),
+)
+
+
 def render_video(
     *,
     final_video: Path,
@@ -1088,35 +1097,12 @@ def render_video(
     source_bindings: list[dict[str, Any]],
     ffmpeg_path: str,
 ) -> None:
-    command = [ffmpeg_path, "-y", "-hide_banner", "-loglevel", "error"]
-    for binding in source_bindings:
-        command.extend(["-i", str(binding["locators"]["media"]["path"])])
-    command.extend(
-        [
-            "-filter_complex_script",
-            str(filter_path),
-            "-map",
-            "[vout]",
-            "-map",
-            "[aout]",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "fast",
-            "-crf",
-            "19",
-            "-pix_fmt",
-            "yuv420p",
-            "-r",
-            str(OUTPUT_FPS),
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-movflags",
-            "+faststart",
-            str(final_video),
-        ]
+    command = render_core.encode_command(
+        ffmpeg_path=ffmpeg_path,
+        inputs=[binding["locators"]["media"]["path"] for binding in source_bindings],
+        filter_script=filter_path,
+        output_path=final_video,
+        settings=ENCODE_SETTINGS,
     )
     _run(command, stage="render")
     if not final_video.is_file() or final_video.stat().st_size == 0:

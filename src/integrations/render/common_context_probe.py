@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from src.integrations.render import ffmpeg_tiny
+from src.integrations.render import render_core
 from src.integrations.render.real_video_pipeline import (
     load_caption_events,
     measure_cut_loudness,
@@ -856,31 +857,28 @@ def render_filter_complex(
     """Build a two-input 1920x1080 hard-cut filter graph."""
 
     filters: list[str] = []
-    concat_inputs: list[str] = []
+    labels: list[str] = []
     for index, cut in enumerate(cuts):
-        input_index = source_input_indexes[cut["source_id"]]
-        start = _seconds(float(cut["source_in"]))
-        end = _seconds(float(cut["source_out"]))
-        filters.append(
-            f"[{input_index}:v:0]trim=start={start}:end={end},"
-            "setpts=PTS-STARTPTS,"
-            "scale=1920:1080:force_original_aspect_ratio=decrease,"
-            "pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,"
-            f"setsar=1[v{index}]"
+        filters.extend(
+            render_core.trim_segment_filters(
+                input_index=source_input_indexes[cut["source_id"]],
+                start=_seconds(float(cut["source_in"])),
+                end=_seconds(float(cut["source_out"])),
+                label=str(index),
+                video_chain=(
+                    "scale=1920:1080:force_original_aspect_ratio=decrease,"
+                    "pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,"
+                    "setsar=1"
+                ),
+                audio_chain="aformat=sample_rates=48000:channel_layouts=stereo",
+            )
         )
-        filters.append(
-            f"[{input_index}:a:0]atrim=start={start}:end={end},"
-            "asetpts=PTS-STARTPTS,"
-            f"aformat=sample_rates=48000:channel_layouts=stereo[a{index}]"
-        )
-        concat_inputs.extend((f"[v{index}]", f"[a{index}]"))
-    filters.append(
-        f"{''.join(concat_inputs)}concat=n={len(cuts)}:v=1:a=1[vcat][acat]"
-    )
+        labels.append(str(index))
+    filters.append(render_core.concat_filter(labels))
     ass = _escape_filter_path(ass_path)
     filters.append(f"[vcat]ass=filename='{ass}',format=yuv420p[vout]")
-    filters.append("[acat]loudnorm=I=-15:TP=-2.0:LRA=11[aout]")
-    return ";\n".join(filters) + "\n"
+    filters.append(f"[acat]{render_core.REVIEW_LOUDNORM}[aout]")
+    return render_core.join_filters(filters)
 
 
 def render_ass_overlay(
@@ -944,6 +942,16 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
     return header + "\n".join(events) + "\n"
 
 
+ENCODE_SETTINGS = render_core.EncodeSettings(
+    leading=("-hide_banner", "-v", "error", "-nostdin", "-y"),
+    preset="medium",
+    crf=18,
+    video_options=("-profile:v", "high", "-level", "4.1"),
+    audio_sample_rate=48000,
+    audio_channels=2,
+)
+
+
 def render_video(
     *,
     final_video: Path,
@@ -952,41 +960,12 @@ def render_video(
     ffmpeg_path: str,
     runner: ffmpeg_tiny.Runner,
 ) -> None:
-    command = [ffmpeg_path, "-hide_banner", "-v", "error", "-nostdin", "-y"]
-    for source in sources:
-        command.extend(["-i", str(source["media_path"])])
-    command.extend(
-        [
-            "-filter_complex_script",
-            str(filter_path),
-            "-map",
-            "[vout]",
-            "-map",
-            "[aout]",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "medium",
-            "-crf",
-            "18",
-            "-profile:v",
-            "high",
-            "-level",
-            "4.1",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-ar",
-            "48000",
-            "-ac",
-            "2",
-            "-movflags",
-            "+faststart",
-            str(final_video),
-        ]
+    command = render_core.encode_command(
+        ffmpeg_path=ffmpeg_path,
+        inputs=[source["media_path"] for source in sources],
+        filter_script=filter_path,
+        output_path=final_video,
+        settings=ENCODE_SETTINGS,
     )
     result = _run(
         command,
