@@ -67,6 +67,32 @@
                 <div id="pipeline-stages" class="stage-list"></div>
               </section>
 
+              <section id="stage-action-panel" class="panel action-panel hidden" aria-live="polite">
+                <div class="panel-head">
+                  <h3 id="stage-action-title">Stage action</h3>
+                  <button id="stage-action-close" type="button" class="btn-plain">Close</button>
+                </div>
+                <p id="stage-action-reason" class="muted small"></p>
+                <form id="stage-action-form" class="action-form"></form>
+                <div class="stage-action-buttons">
+                  <button id="stage-action-run" type="button" class="btn-action">Run</button>
+                  <button id="stage-action-cancel" type="button" class="btn-plain" hidden>Cancel run</button>
+                </div>
+                <pre id="stage-action-log" class="action-result" hidden></pre>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <h3>Episode pack and decisions</h3>
+                  <span id="pack-state" class="badge">unknown</span>
+                </div>
+                <p id="pack-detail" class="muted small"></p>
+                <div class="stage-action-buttons">
+                  <button id="pack-build" type="button" class="btn-action">Build episode_pack</button>
+                </div>
+                <div id="decision-list" class="decision-list"></div>
+              </section>
+
               <section class="panel">
                 <div class="panel-head">
                   <h3>Next Action</h3>

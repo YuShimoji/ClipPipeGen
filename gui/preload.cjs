@@ -3,6 +3,16 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("clipPipe", {
   workspaceInfo: () => ipcRenderer.invoke("workspace:info"),
   listEpisodes: () => ipcRenderer.invoke("episodes:list"),
+  stageActionSpecs: () => ipcRenderer.invoke("actions:specs"),
+  decisionKinds: () => ipcRenderer.invoke("decision:kinds"),
+  runStageAction: (request) => ipcRenderer.invoke("action:runStage", request),
+  recordDecision: (request) => ipcRenderer.invoke("action:recordDecision", request),
+  cancelAction: (runId) => ipcRenderer.invoke("action:cancel", runId),
+  onActionOutput: (callback) => {
+    const listener = (_event, message) => callback(message);
+    ipcRenderer.on("action:output", listener);
+    return () => ipcRenderer.removeListener("action:output", listener);
+  },
   statusEpisode: (episodeDir) => ipcRenderer.invoke("episode:status", episodeDir),
   readPreviewPack: (episodeDir) => ipcRenderer.invoke("preview:read", episodeDir),
   setCompliance: (payload) => ipcRenderer.invoke("action:setCompliance", payload),

@@ -620,3 +620,71 @@ h2 {
   overflow-wrap: anywhere;
   padding-top: 4px;
 }
+
+/* ---------- SH-03d stage actions / SH-11 decision form ---------- */
+
+.stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-content: flex-start;
+}
+
+.btn-small,
+.btn-plain {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 9px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btn-small:hover,
+.btn-plain:hover {
+  border-color: var(--accent);
+}
+
+.btn-decision {
+  color: var(--manual);
+}
+
+.btn-decision:hover {
+  border-color: var(--manual);
+}
+
+.stage-action-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.action-form textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 9px;
+  font: inherit;
+  resize: vertical;
+}
+
+.decision-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.decision-row {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  font-size: 13px;
+}
+
+.decision-row code {
+  grid-column: 2;
+}

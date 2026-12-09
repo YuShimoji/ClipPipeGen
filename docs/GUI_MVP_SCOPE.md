@@ -6,7 +6,7 @@ ClipPipeGen の最小 GUI は、Slice 1 でできた CLI と manifest を見や�
 
 - 技術スタックは **Electron** を第1候補として採用する。理由: NLMYTGen GUI と運用感を揃えやすく、将来の逆提案もしやすい。
 - GUI は ClipPipeGen リポ内に持つ。NLMYTGen の GUI コードは読まない・コピーしない・編集しない。
-- GUI は既存 CLI / pipeline を呼ぶ薄い操作面から始める。外部 API、YouTube upload、元動画ダウンロード、背景切り抜き API 呼び出しは未実装なので MVP には含めない。
+- GUI は既存 CLI / pipeline を呼ぶ薄い操作面から始める。YouTube upload と背景切り抜き API 呼び出しは未実装なので含めない。元動画・音声の取得は INT-02 で実装済みのため、SH-03d で Episode タブの stage ボタンから既存 CLI を呼ぶ（通信の有無を確認 dialog に出す）。
 - GUI からの `.ymmp` ゼロ生成は未実装。必要になったら別 feature として設計する。
 
 ## MVP で扱うレーン
@@ -30,7 +30,7 @@ Publishing は未実装なのでタブとして置かない。FEATURE_REGISTRY �
 - 4レーンの状態を「done / blocked / missing / manual needed」で表示する。
 - エラーは stack trace ではなく、対象 artifact、原因、次の操作を並べる。
 - readback は必ず独立セクションで表示する。特に `patch-thumbnail` は rights readback、material validation、NLMYTGen audit、patch、readback の段を分ける。
-- 未実装 action は disabled button として置かない。MVP では upload / fetch / bg-removal API は実行導線を持たない。
+- 未実装 action は disabled button として置かない。upload / bg-removal API は実装されるまで実行導線を持たない。
 
 ## Backend 境界
 
@@ -61,7 +61,9 @@ GUI 実装前に、最小の status adapter を置く。これは full `episode_
 
 full `episode_pack` は Editing / Publishing が実装されてから再評価する。
 
-追加（通し stage readback）: `status-episode` は `pipeline` キーで rights から private upload receipt までの 11 段（`src/pipeline/episode_pipeline.py`）を返す。episode 内のファイル（ledger の source media、`renders/*/*.mp4`、`exports/*/nle_cut_list.csv`、`thumbnail_patch_result.json`、`publish_draft.json`、`upload_receipt.json` 等）の有無と既存 lane の判定を並べるだけで、内容の検証・承認・gate はしない。PB 系が未実装の段は `implemented=false` で示す。GUI の Episode タブはこれを表示する。統合 manifest（`episode_pack.json`）を書く SH-02 は別 feature。
+追加（通し stage readback）: `status-episode` は `pipeline` キーで rights から private upload receipt までの 11 段（`src/pipeline/episode_pipeline.py`）を返す。episode 内のファイル（ledger の source media、`renders/*/*.mp4`、`exports/*/nle_cut_list.csv`、`thumbnail_patch_result.json`、`publish_draft.json`、`upload_receipt.json` 等）の有無と既存 lane の判定を並べるだけで、内容の検証・承認・gate はしない。PB 系が未実装の段は `implemented=false` で示す。GUI の Episode タブはこれを表示する。統合 manifest（`episode_pack.json`）は SH-02 の `build-episode-pack` が書き、`status-episode` の `episode_pack` に current / stale / invalid が出る。
+
+追加（SH-03d / SH-11）: Episode タブの各 stage 行に、その段を進める既存 CLI のボタンと、判定のある段には「Record decision」を置く。ボタンの定義は `gui/stage_actions.cjs` の whitelist で、main は spec から引数を組み立てるだけ。判定フォームは `record-decision` を呼び、本人が reviewer・verdict を入力する。GUI は既定値で判定を埋めない。
 
 CLI:
 
@@ -77,7 +79,7 @@ python -m src.cli.main status-episode \
 - Episode / Rights / Materials / Thumbnail / Settings の MVP タブが表示される。
 - 少なくとも sample episode を読み、missing / blocked / ready の状態が破綻なく表示される。
 - 既存 Python tests は引き続き pass。GUI 側のテストは smoke 1-2 件に留める。
-- 外部 API 呼び出し、YouTube upload、元動画ダウンロード、背景切り抜き API 呼び出しは未実装のため発生しない。
+- YouTube upload と背景切り抜き API 呼び出しは未実装のため発生しない。元動画取得の通信は、本人が URL を入れて確認 dialog で実行したときだけ発生する。
 
 ## NLMYTGen への逆提案メモ
 

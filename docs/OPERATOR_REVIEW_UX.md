@@ -59,6 +59,8 @@ The operator may respond in natural language. They do not need to start with JSO
 
 The Agent may later normalize the human review into a structured decision patch such as `accept_candidate`, `adjust_boundary`, or `reject`, but only after the operator has expressed the review judgment. The Agent must not auto-accept, auto-reject, or auto-adjust final cuts without that human review.
 
+When the operator wants the judgment bound to exact files, they record it with `record-decision` (SH-11), either from the CLI or from the GUI Episode tab's "Record decision" form. The receipt carries the SHA-256 of each subject file, is never overwritten, and reads as `stale` once a subject changes. The Agent does not fill the reviewer or verdict fields on the operator's behalf.
+
 ## HTML Report Roles
 
 | Report | Primary role | Command location |

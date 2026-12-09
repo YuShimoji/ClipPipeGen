@@ -140,7 +140,7 @@ def _source_media_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
     else:
         state = "ready"
         detail = f"kinds={','.join(sorted(kinds))}; fetch_receipts={len(receipts)}"
-    return _stage(
+    stage = _stage(
         "source_media",
         "Source media",
         state,
@@ -149,6 +149,15 @@ def _source_media_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
         detail=detail,
         evidence=evidence,
     )
+    stage["materials"] = [
+        {
+            "id": entry.get("id"),
+            "kind": entry.get("kind"),
+            "path": str(entry.get("file_path") or "").replace("\\", "/"),
+        }
+        for entry in entries
+    ]
+    return stage
 
 
 def _transcript_stage(status: dict[str, Any]) -> dict[str, Any]:
