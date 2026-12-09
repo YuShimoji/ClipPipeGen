@@ -30,9 +30,12 @@ def test_default_profile_is_valid_and_hash_is_stable() -> None:
     assert profile["feature_id"] == "ED-21"
     assert profile["text"]["emoji_policy"] in ps.EMOJI_POLICIES
     assert ps.profile_sha256(profile) == ps.profile_sha256(copy.deepcopy(profile))
-    changed = ps.with_emoji_policy(profile, "strip")
-    assert changed["text"]["emoji_policy"] == "strip"
-    assert profile["text"]["emoji_policy"] == "keep_monochrome"
+    # 本人決定（2026-12-09「絵文字を消す」）: the production default is strip.
+    assert profile["text"]["emoji_policy"] == "strip"
+    assert profile["text"]["emoji_policy_decision"] == "user_decided_strip_2026-12-09"
+    changed = ps.with_emoji_policy(profile, "keep_monochrome")
+    assert changed["text"]["emoji_policy"] == "keep_monochrome"
+    assert profile["text"]["emoji_policy"] == "strip"
     assert ps.profile_sha256(changed) != ps.profile_sha256(profile)
 
 
@@ -138,7 +141,12 @@ def test_build_production_subtitles_keeps_authored_breaks_and_times(tmp_path: Pa
     ]
     keep_ass = tmp_path / "keep.ass"
     keep = ps.build_production_subtitles(
-        cues, frame_width=1920, frame_height=1080, ass_path=keep_ass, font_dirs=KEIFONT_DIRS
+        cues,
+        frame_width=1920,
+        frame_height=1080,
+        ass_path=keep_ass,
+        profile=ps.with_emoji_policy(_profile(), "keep_monochrome"),
+        font_dirs=KEIFONT_DIRS,
     )
     assert keep["status"] == "passed"
     first = keep["items"][0]
@@ -157,7 +165,6 @@ def test_build_production_subtitles_keeps_authored_breaks_and_times(tmp_path: Pa
         frame_width=1920,
         frame_height=1080,
         ass_path=tmp_path / "strip.ass",
-        profile=ps.with_emoji_policy(_profile(), "strip"),
         font_dirs=KEIFONT_DIRS,
     )
     assert strip["status"] == "passed"
