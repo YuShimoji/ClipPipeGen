@@ -110,7 +110,12 @@ def test_default_selector_prefers_separate_streams_and_remux(tmp_path: Path):
     selector = yt_dlp_video.DEFAULT_FORMAT_SELECTOR
     alternatives = selector.split("/")
     assert alternatives[0] == "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]"
-    assert all("+" in alt for alt in alternatives[:-1])
+    # separate-stream choices come before any single-file choice; the only
+    # single-file choices are the mp4 fallback for sites without separate
+    # streams (archive.org picked .avi otherwise, INT-02j) and the final "b".
+    first_single = next(i for i, alt in enumerate(alternatives) if "+" not in alt)
+    assert alternatives[first_single] == "b[ext=mp4]"
+    assert all("+" in alt for alt in alternatives[:first_single])
     assert alternatives[-1] == "b"
 
     plan = yt_dlp_video.build_plan(
