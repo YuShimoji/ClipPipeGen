@@ -63,68 +63,52 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
 | CR-02 | `record-rights-acceptance`（SH-11 の kind=rights_acceptance） | approved | upload 前の本人 rights acceptance receipt。rights manifest の content_sha256（binding current）・publish_draft・media・thumbnail の SHA-256 に束縛して `rights_acceptance_receipt.json` を書く。hash 不一致・既存 receipt の上書き・artifact 内書き込みは拒否。rights 値では拒否しない。依存: PB-01、SH-11。根拠: 本人回答 2026-12-09 |
-| CR-03 | rights_manifest 入力補助（source_video 充填、talent / third_party_ip / disclosure の追加 CLI） | approved | 追加 CLI が schema を壊さず追記し、`validate-rights` が通る。source_video 充填は asset_fetch が yt-dlp metadata を receipt に残すこと（INT-02i 系）に依存。根拠: 本人回答 2026-12-09 |
-
-### Material Sourcing
-
-| ID | 機能 | 状態 | 概要・受け入れ条件 |
-|---|---|---|---|
-| MS-01b | `list-materials` / `remove-material` | approved | schema が定める list/remove の CLI。低優先。根拠: 本人回答 2026-12-09 |
+| CR-03 | rights_manifest 入力補助（source_video 充填、talent / third_party_ip / disclosure の追加 CLI） | in_progress | 追加 CLI が schema を壊さず追記し、`validate-rights` が通る。source_video 充填は asset_fetch が yt-dlp metadata を receipt に残すこと（INT-02i 系）に依存。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `20a1775`）、残: 本人の OAuth 認可と実 upload |
 
 ### Editing 系
 
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
 | ED-05b | text_measure bridge migration | proposed | NLMYTGen 側で `measure-text` standalone CLI が採用された段階で ClipPipeGen 側の `text_measure.py` を bridge に縮約する。詳細: `docs/proposals/0002` |
-| ED-09b | transcript 修正シート（TSV 書出し→編集→patch 化） | approved | episode-gui の修正面と重複しうるため範囲は調整役判断。根拠: 本人回答 2026-12-09 |
-| ED-19 | `record-editorial-decision`（SH-11 の kind=editorial） | approved | OUT-12/13・S1・S2 の成果物の MP4 SHA と manifest self SHA に accept / bounded_repair / reject を束縛。CR-02・PB-02 が同じ SHA を参照する。既存 receipt は上書き拒否。根拠: 本人回答 2026-12-09 |
-| ED-20 | `build-cut-selection-packet`（長時間配信の候補一覧） | approved | transcript を話題の切れ目で区切り、区間ごとの抜粋・長さ・発話密度を HTML/JSON で出す。選んだ cut が OUT-12 で render される。任意の補助。根拠: 本人回答 2026-12-09 |
-| ED-21 | 本番字幕スタイル profile v1 | approved | 追跡 JSON 1 件（family・期待 font sha256・サイズ/縁/影の比率・位置・最大行数・safe-area）を ASS writer が読む。テキスト正規化（絵文字・「、 」の空白）。libass readback で期待 family 以外なら render 失敗。絵文字の扱いと見た目確認は本人。根拠: 本人回答 2026-12-09 |
+| ED-21 | 本番字幕スタイル profile v1 | in_progress | 追跡 JSON 1 件（family・期待 font sha256・サイズ/縁/影の比率・位置・最大行数・safe-area）を ASS writer が読む。テキスト正規化（絵文字・「、 」の空白）。libass readback で期待 family 以外なら render 失敗。絵文字の扱いと見た目確認は本人。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `b6ebf5d`）、残: 本人の見た目確認と受け入れ記録 |
 
 ### Thumbnail
 
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
-| TH-02 | `finalize-thumbnail`（サムネ画像の整形と検査） | in_progress | 1280x720 / 16:9 / 2MB 未満 / PNG・JPEG・GIF を検査し ffmpeg で整形、readback を残す。実装済み、試験 pass、実 ffmpeg で 1080p→720p 確認。実 YMM4 テンプレでの E2E は未確認。根拠: 本人回答 2026-12-09 |
+| TH-02 | `finalize-thumbnail`（サムネ画像の整形と検査） | in_progress | 1280x720 / 16:9 / 2MB 未満 / PNG・JPEG・GIF を検査し ffmpeg で整形、readback を残す。実装済み、試験 pass、実 ffmpeg で 1080p→720p 確認。実 YMM4 テンプレでの E2E は未確認。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `4578a03`）、残: 実 YMM4 テンプレでの E2E |
 
 ### Publishing 系
 
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
-| PB-01 | publish_draft schema v1 と `build-publish-draft` / `validate-publish-draft` | approved | title/description/tags/category/privacy（v1 は private・unlisted のみ）/madeForKids・syntheticMedia の明示 bool、media・thumbnail・rights manifest の hash。上限（title 100・description 5000・tags 500、`<>` 不可、thumbnail 50 MiB・jpeg/png）を検証。required_disclosures を概要欄へ入れ入ったかを readback。根拠: 本人回答 2026-12-09 |
-| PB-02 | `upload-youtube`（resumable、private/unlisted） | approved | `--dry-run` で preflight JSON（ファイル・サイズ・hash・privacy・quota・rights readback）。CR-02 receipt と hash が一致しなければ拒否、public を拒否、5xx・切断は `Content-Range` 照会から再開。fake transport で試験。依存: PB-01・CR-02・INT-01。根拠: 本人回答 2026-12-09 |
-| PB-03 | thumbnails.set | approved | insert 後に設定し結果を receipt へ。失敗は upload 成功を消さず別欄に残す。根拠: 本人回答 2026-12-09 |
-| PB-04 | `upload_receipt.json` | approved | video id・返却 status・入力 hash・quota 消費・開始終了時刻・thumbnail 結果・取り消し手順（Studio での削除）。根拠: 本人回答 2026-12-09 |
+| PB-01 | publish_draft schema v1 と `build-publish-draft` / `validate-publish-draft` | in_progress | title/description/tags/category/privacy（v1 は private・unlisted のみ）/madeForKids・syntheticMedia の明示 bool、media・thumbnail・rights manifest の hash。上限（title 100・description 5000・tags 500、`<>` 不可、thumbnail 50 MiB・jpeg/png）を検証。required_disclosures を概要欄へ入れ入ったかを readback。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `20a1775`）、残: 本人の OAuth 認可と実 upload |
+| PB-02 | `upload-youtube`（resumable、private/unlisted） | in_progress | `--dry-run` で preflight JSON（ファイル・サイズ・hash・privacy・quota・rights readback）。CR-02 receipt と hash が一致しなければ拒否、public を拒否、5xx・切断は `Content-Range` 照会から再開。fake transport で試験。依存: PB-01・CR-02・INT-01。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `20a1775`）、残: 本人の OAuth 認可と実 upload |
+| PB-03 | thumbnails.set | in_progress | insert 後に設定し結果を receipt へ。失敗は upload 成功を消さず別欄に残す。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `20a1775`）、残: 本人の OAuth 認可と実 upload |
+| PB-04 | `upload_receipt.json` | in_progress | video id・返却 status・入力 hash・quota 消費・開始終了時刻・thumbnail 結果・取り消し手順（Studio での削除）。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `20a1775`）、残: 本人の OAuth 認可と実 upload |
 
 ### Integrations
 
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
-| INT-01 | YouTube OAuth（desktop loopback＋PKCE）`youtube-auth` | approved | 認可 URL 生成・state 検証・code 交換・refresh・token の repo 外保存・`--status`（期限、Testing 7 日の警告）。fake で試験、実認可は本人。根拠: 本人回答 2026-12-09 |
-| INT-02i | `fetch-source-subtitles`（yt-dlp の更新を含む） | approved | yt-dlp -J で手動/自動字幕を判定し json3 を `materials/<id>/` へ取得、receipt・sidecar・ledger kind=subtitle_track。`import-subtitle-track` が台帳から caption_kind を読む。JP pilot（手動）と配信アーカイブ（自動）で取得→取込→validate OK→字幕案>0・重なり 0。yt-dlp 2026.03.17 は長尺アーカイブで 403 のため更新を含む。根拠: 本人回答 2026-12-09 |
-| INT-02j | 区間取得（`--download-sections`） | approved | 長尺配信の必要区間だけ取得。根拠: 本人回答 2026-12-09 |
-| INT-03 | bg_removal 受領フロー | approved | 外部処理結果（透過PNG）の受け入れ。根拠: 本人回答 2026-12-09 |
-| INT-04 | bg_removal API 呼び出し | approved | INT-03 の能動版。provider / 入出力 / receipt を integration として実装。根拠: 本人回答 2026-12-09 |
-| INT-05 | whisper.cpp STT adapter | approved | Vosk 以外の STT engine 接続。`src/integrations/stt/` に adapter。根拠: 本人回答 2026-12-09 |
-| EWS-06 | 取得準備→実取得の接続 `run-source-fetch --workspace` | approved | EWS-05 の ready のとき fetch-source-video/audio/subtitles を実行し、予定受領パスを実配置に合わせる。根拠: 本人回答 2026-12-09 |
+| INT-01 | YouTube OAuth（desktop loopback＋PKCE）`youtube-auth` | in_progress | 認可 URL 生成・state 検証・code 交換・refresh・token の repo 外保存・`--status`（期限、Testing 7 日の警告）。fake で試験、実認可は本人。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `20a1775`）、残: 本人の OAuth 認可と実 upload |
+| INT-02i | `fetch-source-subtitles`（yt-dlp の更新を含む） | in_progress | yt-dlp -J で手動/自動字幕を判定し json3 を `materials/<id>/` へ取得、receipt・sidecar・ledger kind=subtitle_track。`import-subtitle-track` が台帳から caption_kind を読む。JP pilot（手動）と配信アーカイブ（自動）で取得→取込→validate OK→字幕案>0・重なり 0。yt-dlp 2026.03.17 は長尺アーカイブで 403 のため更新を含む。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `d87d86d`）、残: 本人のダウンロード承認と実測 |
+| INT-04 | bg_removal API 呼び出し | in_progress | INT-03 の能動版。provider / 入出力 / receipt を integration として実装。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `4fa6a1a`）、残: 本人のダウンロード承認と実測 |
+| INT-05 | whisper.cpp STT adapter | in_progress | Vosk 以外の STT engine 接続。`src/integrations/stt/` に adapter。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `7373402`）、残: 本人のダウンロード承認と実測 |
 
 ### Output / Render
 
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
-| OUT-15 | production render profile と `production_render_receipt.json` | approved | 受け入れ済み timeline IR＋字幕 cue → H.264 High・AAC-LC 48k・bt709・faststart。YouTube 推奨照合、receipt に mp4 sha256・style profile hash・font sha・ffprobe 要約。PB-01/02 が消費する。依存: ED-21。根拠: 本人回答 2026-12-09 |
-| OUT-16 | `record-production-render-acceptance`（SH-11 の kind=production_render） | approved | exact mp4 sha256 と style profile hash に本人 verdict を束縛して receipt 化。根拠: 本人回答 2026-12-09 |
+| OUT-15 | production render profile と `production_render_receipt.json` | in_progress | 受け入れ済み timeline IR＋字幕 cue → H.264 High・AAC-LC 48k・bt709・faststart。YouTube 推奨照合、receipt に mp4 sha256・style profile hash・font sha・ffprobe 要約。PB-01/02 が消費する。依存: ED-21。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `5985a0e`）、残: 本人の見た目確認と受け入れ記録 |
+| OUT-16 | `record-production-render-acceptance`（SH-11 の kind=production_render） | in_progress | exact mp4 sha256 と style profile hash に本人 verdict を束縛して receipt 化。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `77a135b`）、残: 本人の見た目確認と受け入れ記録 |
 
 ### Shared infra
 
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
-| SH-02 | episode_pack 統合 manifest（`build-episode-pack` / `validate-episode-pack`） | approved | artifacts（rights_manifest〜upload_receipt）の path・sha256・summary と stage readback を連結。sha256 を再計算して stale を返す。schema は `docs/SCHEMAS/v1/episode_pack.md`。根拠: 本人回答 2026-12-09 |
-| SH-03d | GUI 工程導線 | approved | Episode タブの stage 行に Run（確認 dialog→実行→結果→status 更新）、逐次出力と中止。samples から source→subtitles→render まで GUI だけで進む。根拠: 本人回答 2026-12-09 |
-| SH-07b | review surface の汎用化 | approved | operator_review と `build-episode-review-bundle` の既定を jp_pilot01r3 固定から episode の review/ 探索へ。既存 JP pilot は互換維持。根拠: 本人回答 2026-12-09 |
-| SH-11 | 人間判定の共通 recorder（`record-decision` / `verify-decision`） | approved | 対象 artifact の sha256 に本人 verdict を束縛（kind: rights_acceptance / editorial / production_render ほか）。AI は代筆しない。artifact 差し替えで stale 表示。CR-02・ED-19・OUT-16 が利用。根拠: 本人回答 2026-12-09 |
-| SH-12 | render 共通 core | approved | filter_complex・encode profile・検証を 1 モジュールへ集約し、各 builder は呼ぶだけにする。根拠: 本人回答 2026-12-09 |
-| SH-13 | selector と overlay の縮減 | approved | 到達しない段階文書生成器（約 13,300 行）の削除。先に `select_subtitle_preset`・`_write_ass` の golden 試験を追加。根拠: 本人回答 2026-12-09 |
+| SH-03d | GUI 工程導線 | in_progress | Episode タブの stage 行に Run（確認 dialog→実行→結果→status 更新）、逐次出力と中止。samples から source→subtitles→render まで GUI だけで進む。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `14e0a58`）、残: GUI の実運用確認 |
+| SH-13 | selector と overlay の縮減 | in_progress | 到達しない段階文書生成器（約 13,300 行）の削除。先に `select_subtitle_preset`・`_write_ass` の golden 試験を追加。根拠: 本人回答 2026-12-09。一部実装（main da6ea64、commit `9be8bff`）: 到達しない段階生成器を削除し golden で固定。残: overlay の旧 profile 分岐（約 2,000 行）の縮減 |
 | SH-09 | Docs Wiki Dashboard v1.5 | removed | docs_dashboard 機能を撤去した（本人判断「外して整理する」、2026-11-10）。 |
 
 ## 未実装 / 必要時に再起票
@@ -282,6 +266,22 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 |---|---|
 | ED-10h | Subtitle Font Candidate Sweep v0 |
 
+### 第 2 周（2026-12-09、main da6ea64）
+
+| ID | 機能 |
+|---|---|
+| MS-01b | `list-materials` / `remove-material` |
+| ED-09b | transcript 修正シート（TSV 書出し→編集→patch 化） |
+| ED-19 | `record-editorial-decision`（SH-11 の kind=editorial） |
+| ED-20 | `build-cut-selection-packet`（長時間配信の候補一覧） |
+| INT-02j | 区間取得（`--download-sections`） |
+| INT-03 | bg_removal 受領フロー |
+| EWS-06 | 取得準備→実取得の接続 `run-source-fetch --workspace` |
+| SH-02 | episode_pack 統合 manifest（`build-episode-pack` / `validate-episode-pack`） |
+| SH-07b | review surface の汎用化 |
+| SH-11 | 人間判定の共通 recorder（`record-decision` / `verify-decision`） |
+| SH-12 | render 共通 core |
+
 ## 状態遷移ログ
 
 2026-12-09 より前のログは [FEATURE_HISTORY.md](FEATURE_HISTORY.md)。
@@ -289,3 +289,4 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 - 2026-12-09: 完了（`done`）108 行と状態遷移ログを FEATURE_HISTORY.md へ移動。根拠: 計画正本の上限 80KB 超過（135KB）の解消
 - 2026-12-09: `ED-10h` を `approved` → `done`。`ED-10ah` の同 ID 2 行を `ED-10ah` / `ED-10ah2` に分離。ED-13 は現スライス表と horizon 表の別表であり重複ではないため、horizon 側に注記のみ
 - 2026-12-09: 本人が proposed を承認（本人回答 2026-12-09）。`approved`: CR-02・CR-03・MS-01b・ED-09b・ED-19・ED-20・ED-21・PB-01〜04・INT-01・INT-02i・INT-02j・INT-03・INT-04・INT-05・EWS-06・OUT-15・OUT-16・SH-02・SH-03d・SH-07b・SH-11・SH-12・SH-13。`in_progress`: TH-02。`proposed` のまま: OUT-03（完成条件外）・OUT-04・OUT-05・ED-14〜16・ED-05b
+- 2026-12-09: 第 2 周の実装が main da6ea64 に入った。`done`: SH-11・SH-02・SH-07b・ED-19・ED-20・EWS-06・INT-03・INT-02j・MS-01b・ED-09b・SH-12。`in_progress`（本人の実運用確認が残る）: PB-01〜04・INT-01・CR-03・INT-02i・INT-05・INT-04・ED-21・OUT-15・OUT-16・SH-03d・TH-02。`in_progress`（実装一部）: SH-13（overlay 旧 profile 分岐が残る）

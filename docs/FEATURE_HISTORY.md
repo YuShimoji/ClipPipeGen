@@ -137,6 +137,22 @@
 | SH-07 | Operator Review UX contract | done | `docs/OPERATOR_REVIEW_UX.md` / HTML operator summaries / `status-episode.operator_review` を追加。Restart response は Reviewability first とし、R3 artifacts missing では `review_blocked_missing_artifacts` を返す。`representative_visual_proof_report.json` が `review_blocked_missing_artifacts` を記録している場合も global `review_ready=false` とし、scoped `representative_visual_proof_report.html` を先に案内する。`cut_review_report` は人間判断面、`evidence_summary` と `non_repo_artifact_handoff` は証跡/identity 面、commands は recovery appendix。自然文 cut review を許容し、Agent は後続 slice で structured decision patch に正規化する。production render / rights approval / publish / final cut auto-decision は含めない。Commit `3d97e45`。|
 | SH-08 | Human Preview Session Bundle | done | Active Artifact `clip-human-preview-session-001` (legacy alias `clip-episode-review-surface-001`)。`docs/EPISODE_REVIEW_WORKFLOW.md` と `docs/REVIEW_ARTIFACT_BUNDLE_CONTRACT.md` で、ClipPipeGen が diagnostic / representative generated video review を担うことを明示し、production render / rights / publishing acceptance を別 gate として維持する。`build-human-preview-session` / `build-episode-review-bundle` CLI と `src/pipeline/episode_review_bundle.py` は既存 episode / review artifacts から `human_preview_session/index.html`、`review_manifest.json`、`decision_request.json`、`decision_template.json`、`open_preview.ps1`、`serve_preview.ps1`、`assets/` を生成し、playable MP4 または contact sheet を HTML report より先に提示する。active session は人間判断が消費されるまで local retained evidence として cleanup 保護するが、`episodes/` は public Git へ追跡しない。render / fetch / upload / OAuth / rights approval / production/public acceptance は含めない |
 
+## 第 2 周の完了行（2026-12-09、main da6ea64）
+
+| ID | 機能 | 状態 | 概要 |
+|---|---|---|---|
+| MS-01b | `list-materials` / `remove-material` | done | schema が定める list/remove の CLI。低優先。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `70c002a`） |
+| ED-09b | transcript 修正シート（TSV 書出し→編集→patch 化） | done | episode-gui の修正面と重複しうるため範囲は調整役判断。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `677f395`） |
+| ED-19 | `record-editorial-decision`（SH-11 の kind=editorial） | done | OUT-12/13・S1・S2 の成果物の MP4 SHA と manifest self SHA に accept / bounded_repair / reject を束縛。CR-02・PB-02 が同じ SHA を参照する。既存 receipt は上書き拒否。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `d7db74b`） |
+| ED-20 | `build-cut-selection-packet`（長時間配信の候補一覧） | done | transcript を話題の切れ目で区切り、区間ごとの抜粋・長さ・発話密度を HTML/JSON で出す。選んだ cut が OUT-12 で render される。任意の補助。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `b1dd6b2`） |
+| INT-02j | 区間取得（`--download-sections`） | done | 長尺配信の必要区間だけ取得。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `9205978`） |
+| INT-03 | bg_removal 受領フロー | done | 外部処理結果（透過PNG）の受け入れ。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `4fa6a1a`） |
+| EWS-06 | 取得準備→実取得の接続 `run-source-fetch --workspace` | done | EWS-05 の ready のとき fetch-source-video/audio/subtitles を実行し、予定受領パスを実配置に合わせる。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `f768e8e`） |
+| SH-02 | episode_pack 統合 manifest（`build-episode-pack` / `validate-episode-pack`） | done | artifacts（rights_manifest〜upload_receipt）の path・sha256・summary と stage readback を連結。sha256 を再計算して stale を返す。schema は `docs/SCHEMAS/v1/episode_pack.md`。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `7887128`） |
+| SH-07b | review surface の汎用化 | done | operator_review と `build-episode-review-bundle` の既定を jp_pilot01r3 固定から episode の review/ 探索へ。既存 JP pilot は互換維持。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `9bdfc50`） |
+| SH-11 | 人間判定の共通 recorder（`record-decision` / `verify-decision`） | done | 対象 artifact の sha256 に本人 verdict を束縛（kind: rights_acceptance / editorial / production_render ほか）。AI は代筆しない。artifact 差し替えで stale 表示。CR-02・ED-19・OUT-16 が利用。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `0bf4c9a`） |
+| SH-12 | render 共通 core | done | filter_complex・encode profile・検証を 1 モジュールへ集約し、各 builder は呼ぶだけにする。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `ef473ae`） |
+
 ## 状態遷移ログ
 
 （slice ごとに、状態遷移の根拠を1行で残す）

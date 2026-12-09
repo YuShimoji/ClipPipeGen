@@ -6,6 +6,7 @@ here from samples/content_planning/content_candidates_fixture.json.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +22,29 @@ CHAIN = (
     ("build-operator-cockpit", "operator_cockpit.json"),
     ("build-episode-workspace-plan", "episode_workspace_plan.json"),
 )
+
+
+# --- 試験用 subprocess の文字コードを環境に依存させない -------------------------
+# Windows の既定（cp932）では、CLI 子プロセスが日本語を出力できず（UnicodeEncodeError）、
+# 親も text=True で cp932 として読むため、`json.loads(None)` 型の失敗になる。
+# 試験の subprocess は、子を UTF-8 で動かし、text モードの親も UTF-8 で読む。
+_orig_popen_init = subprocess.Popen.__init__
+
+
+def _utf8_popen_init(self, *args, **kwargs):
+    env = kwargs.get("env")
+    env = dict(os.environ if env is None else env)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    kwargs["env"] = env
+    wants_text = kwargs.get("text") or kwargs.get("universal_newlines") or kwargs.get("encoding") or kwargs.get("errors")
+    if wants_text and not kwargs.get("encoding"):
+        kwargs["encoding"] = "utf-8"
+        kwargs.setdefault("errors", "replace")
+    _orig_popen_init(self, *args, **kwargs)
+
+
+subprocess.Popen.__init__ = _utf8_popen_init
 
 
 def pytest_sessionstart(session) -> None:
