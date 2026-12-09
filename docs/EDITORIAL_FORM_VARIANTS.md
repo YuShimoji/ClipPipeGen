@@ -53,10 +53,13 @@ uv run python -m src.cli.main select-editorial-form `
 `8f7930ae89e8a397f8343f5745e2d2e105dea3f70988daf2f487f8fe5e4b1544`。
 Mission authority上のexact artifact review stateは、汎用variant IRへ継承しない。
 
-rejectされた比較predecessor
-`clip-s2-subaru-evidence-linked-comparison-v1-002`、MP4 SHA-256
-`a959dc50a0b1b36d37644195fab9105403afdbc7e5f60dfc42ca90c70c72d00f`
-もimmutable referenceとして隔離し、`activity_chronology`選択により昇格・変更しない。
+比較predecessor
+`clip-s2-subaru-evidence-linked-comparison-v1-002`（MP4 SHA-256
+`a959dc50a0b1b36d37644195fab9105403afdbc7e5f60dfc42ca90c70c72d00f`、
+`3b2f5c7` で reject 済みと記述されたが Planner007 側の正本・Decision receipt で
+本人拒否の原文は未確認であり、[CONTINUATION.md](../CONTINUATION.md) では
+`human_review_pending` として扱う）もimmutable referenceとして隔離し、
+`activity_chronology`選択により昇格・変更しない。
 
 normalized IRの`capability_boundaries`はhuman creative acceptance、production
 readiness、rights clearance、publication/uploadをすべてfalseに固定する。repository
