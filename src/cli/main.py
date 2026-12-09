@@ -7,6 +7,11 @@ Subcommands:
     init-episode             Create a new episode skeleton with rights_manifest.
     validate-rights          Validate a rights_manifest.json against schema v1.
     set-compliance           Update compliance_check.status readback.
+    update-rights-manifest   CR-03: fill source_video / add talent, IP, disclosure.
+    build-publish-draft      PB-01: YouTube metadata + media/thumbnail/rights hashes.
+    validate-publish-draft   PB-01: validate publish_draft.json.
+    youtube-auth             INT-01: desktop OAuth (loopback + PKCE) / token status.
+    upload-youtube           PB-02..04: private/unlisted upload + thumbnail + receipt.
     register-material        Register a material into the episode ledger (sidecar required).
     audit-material-ledger    Integrity check for an episode material_ledger.json.
     audit-thumbnail          Audit YMM4 thumbnail template via NLMYTGen subprocess (read-only).
@@ -159,12 +164,22 @@ from . import (
     validate_rights,
     validate_transcript,
     verify_private_artifact_transfer,
+    build_publish_draft,
+    update_rights_manifest,
+    upload_youtube,
+    validate_publish_draft,
+    youtube_auth,
 )
 
 SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "init-episode": init_episode.run,
     "validate-rights": validate_rights.run,
     "set-compliance": set_compliance.run,
+    "update-rights-manifest": update_rights_manifest.run,
+    "build-publish-draft": build_publish_draft.run,
+    "validate-publish-draft": validate_publish_draft.run,
+    "youtube-auth": youtube_auth.run,
+    "upload-youtube": upload_youtube.run,
     "register-material": register_material.run,
     "audit-material-ledger": audit_material_ledger.run,
     "audit-thumbnail": audit_thumbnail.run,
