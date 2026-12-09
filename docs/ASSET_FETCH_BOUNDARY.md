@@ -33,6 +33,7 @@ SH-05 local-preview-pack は INT-02 の実 downloader ではない。既存 `fet
 | INT-02f | done | `fetch-source-video --mode local-media-video`。local source video をコピー登録し、FFprobe metadata / receipt / sidecar / ledger readback を確認 |
 | INT-02g | done | `yt-dlp-video` boundary spec only。URL fetch / network / yt-dlp / FFprobe metadata readback / receipt / rights / human / GUI / render / STT の責務を分離。詳細は [YTDLP_VIDEO_SPEC.md](YTDLP_VIDEO_SPEC.md) |
 | INT-02h | done | `fetch-source-video --mode yt-dlp-video`。source video URL fetch のみに限定して実装済み。許容 container は mp4 / mkv / webm、default format selector は `bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b`（別 stream を stream copy 結合）、URL scrub と partial download cleanup を持つ。`source_video.<ext>` / sidecar / receipt / ledger entry を生成し、rights snapshot は `hard_gate=false` / `production_acceptance=false`。archive.org `BigBuckBunny_124` で actual operator URL smoke 完了済み |
+| EWS-06 | done | `run-source-fetch --workspace`。EWS-04 の準備計画と判断記録が ok のときだけ上記 3 つの取得 CLI を順に呼び、`materials/source/source_fetch_receipt.json` に試行を追記する。取得処理そのものは各 CLI（この境界の内側）に残す。詳細は [content_planning/README.md](content_planning/README.md) |
 | INT-02i | done | `fetch-source-subtitles`。字幕トラック 1 本（手動または自動字幕）を JSON3 で取得し `subtitle_track` 素材として登録。映像・音声は取得しない |
 
 ## Tool 責務

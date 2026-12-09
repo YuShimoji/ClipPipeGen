@@ -39,6 +39,7 @@ Subcommands:
     prepare-source-identity-decision EWS-03: create pending local decision template.
     record-source-identity-decision EWS-03: validate/write local decision record.
     plan-source-fetch-prep EWS-04: decision-gated local source fetch-prep plan.
+    run-source-fetch       EWS-06: run video/audio/subtitle fetch for a ready workspace.
     build-episode-review-bundle SH-08: existing artifacts -> single diagnostic review bundle.
     build-human-preview-session SH-08: alias for the single human preview session bundle.
     build-external-source-registry HUB-01: local RSS/manual fixtures -> source registry.
@@ -153,6 +154,7 @@ from . import (
     repair_second_source_review_access,
     resolve_episode_seed_sources,
     review_transcript,
+    run_source_fetch,
     select_editorial_form,
     set_compliance,
     status_episode,
@@ -199,6 +201,7 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "prepare-source-identity-decision": prepare_source_identity_decision.run,
     "record-source-identity-decision": record_source_identity_decision.run,
     "plan-source-fetch-prep": plan_source_fetch_prep.run,
+    "run-source-fetch": run_source_fetch.run,
     "build-episode-review-bundle": build_episode_review_bundle.run,
     "build-human-preview-session": build_episode_review_bundle.run_human_preview_session,
     "build-external-source-registry": build_external_source_registry.run,
