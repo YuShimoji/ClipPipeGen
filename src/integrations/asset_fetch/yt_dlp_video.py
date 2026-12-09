@@ -38,6 +38,8 @@ ALLOWED_CONTAINERS: tuple[str, ...] = ("mp4", "mkv", "webm")
 DEFAULT_FORMAT_SELECTOR = (
     "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]"
     "/bv*[ext=mp4]+ba[ext=m4a]"
+    # sites without separate streams (archive.org): prefer a single mp4 over e.g. avi
+    "/b[ext=mp4]"
     "/bv*+ba"
     "/b"
 )
@@ -135,6 +137,7 @@ class YtDlpVideoResult:
     intermediate_retained: bool
     warnings: list[str]
     stderr_digest: dict[str, Any]
+    download_section: str | None = None
 
     @property
     def metadata(self) -> dict[str, Any]:
@@ -171,6 +174,7 @@ def build_plan(
     format_selector: str = DEFAULT_FORMAT_SELECTOR,
     allowed_containers: tuple[str, ...] = ALLOWED_CONTAINERS,
     env: Mapping[str, str] | None = None,
+    download_section: str | None = None,
 ) -> YtDlpVideoPlan:
     """Build a dry-run-safe command plan without spawning subprocesses or network."""
     resolved_ytdlp, ytdlp_source = discover_yt_dlp(yt_dlp_path=yt_dlp_path, env=env)
@@ -193,6 +197,11 @@ def build_plan(
         warnings.append(
             "ffprobe not found via --ffprobe-path, "
             f"{source_video_adapter.FFPROBE_ENV_VAR}, or PATH"
+        )
+    if download_section:
+        warnings.append(
+            f"section fetch {download_section}: stream copy cut, so the video may start at the "
+            "keyframe before START; read media_metadata duration for the actual range"
         )
     ffmpeg_location = _sibling_ffmpeg_dir(resolved_ffprobe)
     if ffmpeg_location is None:
@@ -223,6 +232,7 @@ def build_plan(
         output_template,
         format_selector,
         ffmpeg_location=ffmpeg_location,
+        download_section=download_section,
     )
     return YtDlpVideoPlan(
         yt_dlp_path=resolved_ytdlp,
@@ -251,6 +261,7 @@ def fetch_url_video(
     allowed_containers: tuple[str, ...] = ALLOWED_CONTAINERS,
     runner: Runner = subprocess.run,
     env: Mapping[str, str] | None = None,
+    download_section: str | None = None,
 ) -> YtDlpVideoResult:
     """Fetch one URL with yt-dlp and probe its metadata with ffprobe."""
     _validate_source_url(source_url)
@@ -263,6 +274,7 @@ def fetch_url_video(
         format_selector=format_selector,
         allowed_containers=allowed_containers,
         env=env,
+        download_section=download_section,
     )
     if plan.yt_dlp_path is None:
         raise YtDlpVideoError("yt-dlp not found")
@@ -287,6 +299,7 @@ def fetch_url_video(
         output_template,
         format_selector,
         ffmpeg_location=plan.ffmpeg_location,
+        download_section=download_section,
     )
 
     try:
@@ -380,6 +393,7 @@ def fetch_url_video(
         intermediate_retained=False,
         warnings=warnings,
         stderr_digest=combined_digest,
+        download_section=download_section,
     )
 
 
@@ -419,6 +433,7 @@ def _download_command(
     format_selector: str,
     *,
     ffmpeg_location: str | None = None,
+    download_section: str | None = None,
 ) -> list[str]:
     command = [
         yt_dlp_path,
@@ -431,6 +446,8 @@ def _download_command(
     ]
     if ffmpeg_location:
         command.extend(["--ffmpeg-location", ffmpeg_location])
+    if download_section:
+        command.extend(["--download-sections", download_section])
     command.extend(
         [
             "--print",

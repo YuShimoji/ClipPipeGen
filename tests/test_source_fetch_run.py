@@ -96,7 +96,8 @@ def test_run_fetches_all_kinds_writes_planned_receipt_and_is_idempotent(tmp_path
     monkeypatch.chdir(tmp_path)
     ws = _workspace(tmp_path)
     calls: list = []
-    result = sfr.run_source_fetch(workspace=ws, options=sfr.FetchOptions(), cli_runner=_fake_cli(ws, calls))
+    options = sfr.FetchOptions(extra_args=cli.tool_args(None, None, None))
+    result = sfr.run_source_fetch(workspace=ws, options=options, cli_runner=_fake_cli(ws, calls))
     assert result["outcome"] == "complete"
     assert [c[0] for c in calls] == ["fetch-source-video", "fetch-source-audio", "fetch-source-subtitles"]
     video_argv = calls[0][1]

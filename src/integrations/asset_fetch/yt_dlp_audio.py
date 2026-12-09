@@ -87,6 +87,7 @@ class YtDlpAudioResult:
     ffmpeg_result: ffmpeg_audio.NormalizeResult
     stderr_digest: dict[str, Any]
     warnings: list[str]
+    download_section: str | None = None
 
 
 def audio_format() -> dict[str, Any]:
@@ -143,6 +144,7 @@ def build_plan(
     yt_dlp_path: str | Path | None = None,
     ffmpeg_path: str | Path | None = None,
     env: Mapping[str, str] | None = None,
+    download_section: str | None = None,
 ) -> YtDlpAudioPlan:
     """Build a dry-run-safe command plan without spawning subprocesses."""
     resolved_ytdlp, ytdlp_source = discover_yt_dlp(
@@ -161,6 +163,11 @@ def build_plan(
         "yt-dlp-audio dry-run does not call network or subprocesses",
         "downloaded intermediate media is temporary and retained=false",
     ]
+    if download_section:
+        warnings.append(
+            f"section fetch {download_section}: only that time range is downloaded "
+            "(cut exactly with --force-keyframes-at-cuts)"
+        )
     if resolved_ytdlp is None:
         warnings.append(
             f"yt-dlp not found via --yt-dlp-path, {YTDLP_ENV_VAR}, or PATH"
@@ -180,6 +187,7 @@ def build_plan(
         resolved_ytdlp,
         source_url,
         intermediate_template,
+        download_section=download_section,
     )
     return YtDlpAudioPlan(
         yt_dlp_path=resolved_ytdlp,
@@ -202,6 +210,7 @@ def fetch_url_audio(
     ffmpeg_path: str | Path | None = None,
     runner: Runner = subprocess.run,
     env: Mapping[str, str] | None = None,
+    download_section: str | None = None,
 ) -> YtDlpAudioResult:
     """Fetch one URL with yt-dlp and normalize it to source.wav."""
     _validate_source_url(source_url)
@@ -212,6 +221,7 @@ def fetch_url_audio(
         yt_dlp_path=yt_dlp_path,
         ffmpeg_path=ffmpeg_path,
         env=env,
+        download_section=download_section,
     )
     if plan.yt_dlp_path is None:
         raise YtDlpAudioError("yt-dlp not found")
@@ -224,7 +234,9 @@ def fetch_url_audio(
     with tempfile.TemporaryDirectory(prefix="clippipegen_ytdlp_audio_") as tmp:
         tmp_dir = Path(tmp)
         intermediate_template = str(tmp_dir / "source.%(ext)s")
-        command = _download_command(plan.yt_dlp_path, source_url, intermediate_template)
+        command = _download_command(
+            plan.yt_dlp_path, source_url, intermediate_template, download_section=download_section
+        )
         try:
             download_result = runner(
                 command,
@@ -287,6 +299,7 @@ def fetch_url_audio(
         ffmpeg_result=normalize_result,
         stderr_digest=combined_digest,
         warnings=warnings,
+        download_section=download_section,
     )
 
 
@@ -323,17 +336,21 @@ def _download_command(
     yt_dlp_path: str,
     source_url: str,
     output_template: str | Path,
+    *,
+    download_section: str | None = None,
 ) -> list[str]:
-    return [
+    command = [
         yt_dlp_path,
         "--no-playlist",
         "--no-progress",
         "-f",
         "bestaudio/best",
-        "-o",
-        str(output_template),
-        source_url,
     ]
+    if download_section:
+        # audio is re-encoded to WAV anyway, so cut exactly instead of at the previous keyframe
+        command.extend(["--download-sections", download_section, "--force-keyframes-at-cuts"])
+    command.extend(["-o", str(output_template), source_url])
+    return command
 
 
 def _select_intermediate_file(tmp_dir: Path) -> tuple[Path, list[str]]:

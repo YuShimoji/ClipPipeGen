@@ -46,11 +46,11 @@ class FetchOptions:
     material_ids: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_MATERIAL_IDS))
     language: str = "ja"
     prefer: str = "manual"
-    yt_dlp_path: str | None = None
-    ffmpeg_path: str | None = None
-    ffprobe_path: str | None = None
+    # per-kind argv the CLI layer adds (fetch mode, tool paths); keeps tool names out of pipeline
+    extra_args: dict[str, list[str]] = field(default_factory=dict)
     registered_by: str | None = None
     force: bool = False
+    section: str | None = None
 
 
 def check_readiness(workspace: Path) -> dict[str, Any]:
@@ -139,20 +139,13 @@ def build_cli_argv(kind: str, readiness: dict[str, Any], options: FetchOptions, 
         "--source-url",
         readiness["source_url"],
     ]
-    if kind == "video":
-        argv += ["--mode", "yt-dlp-video"]
-        if options.ffprobe_path:
-            argv += ["--ffprobe-path", options.ffprobe_path]
-    elif kind == "audio":
-        argv += ["--mode", "yt-dlp-audio"]
-        if options.ffmpeg_path:
-            argv += ["--ffmpeg-path", options.ffmpeg_path]
-    elif kind == "subtitles":
+    if kind == "subtitles":
         argv += ["--lang", options.language, "--prefer", options.prefer]
-    else:
+    elif kind not in ("video", "audio"):
         raise ValueError(f"unknown fetch kind: {kind}")
-    if options.yt_dlp_path:
-        argv += ["--yt-dlp-path", options.yt_dlp_path]
+    if options.section and kind in ("video", "audio"):
+        argv += ["--section", options.section]
+    argv += list(options.extra_args.get(kind, []))
     if options.registered_by:
         argv += ["--registered-by", options.registered_by]
     if options.force:

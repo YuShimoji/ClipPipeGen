@@ -38,6 +38,17 @@ def _cli_runner(subcommand: str, argv: list[str]) -> int:
         return commands[subcommand](argv)
 
 
+def tool_args(yt_dlp_path: str | None, ffmpeg_path: str | None, ffprobe_path: str | None) -> dict[str, list[str]]:
+    """Fetch mode and tool paths per kind (kept in the CLI layer, not in src/pipeline)."""
+
+    common = ["--yt-dlp-path", yt_dlp_path] if yt_dlp_path else []
+    return {
+        "video": ["--mode", "yt-dlp-video", *common, *(["--ffprobe-path", ffprobe_path] if ffprobe_path else [])],
+        "audio": ["--mode", "yt-dlp-audio", *common, *(["--ffmpeg-path", ffmpeg_path] if ffmpeg_path else [])],
+        "subtitles": list(common),
+    }
+
+
 def run(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="run-source-fetch",
@@ -66,6 +77,7 @@ def run(argv: list[str]) -> int:
         choices=("manual", "auto", "manual-only", "auto-only"),
         help="subtitle track preference (default manual)",
     )
+    parser.add_argument("--section", help="INT-02j: video/audio only START-END (subtitles stay full length)")
     parser.add_argument("--yt-dlp-path")
     parser.add_argument("--ffmpeg-path")
     parser.add_argument("--ffprobe-path")
@@ -112,11 +124,10 @@ def run(argv: list[str]) -> int:
         material_ids={kind: getattr(args, f"{kind}_material_id") for kind in KINDS},
         language=args.lang,
         prefer=args.prefer,
-        yt_dlp_path=args.yt_dlp_path,
-        ffmpeg_path=args.ffmpeg_path,
-        ffprobe_path=args.ffprobe_path,
+        extra_args=tool_args(args.yt_dlp_path, args.ffmpeg_path, args.ffprobe_path),
         registered_by=args.registered_by,
         force=args.force,
+        section=args.section,
     )
     try:
         result = run_source_fetch(
