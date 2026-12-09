@@ -113,10 +113,12 @@ def test_vad_flags_and_preflight_failures(tmp_path: Path):
     calls: list = []
     result = wc.transcribe_whisper_cpp(
         source_audio_path=audio, model_path=model, language="ja", whisper_cli=binary,
-        vad_model_path=vad, runner=_runner(WHISPER_JSON, calls),
+        vad_model_path=vad, initial_prompt="番長、団長、船長", runner=_runner(WHISPER_JSON, calls),
     )
     args = calls[0][0]
     assert args[args.index("-vm") + 1] == str(vad)
+    assert args[args.index("--prompt") + 1] == "番長、団長、船長"
+    assert result.params["initial_prompt"] == "番長、団長、船長"
     assert not any("no VAD model" in w for w in result.warnings)
 
     en_model = tmp_path / "models" / "ggml-base.en.bin"
@@ -172,3 +174,18 @@ def test_cli_engine_whisper_cpp_writes_valid_transcript(tmp_path: Path, monkeypa
          "--engine", "whisper-cpp", "--whisper-cli", str(binary)]
     ) == 1
     assert not (tmp_path / "t2.json").exists()
+
+
+def test_explicit_binary_path_is_not_replaced_by_other_installs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from src.integrations.bg_removal import rembg_adapter
+
+    other = tmp_path / "other" / "whisper-cli.exe"
+    other.parent.mkdir()
+    other.write_bytes(b"exe")
+    monkeypatch.setenv(wc.ENV_BINARY, str(other))
+    monkeypatch.setenv(rembg_adapter.ENV_BINARY, str(other))
+    assert wc.discover_whisper_cli(tmp_path / "missing.exe") is None
+    assert wc.discover_whisper_cli(other) == other
+    assert wc.discover_whisper_cli() == other
+    assert rembg_adapter.discover_rembg(tmp_path / "missing.exe") is None
+    assert rembg_adapter.discover_rembg() == other

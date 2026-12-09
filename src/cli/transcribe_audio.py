@@ -76,6 +76,10 @@ def run(argv: list[str]) -> int:
     )
     parser.add_argument("--vad-model", help="whisper-cpp only: Silero VAD ggml model path (optional)")
     parser.add_argument("--threads", type=int, help="whisper-cpp only: CPU threads (default min(8, cpu count))")
+    parser.add_argument(
+        "--initial-prompt",
+        help="whisper-cpp only: initial prompt text (names / terms the speakers use), passed as --prompt",
+    )
     parser.add_argument("--fixture-segments")
     parser.add_argument("--material-ledger")
     parser.add_argument("--material-id")
@@ -190,6 +194,7 @@ def _whisper_options(args: argparse.Namespace) -> dict[str, Any]:
         "whisper_cli": args.whisper_cli,
         "vad_model_path": Path(args.vad_model) if args.vad_model else None,
         "threads": args.threads,
+        "initial_prompt": args.initial_prompt,
     }
 
 

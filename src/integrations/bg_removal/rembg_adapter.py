@@ -38,9 +38,10 @@ def default_tools_dir() -> Path:
 
 
 def discover_rembg(explicit: str | Path | None = None) -> Path | None:
-    candidates: list[Path] = []
     if explicit:
-        candidates.append(Path(explicit))
+        # an explicit path is never silently replaced by another install
+        return Path(explicit) if Path(explicit).is_file() else None
+    candidates: list[Path] = []
     env_value = os.environ.get(ENV_BINARY)
     if env_value:
         candidates.append(Path(env_value))
@@ -49,8 +50,6 @@ def discover_rembg(explicit: str | Path | None = None) -> Path | None:
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    if explicit:
-        return None
     found = shutil.which("rembg")
     return Path(found) if found else None
 
