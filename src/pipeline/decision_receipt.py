@@ -70,9 +70,12 @@ _BUILTIN_KINDS: tuple[DecisionKind, ...] = (
     DecisionKind(
         kind="editorial",
         feature_id="ED-19",
-        description="Human editorial verdict on one exact candidate artifact.",
+        description=(
+            "Human editorial verdict on one exact candidate video (artifact) and the run "
+            "manifest that produced it (manifest); edit_pack / timeline bind when present."
+        ),
         verdicts=("accept", "bounded_repair", "reject"),
-        required_roles=("artifact",),
+        required_roles=("artifact", "manifest"),
         dimension_results=("pass", "needs_repair", "fail"),
         verdict_meanings={
             "accept": "the candidate proceeds as edited",
