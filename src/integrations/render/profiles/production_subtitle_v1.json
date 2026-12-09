@@ -40,9 +40,9 @@
   },
   "text": {
     "whitespace": "collapse_and_remove_around_japanese_punctuation",
-    "emoji_policy": "keep_monochrome",
+    "emoji_policy": "strip",
     "emoji_policy_options": ["keep_monochrome", "strip"],
-    "emoji_policy_decision": "pending_user_visual_review",
+    "emoji_policy_decision": "user_decided_strip_2026-12-09",
     "unsupported_non_emoji_glyph": "violation"
   }
 }
