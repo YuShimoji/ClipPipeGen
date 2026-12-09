@@ -196,6 +196,16 @@ JSON。配置は `episodes/<episode_id>/rights_manifest.json`。
 | `errors` | object[] | ✓ | failed 理由（status=failed 時に必須） |
 | `warnings` | object[] | ✓ | passed でも記録すべき注意点 |
 | `review_version` | string | ✓ | `compliance_check` readback ロジックのバージョン |
+| `content_sha256` | string (64 hex) | optional | 判定を記録した時点の manifest 本文の SHA-256。`compliance_check` と `updated_at` を除き、キー順を揃えた JSON（`sort_keys`・区切り `,` `:`・UTF-8）で計算する。`set-compliance` が書く |
+
+`content_sha256` と今の本文から、判定がどの内容に対するものかを readback する（`validate-rights` の `compliance_binding`、`status-episode` の review notes）。値で local CLI は止めない。
+
+| `compliance_binding.state` | 意味 |
+|---|---|
+| `not_applicable` | `status=pending`。判定がまだ無い |
+| `current` | 判定後に本文は変わっていない |
+| `stale` | 判定後に本文が変わった。review note `COMPLIANCE_BINDING_STALE` を出す。今の内容を確かめて `set-compliance` を再実行する |
+| `unbound` | `content_sha256` を持たない以前の記録 |
 
 `errors[]` / `warnings[]` の項目構造:
 
@@ -218,6 +228,8 @@ CR-01 validator が以下を強制する：
 4. `third_party_ip[].permitted == false` の項目は review note として扱い、`status=passed` をブロックしない
 5. `compliance_check.status == "passed"` には `checked_at` と `checked_by` が必須
 6. `prohibited_assets[]` は readback / warning 用であり、local CLI の hard gate にはしない
+7. `compliance_check.content_sha256` があれば 64 桁の小文字 hex であること。本文と一致しないこと（`stale`）は schema 違反ではなく review note
+8. 本文に schema 不備がある状態で status を記録した場合、記録は行い、`warnings[]` に `MANIFEST_SCHEMA_INVALID_AT_CHECK` を残す
 
 ## 後続バージョンの予定
 

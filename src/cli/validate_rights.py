@@ -8,6 +8,7 @@ import sys
 
 from src.pipeline.rights_manifest import (
     evaluate_compliance_auto_fail,
+    evaluate_compliance_binding,
     load_rights_manifest,
     validate_rights_manifest,
 )
@@ -29,6 +30,7 @@ def run(argv: list[str]) -> int:
     manifest = load_rights_manifest(args.rights_manifest)
     schema_issues = validate_rights_manifest(manifest)
     review_notes = evaluate_compliance_auto_fail(manifest)
+    binding = evaluate_compliance_binding(manifest)
 
     if args.format == "json":
         payload = {
@@ -36,6 +38,7 @@ def run(argv: list[str]) -> int:
             "review_notes": [i.to_dict() for i in review_notes],
             "schema_ok": not schema_issues,
             "compliance_passable": True,
+            "compliance_binding": binding,
         }
         json.dump(payload, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
@@ -53,5 +56,9 @@ def run(argv: list[str]) -> int:
                 print(f"  [{i.severity}] {i.code} @ {i.field}: {i.message}")
         else:
             print("rights review: no notes")
+        print(
+            f"compliance binding: {binding['state']} "
+            f"(status={binding['compliance_status']})"
+        )
 
     return 0 if not schema_issues else 1
