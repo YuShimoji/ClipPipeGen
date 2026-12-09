@@ -122,7 +122,7 @@ JSON。配置は `episodes/<episode_id>/material_ledger.json`、または projec
 | `receive-bg-removed-image --original-material-id <id> --file <png> --material-id <id> [--tool]` | 人や外部ツールが背景を抜いた PNG | `kind="character_image"`・`subkind="transparent_png"`（既定 `intended_uses=["thumbnail"]`）、`derivation_kind="background_removed"` |
 | `remove-background --original-material-id <id> --material-id <id> [--model isnet-anime] [--rembg-path]` | 台帳の画像を rembg で処理 | 上と同じ。`derived_from.rembg` に rembg の場所・モデル・ライセンス |
 
-透過 PNG は `alpha_readback` を残し、全面不透明は warning に留める。元素材の `source.kind` が `unverified` のときと rights が `passed` でないときも warning を出す（登録は止めない）。rembg は `isnet-anime` だけを許可し、非商用ライセンスの `bria-rmbg`（rembg の既定）は拒否する。rembg は初回にモデルを自動取得するため、許可リストへの追加はダウンロード承認と同じ扱いにする。モデル置き場は `U2NET_HOME`（未設定なら `%LOCALAPPDATA%/ClipPipeGen/tools/rembg/models`）。
+透過 PNG は `alpha_readback` を残し、全面不透明は warning に留める。元素材の `source.kind` が `unverified` のときと rights が `passed` でないときも warning を出す（登録は止めない）。rembg は `isnet-anime` だけを許可し、非商用ライセンスの `bria-rmbg`（rembg の既定）は拒否する。rembg は初回にモデルを自動取得するため、許可リストへの追加はダウンロード承認と同じ扱いにする。モデル置き場は `U2NET_HOME`（未設定なら `%LOCALAPPDATA%/ClipPipeGen/tools/rembg/models`）。実測（2026-12-09、rembg 2.0.90・isnet-anime・CPU）: 1920x1080 のアニメ調フレームで 77 秒、前景約 13%。isnet-anime は前景 alpha を 255 ではなく 250〜254 で出すので、`alpha_readback.opaque`（alpha=255 の画素数）は小さく出る。2.0.90 の `rembg i` の既定モデルは `bria-rmbg` なので、CLI は常に `-m` を明示する。
 
 ### `intended_uses` 候補
 

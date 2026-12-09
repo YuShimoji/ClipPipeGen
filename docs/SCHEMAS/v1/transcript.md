@@ -260,12 +260,14 @@ ED-10 adds `engine="subtitle_track"` for imported subtitle-track transcripts. Th
 | fake fixture | `fake` | any | implemented | （CLI で `--fixture-segments` を渡す） | ED-07 |
 | Vosk EN | `vosk` | `en` | implemented | `_tmp/stt_models/vosk-model-small-en-us-0.15` | ED-07b |
 | Vosk JP | `vosk` | `ja` | implemented | `_tmp/stt_models/vosk-model-small-ja-0.22` | JP-STT-01 |
-| whisper.cpp | `whisper_cpp`（CLI `--engine whisper-cpp`） | multilingual（`*.en.bin` は en のみ） | implemented（実モデル検証は導入承認待ち） | `%LOCALAPPDATA%/ClipPipeGen/tools/whisper.cpp/models/ggml-large-v3-turbo-q5_0.bin` | INT-05 |
+| whisper.cpp | `whisper_cpp`（CLI `--engine whisper-cpp`） | multilingual（`*.en.bin` は en のみ） | implemented（2026-12-09 実モデル検証済み） | `%LOCALAPPDATA%/ClipPipeGen/tools/whisper.cpp/models/ggml-large-v3-turbo-q5_0.bin` | INT-05 |
+| OpenAI Whisper | `whisper` | any | proposed | — | future |
 
 ### whisper.cpp（INT-05、2026-12-09）
 
-`transcribe-audio --engine whisper-cpp --model <ggml .bin> [--whisper-cli <path>] [--vad-model <silero ggml>] [--threads N]` は whisper.cpp の `whisper-cli` を subprocess で `-l <言語> -ojf -np` 実行し、全 JSON 出力の `transcription[].offsets`（ms）を segment に、token の `p` 平均（`[_` で始まる特殊 token を除く）を `confidence` にする。`whisper-cli` は `--whisper-cli`、環境変数 `CLIPPIPEGEN_WHISPER_CLI`、`%LOCALAPPDATA%/ClipPipeGen/tools/whisper.cpp/`、PATH の順に探す。binary・model・16 kHz 16-bit WAV のどれかが欠けると preflight 失敗で、他エンジンや fixture へは切り替えない。`stt.params` に model と binary の sha256、`install_receipt.json`（binary と同じか一つ上の階層。取得元 URL・release tag・sha256）、VAD の有無、繰り返し segment 数を残す。VAD なしと、直前と同じ文の連続（whisper の繰り返しループ疑い）は warning にする。
-| OpenAI Whisper | `whisper` | any | proposed | — | future |
+`transcribe-audio --engine whisper-cpp --model <ggml .bin> [--whisper-cli <path>] [--vad-model <silero ggml>] [--threads N] [--initial-prompt <固有名詞など>]` は whisper.cpp の `whisper-cli` を subprocess で `-l <言語> -ojf -np` 実行し、全 JSON 出力の `transcription[].offsets`（ms）を segment に、token の `p` 平均（`[_` で始まる特殊 token を除く）を `confidence` にする。`--initial-prompt` は whisper の `--prompt` に渡し、`stt.params.initial_prompt` に残す。`whisper-cli` は `--whisper-cli`（指定したパスが無ければ他を探さず preflight 失敗）、環境変数 `CLIPPIPEGEN_WHISPER_CLI`、`%LOCALAPPDATA%/ClipPipeGen/tools/whisper.cpp/`、PATH の順に探す。binary・model・16 kHz 16-bit WAV のどれかが欠けると preflight 失敗で、他エンジンや fixture へは切り替えない。`stt.params` に model と binary の sha256、`install_receipt.json`（binary と同じか一つ上の階層。取得元 URL・release tag・sha256）、VAD の有無、繰り返し segment 数を残す。VAD なしと、直前と同じ文の連続（whisper の繰り返しループ疑い）は warning にする。
+
+実測（2026-12-09、whisper.cpp b5907・`ggml-large-v3-turbo-q5_0.bin`・CPU 8 thread）: JP pilot（142 秒、ホロライブ切り抜き）を手動字幕トラックと比べた CER（NFKC 後に文字・数字だけ残し、連続する同一字幕イベントを 1 つにする、同じ区間）は Vosk small-ja 0.762、whisper VAD なし 0.510（繰り返し 8 件）、whisper＋Silero VAD 0.483（繰り返し 0 件）、処理時間は約 1.6 分。手動字幕は表示用の原稿で、話者の口癖（「です」→「ねち」等）・絵文字・画面演出文字を含むため、この CER は誤認識率の上限側の値になる。`--initial-prompt` にタレント名を入れると繰り返し 45 件・CER 0.699 に悪化したので既定では使わない。日本語の推奨は `--vad-model` 付き。
 
 ### Vosk JP smoke
 

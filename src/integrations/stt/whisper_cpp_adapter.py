@@ -52,11 +52,14 @@ def default_tools_dir() -> Path:
 
 
 def discover_whisper_cli(explicit: str | Path | None = None) -> Path | None:
-    """Find whisper-cli: explicit path, env var, default tools dir, then PATH."""
+    """Find whisper-cli: explicit path, env var, default tools dir, then PATH.
 
-    candidates: list[Path] = []
+    An explicit path is never silently replaced by another binary: missing means None.
+    """
+
     if explicit:
-        candidates.append(Path(explicit))
+        return Path(explicit) if Path(explicit).is_file() else None
+    candidates: list[Path] = []
     env_value = os.environ.get(ENV_BINARY)
     if env_value:
         candidates.append(Path(env_value))
@@ -67,8 +70,6 @@ def discover_whisper_cli(explicit: str | Path | None = None) -> Path | None:
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    if explicit:
-        return None
     for name in BINARY_NAMES:
         found = shutil.which(name)
         if found:
@@ -143,6 +144,7 @@ def build_command(
     language: str,
     threads: int | None = None,
     vad_model_path: Path | None = None,
+    initial_prompt: str | None = None,
 ) -> list[str]:
     command = [
         str(binary),
@@ -161,6 +163,8 @@ def build_command(
         command.extend(["-t", str(threads)])
     if vad_model_path is not None:
         command.extend(["--vad", "-vm", str(vad_model_path)])
+    if initial_prompt:
+        command.extend(["--prompt", initial_prompt])
     return command
 
 
@@ -172,6 +176,7 @@ def transcribe_whisper_cpp(
     whisper_cli: str | Path | None = None,
     vad_model_path: Path | None = None,
     threads: int | None = None,
+    initial_prompt: str | None = None,
     timeout_seconds: float | None = DEFAULT_TIMEOUT_SECONDS,
     runner: Runner = subprocess.run,
 ) -> WhisperCppResult:
@@ -199,6 +204,7 @@ def transcribe_whisper_cpp(
             language=language,
             threads=threads,
             vad_model_path=vad_model_path,
+            initial_prompt=initial_prompt,
         )
         try:
             completed = runner(
@@ -260,6 +266,7 @@ def transcribe_whisper_cpp(
             "install_receipt": receipt or None,
             "vad_model_path": _slash(vad_model_path) if vad_model_path else None,
             "threads": threads,
+            "initial_prompt": initial_prompt or None,
             "command_flags": [part for part in command[1:] if part.startswith("-")],
             "confidence": "mean token probability (-ojf p), special tokens excluded",
             "source_format": audio_info.to_dict(),
