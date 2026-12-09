@@ -94,6 +94,13 @@ def check_cut_context(
 
     new_pack = deepcopy(edit_pack)
     new_cuts = new_pack.get("cut_candidates") or []
+    # Selected cuts form one edit sequence: speech that sits right outside one
+    # selected cut but inside another selected cut is kept, not lost.
+    selected_ranges = [
+        (str(c.get("id")), float(c["start_seconds"]), float(c["end_seconds"]))
+        for c in new_cuts
+        if isinstance(c, dict) and c.get("id") in selected
+    ]
     counts = {"passed": 0, "needs_review": 0, "failed": 0}
     checked = 0
     skipped = 0
@@ -113,6 +120,11 @@ def check_cut_context(
             segment_index,
             boundary_tolerance_seconds=boundary_tolerance_seconds,
             adjacent_window_seconds=adjacent_window_seconds,
+            sequence_ranges=(
+                [r for r in selected_ranges if r[0] != cut.get("id")]
+                if cut.get("id") in selected
+                else []
+            ),
         )
         cut["context_check"] = {
             "status": status,
@@ -182,6 +194,7 @@ def _evaluate_cut(
     *,
     boundary_tolerance_seconds: float,
     adjacent_window_seconds: float,
+    sequence_ranges: list[tuple[str, float, float]] | None = None,
 ) -> tuple[str, list[str]]:
     failed: list[str] = []
     review: list[str] = []
@@ -224,20 +237,34 @@ def _evaluate_cut(
         gap = float(first["start_seconds"]) - float(previous["end_seconds"])
         if 0 <= gap <= adjacent_window_seconds:
             speaker_note = _speaker_note(previous, first)
-            review.append(
+            message = (
                 f"previous segment {previous['id']} ends {gap:.2f}s before cut context starts"
                 f"{speaker_note}"
             )
+            kept_in = _kept_in_sequence(
+                previous, sequence_ranges or [], boundary_tolerance_seconds
+            )
+            if kept_in:
+                notes.append(f"{message}; kept in selected cut {kept_in} (pause trimmed)")
+            else:
+                review.append(message)
 
     if last_index + 1 < len(segments):
         following = segments[last_index + 1]
         gap = float(following["start_seconds"]) - float(last["end_seconds"])
         if 0 <= gap <= adjacent_window_seconds:
             speaker_note = _speaker_note(last, following)
-            review.append(
+            message = (
                 f"next segment {following['id']} starts {gap:.2f}s after cut context ends"
                 f"{speaker_note}"
             )
+            kept_in = _kept_in_sequence(
+                following, sequence_ranges or [], boundary_tolerance_seconds
+            )
+            if kept_in:
+                notes.append(f"{message}; kept in selected cut {kept_in} (pause trimmed)")
+            else:
+                review.append(message)
 
     if failed:
         return "failed", failed + review + notes
@@ -303,6 +330,19 @@ def _covered_segments(
             "source_segment_ids missing; context derived from overlapping transcript segments"
         )
     return covered, notes, review, failed
+
+
+def _kept_in_sequence(
+    segment: dict[str, Any],
+    sequence_ranges: list[tuple[str, float, float]],
+    tolerance_seconds: float,
+) -> str | None:
+    """Return the selected cut id that keeps (almost) all of this segment."""
+    length = float(segment["end_seconds"]) - float(segment["start_seconds"])
+    for cut_id, start, end in sequence_ranges:
+        if _overlap_seconds(segment, start, end) >= max(0.0, length - tolerance_seconds):
+            return cut_id
+    return None
 
 
 def _overlap_seconds(segment: dict[str, Any], start_seconds: float, end_seconds: float) -> float:
