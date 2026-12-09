@@ -37,6 +37,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 - 完成の定義（D5、本人回答 2026-12-09）: 元動画→素材→rights 記録→編集→字幕→render→サムネ→YouTube **private** upload と receipt が 1 episode で通る状態。proposed 機能は計画提示後に本人が承認した分だけ approved にして実装する。
 - 進行中（2026-12-09〜）: 完成に必要な 11 系統を 7 セッション（rights-publish / source-transcript / editorial-forms / subtitle-render / thumbnail / episode-gui / platform-health）で評価・計画・実装中。各セッションは自分のワークツリーとブランチで作業し、本書・REGISTRY・AGENTS・CLAUDE・AUTOMATION_BOUNDARY・INVARIANTS は調整役だけが書く。Recordinator 親 Task `f33a4df6-15e6-592e-bfec-789691aab0f6`。
 - 第 1 周（12/09）: 7 系統の評価と既存機能の修正 13 commit を main `d14a661` に統合（全件 695 passed、PYTHONUTF8=1）。本人が proposed を一括承認（投稿一式 PB-01〜04・INT-01、判定記録の統合 SH-11＋kind=editorial ED-19／production_render OUT-16／rights_acceptance CR-02、本番字幕 ED-21・本番 render OUT-15、episode_pack SH-02・GUI 工程導線 SH-03d、字幕取得 INT-02i・背景切り抜き INT-03/04・whisper.cpp INT-05・EWS-06、render 共通化 SH-12・縮減 SH-13、TH-02 採用、台帳整理、任意補助 ED-20・CR-03・ED-09b・SH-07b・INT-02j・MS-01b）。OUT-03・OUT-04・OUT-05・ED-14〜16 は proposed のまま。台帳への反映と整理は platform-health に一時委任。ブランチの main 取り込みは本人の委任で調整役が検証後に行う。
+- 第 2 周（12/09）: 承認分の実装を main `da6ea64` に統合（PYTHONUTF8=1 で全件 867 passed。既定の cp932 では `test_text_measure` 1 件が落ちる既知の環境依存で platform-health が修正中）。入ったもの: SH-11 共通 recorder（`record-decision`/`verify-decision`）、PB-01〜04・INT-01・CR-03（stdlib で private upload まで、dry-run 確認済み）、ED-21・OUT-15・OUT-16・SH-12・SH-13（本番字幕 profile と production render、OUT-13 全 6 cut を本番 profile で render し validation passed）、ED-19・ED-20、SH-02・SH-03d・SH-07b（GUI のボタンだけで episode 作成から判定記録・episode_pack まで 12 手順を確認）、INT-02i・INT-05・EWS-06・INT-03/04・INT-02j・MS-01b・ED-09b（ダウンロードを要する実測は未実施）。台帳は FEATURE_HISTORY.md へ完了行を移し 22KB。
 
 ## 判断待ち
 
@@ -47,8 +48,9 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 ## 次の一手
 
-- Claude（調整役）: 第 2 周の返却を照合し、検証して main へ取り込む。最初に SH-11 共通 recorder（episode-gui）を取り込み、editorial-forms・subtitle-render・rights-publish へ配る。
-- 本人（完成までに要る操作）: Google Cloud で OAuth クライアント作成と認可、実 YMM4 テンプレの用意と書き出し、本番字幕の見た目確認（絵文字の扱い）、各判定（編集・本番 render・rights acceptance）、private upload の実行指示。
+- Claude（調整役）: rights-publish の結合作業（CR-02 を実 verify_decision へ、本番 render receipt とサムネ readback を publish_draft へ接続、fixture で upload --dry-run ready=true）と platform-health の台帳・cp932 修正を受けて main へ取り込む。
+- 本人（完成までに要る操作）: (1) source-transcript セッションのダウンロード確認に答える（yt-dlp 更新・whisper.cpp と 574MB モデル・rembg と isnet-anime）、(2) 絵文字の比較 proof を見て keep_monochrome / strip を決める、(3) 次 episode の source を選ぶ、(4) NLMYTGen の場所を伝え、YMM4 でサムネ base テンプレを作って書き出す、(5) Google Cloud で OAuth クライアント作成と `youtube-auth` の同意、(6) 編集・本番 render・rights の各判定、(7) private upload の実行指示。
+- 保留（proposed のまま）: OUT-03 visibility 更新（完成条件外）、OUT-04 完全自動サムネ合成・OUT-05 .ymmp ゼロ生成（thumbnail は不承認・保留を推奨。YMM4 手動書き出し＋TH-02 で足りる）、ED-14〜16。
 - 未解決: S2 v1-002 が reject 済みかは本人の記憶に無く、EDITORIAL_FORM_VARIANTS.md（reject 済みと記載）と本書（判定待ち）が食い違う。editorial-forms が出所を調査中。
 - 本人: Recordinator の「回答待ち」で D1・D4 に答える（D5 は 12/09 にチャットで回答済み）。D1 を選ぶ。A なら Thank で S2 package の transfer ZIP と receipt を作り、この端末へ渡す（手順は [docs/PRIVATE_ARTIFACT_TRANSFER.md](docs/PRIVATE_ARTIFACT_TRANSFER.md)）。
 - Claude: D1 の後、verify・manifest・tree digest・MP4 SHA・ffprobe を確かめて review UI を起動する。終了条件: 本人の判定が exact artifact に記録される。
