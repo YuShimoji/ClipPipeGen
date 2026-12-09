@@ -49,7 +49,8 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 ## 次の一手
 
 - Claude（調整役）: rights-publish の結合作業（CR-02 を実 verify_decision へ、本番 render receipt とサムネ readback を publish_draft へ接続、fixture で upload --dry-run ready=true）と platform-health の台帳・cp932 修正を受けて main へ取り込む。
-- 本人（完成までに要る操作）: (1) source-transcript セッションのダウンロード確認に答える（yt-dlp 更新・whisper.cpp と 574MB モデル・rembg と isnet-anime）、(2) 絵文字の比較 proof を見て keep_monochrome / strip を決める、(3) 次 episode の source を選ぶ、(4) NLMYTGen の場所を伝え、YMM4 でサムネ base テンプレを作って書き出す、(5) Google Cloud で OAuth クライアント作成と `youtube-auth` の同意、(6) 編集・本番 render・rights の各判定、(7) private upload の実行指示。
+- 本人（完成までに要る操作）: (1) source-transcript セッションのダウンロード確認に答える（yt-dlp 更新・whisper.cpp と 574MB モデル・rembg と isnet-anime）、(3) 次 episode の source を選ぶ、(4) NLMYTGen の場所を伝え、YMM4 でサムネ base テンプレを作って書き出す、(5) Google Cloud で OAuth クライアント作成と `youtube-auth` の同意、(6) 編集・本番 render・rights の各判定、(7) private upload の実行指示。
+- 決定（12/09 本人）: 本番字幕の絵文字は strip（消す）。subtitle-render が profile に反映して再 render 中。
 - 保留（proposed のまま）: OUT-03 visibility 更新（完成条件外）、OUT-04 完全自動サムネ合成・OUT-05 .ymmp ゼロ生成（thumbnail は不承認・保留を推奨。YMM4 手動書き出し＋TH-02 で足りる）、ED-14〜16。
 - 未解決: S2 v1-002 が reject 済みかは本人の記憶に無く、EDITORIAL_FORM_VARIANTS.md（reject 済みと記載）と本書（判定待ち）が食い違う。editorial-forms が出所を調査中。
 - 本人: Recordinator の「回答待ち」で D1・D4 に答える（D5 は 12/09 にチャットで回答済み）。D1 を選ぶ。A なら Thank で S2 package の transfer ZIP と receipt を作り、この端末へ渡す（手順は [docs/PRIVATE_ARTIFACT_TRANSFER.md](docs/PRIVATE_ARTIFACT_TRANSFER.md)）。
