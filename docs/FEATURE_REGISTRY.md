@@ -108,7 +108,7 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
 | SH-03d | GUI 工程導線 | in_progress | Episode タブの stage 行に Run（確認 dialog→実行→結果→status 更新）、逐次出力と中止。samples から source→subtitles→render まで GUI だけで進む。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `14e0a58`）、残: GUI の実運用確認 |
-| SH-13 | selector と overlay の縮減 | in_progress | 到達しない段階文書生成器（約 13,300 行）の削除。先に `select_subtitle_preset`・`_write_ass` の golden 試験を追加。根拠: 本人回答 2026-12-09。一部実装（main da6ea64、commit `9be8bff`）: 到達しない段階生成器を削除し golden で固定。残: overlay の旧 profile 分岐（約 2,000 行）の縮減 |
+| SH-13 | selector と overlay の縮減 | done | 到達しない段階文書生成器（約 13,300 行）の削除。先に `select_subtitle_preset`・`_write_ass` の golden 試験を追加。根拠: 本人回答 2026-12-09。一部実装（main da6ea64、commit `9be8bff`）: 到達しない段階生成器を削除し golden で固定。overlay の旧 profile 分岐（ed10p/r/y/z）も golden で固定してから削除（main b3ec109、commit `30b7e8d`・`0e0ffd3`）。成果物の存在判定が cwd に依存していた不具合も修正（`5283e08`） |
 | SH-09 | Docs Wiki Dashboard v1.5 | removed | docs_dashboard 機能を撤去した（本人判断「外して整理する」、2026-11-10）。 |
 
 ## 未実装 / 必要時に再起票
