@@ -4,7 +4,7 @@
 
 ## スコープ境界
 
-- **本リポは ClipPipeGen のみを扱う**。NLMYTGen を含む他リポのファイルは読まない・書かない。
+- **本リポは ClipPipeGen のみを扱う**。NLMYTGen を含む他リポの中身は読まない・書かない（存在の確認と場所の解決は可。詳細は `.claude/CLAUDE.md`）。
 - ユーザーが cross-project 作業を明示した場合のみ、その明示範囲だけ扱う。
 - 再利用は **CLI subprocess 経由のみ**。NLMYTGen のソースコードを直接 import しない、コピーしない。
 

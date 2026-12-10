@@ -50,7 +50,7 @@ Python/CLI may own reviewable generated output for diagnostic and representative
 
 ## NLMYTGen との関係
 
-- **NLMYTGen のファイルは読まない・書かない・編集しない**。
+- **NLMYTGen のファイルの中身は読まない・書かない・編集しない**。存在の確認と場所の解決（`BridgeConfig.load()` の自動解決）は可で、場所が分からないことを理由に本人へ質問して止まらない。
 - 再利用は CLI subprocess 経由のみ：`patch-thumbnail-template` / `audit-thumbnail-template` / 字幕表示幅計測。
 - shared package 化は先回しでやらない。CLI bridge で運用感を見てから判断する。
 - NLMYTGen 側の E-01（YouTube投稿）への依存を作らない。本リポ独自の `src/integrations/youtube/` を持つ。NLMYTGen 側で E-01 が successor-lane で起票されるかは本リポの判断対象外。
