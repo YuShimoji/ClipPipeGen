@@ -146,7 +146,7 @@ def audit_thumbnail_template(
     """NLMYTGen audit-thumbnail-template (JSON output)."""
     return call_nlmytgen(
         "audit-thumbnail-template",
-        [str(ymmp_path), "--format", "json"],
+        [str(Path(ymmp_path).resolve()), "--format", "json"],
         config=config,
         expect_json=True,
     )  # type: ignore[return-value]
@@ -175,7 +175,7 @@ def patch_thumbnail_template(
         encoding="utf-8",
     )
 
-    args = [str(ymmp_path), "--patch", str(patch_file.resolve()), "--format", "json"]
+    args = [str(Path(ymmp_path).resolve()), "--patch", str(patch_file.resolve()), "--format", "json"]
     if output_path:
         args.extend(["-o", str(Path(output_path).resolve())])
     if dry_run:
