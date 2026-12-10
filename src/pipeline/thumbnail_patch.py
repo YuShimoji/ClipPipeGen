@@ -345,6 +345,14 @@ def _extract_readback(patch_response: dict[str, Any], slot: dict[str, Any]) -> b
 
     NLMYTGen の出力構造に強く依存しないよう、不明なら None を返す。
     """
+    sid = slot["slot_id"]
+    # 実 NLMYTGen: readback.checks[] = {slot, field, expected, actual, success}
+    rb = patch_response.get("readback")
+    checks = rb.get("checks") if isinstance(rb, dict) else None
+    if isinstance(checks, list):
+        mine = [c for c in checks if isinstance(c, dict) and c.get("slot") == sid]
+        if mine:
+            return all(bool(c.get("success")) for c in mine)
     file_readback = patch_response.get("file_readback")
     if not isinstance(file_readback, list):
         # text/image_changes 等のフィールドだけ見える場合は照合できないので保守的に None

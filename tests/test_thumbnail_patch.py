@@ -347,3 +347,26 @@ def test_input_validator_rejects_bad_slot_id(tmp_path: Path):
     }
     issues = tp.validate_thumbnail_patch_input(payload)
     assert any(i.code == "THUMB_SLOT_ID_INVALID" for i in issues)
+
+
+def test_extract_readback_reads_real_nlmytgen_checks_shape():
+    resp = {
+        "readback": {
+            "checks": [
+                {"slot": "thumb.text.title", "field": "text", "success": True},
+                {"slot": "thumb.image.character", "field": "file_path", "success": False},
+            ]
+        }
+    }
+    assert tp._extract_readback(resp, {"slot_id": "thumb.text.title"}) is True
+    assert tp._extract_readback(resp, {"slot_id": "thumb.image.character"}) is False
+    assert tp._extract_readback(resp, {"slot_id": "thumb.text.other"}) is None
+
+
+def test_bridge_passes_absolute_ymmp_path(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(
+        bridge, "call_nlmytgen", lambda sub, args, **kw: seen.setdefault("args", args) and {}
+    )
+    bridge.audit_thumbnail_template("rel/t.ymmp")
+    assert Path(seen["args"][0]).is_absolute()

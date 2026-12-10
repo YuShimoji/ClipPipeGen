@@ -2,6 +2,15 @@
 
 `patch-thumbnail` で slot 差し替え可能な base template `.ymmp` を YMM4 で authoring する手順。現時点では GUI/CLI に template authoring 機能がないため、本ドキュメントは YMM4 での実務手順をまとめる。
 
+## 本人に残る作業（最短）
+
+NLMYTGen の場所と bridge 設定、`audit-thumbnail` / `patch-thumbnail` / `finalize-thumbnail` の実行は Claude 側で済ませる。本人は次の 2 つだけ。
+
+1. **base.ymmp を作る**: 下の手順 1〜7 で作り、`samples/episode_example/templates/thumbnail/base.ymmp` に保存して Claude に伝える（必須 slot は `thumb.text.title` / `thumb.text.subtitle` / `thumb.image.character`。sample の入力に合わせた最小構成）。
+2. **patch 後の画像を書き出す**: Claude が `samples/episode_example/_out/thumbnail_patched.ymmp` を作ったら YMM4 で開き、現在のフレームを静止画（PNG 推奨）として `thumbnail_raw.png` に書き出して Claude に伝える。YMM4 の書き出しメニュー名は版により異なる（未確認）。
+
+その後 Claude が `finalize-thumbnail` で 1280x720・2MB 未満へ整える。見た目の受け入れ判定は本人。
+
 ## 前提
 
 - YMM4 がインストールされ、起動できる
@@ -92,18 +101,18 @@ python -m src.cli.main audit-thumbnail \
   --format json
 ```
 
-期待出力（slot 数とそれぞれの kind/id が並ぶ JSON）：
+期待出力（実 NLMYTGen で確認済みの形。slot ごとに `slot` / `slot_type` / `slot_id` が並ぶ JSON）：
 
 ```json
 {
-  "slot_count": 4,
+  "success": true,
+  "status": "ok",
+  "slot_count": 3,
   "slots": [
-    {"kind": "image", "id": "background", ...},
-    {"kind": "image", "id": "character", ...},
-    {"kind": "text",  "id": "title", ...},
-    {"kind": "text",  "id": "subtitle", ...}
-  ],
-  "errors": []
+    {"slot": "thumb.text.title", "slot_type": "text", "slot_id": "title", ...},
+    {"slot": "thumb.image.character", "slot_type": "image", "slot_id": "character", ...},
+    {"slot": "thumb.text.subtitle", "slot_type": "text", "slot_id": "subtitle", ...}
+  ]
 }
 ```
 
