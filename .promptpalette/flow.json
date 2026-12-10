@@ -2,30 +2,71 @@
   "schemaVersion": 1,
   "project": { "name": "ClipPipeGen", "remote": "github.com/yushimoji/clippipegen" },
   "prompts": [
-    { "id": "resume-roadmap", "name": "再開しロードマップ", "body": "リモートから最新の状態を取得して、開発再開可能な状態に整備してください。その後、プラン作成前の分析を行なってください。まず現状までの整理をして、今後どのように進めていくかロードマップ策定をしてください。機能別に何が実装されていないかなど包括的に報告してください。その他、留意事項や判断ポイントなどあれば解説してください。選択肢などあれば優先度付与しつつ提示してください。", "owner": "agent" },
-    { "id": "next-goal", "name": "現状と次区間の設計", "body": "リモート反映分およびこの端末上での進捗を分析して、現状報告と次の開発区間のゴール設計をしてください。", "owner": "agent" },
-    { "id": "proceed-recommended", "name": "推奨で進める", "body": "推奨対応で進めてください。", "owner": "agent" },
-    { "id": "push-handoff", "name": "反映して引継ぎ", "body": "変更あれば、現状で全てリモートに反映して引き継げる状態にしてください。", "owner": "agent" }
+    { "id": "next-goal", "name": "現状と次区間設計", "body": "README.md・CONTINUATION.md・docs/INVARIANTS.md・docs/AUTOMATION_BOUNDARY.md と最新の進捗を照合し、7系統の現状、未回答判断（D1・D4 等）、ボトルネック、次の開発区間のゴールと優先順位を整理してください。", "owner": "agent" },
+    { "id": "system-slice", "name": "系統で承認機能実装", "body": "対象系統の専用 worktree（worktree/system-*）で承認済み機能を区切りまで実装し、PYTHONUTF8=1 で関連 pytest または GUI smoke を通してください。NLMYTGen の中身は読み書きせず、存在確認・場所解決・CLI subprocess 経由のみとしてください。", "owner": "agent" },
+    { "id": "verify-integrate", "name": "検証しmainへ統合", "body": "系統 worktree の差分を検証し、$env:PYTHONUTF8='1'; python -m pytest -q と GUI 変更時は npm run smoke を実行してください。通過後に調整役として main へ統合し、FEATURE_REGISTRY.md・FEATURE_HISTORY.md・CONTINUATION.md を同期してください。", "owner": "agent" },
+    { "id": "prepare-episode", "name": "素材取得と文字起こし", "body": "対象 episode の status-episode を確認し、fetch-source・transcribe-audio・update-rights-manifest で素材・文字起こし・権利記録を揃えてください。rights の値は読み戻しのみとし、人の承認欄は代筆しないでください。", "owner": "agent" },
+    { "id": "render-proof", "name": "編集・字幕・描画", "body": "対象 episode について generate-cuts・build-cut-selection-packet・generate-subtitles を進め、render-tiny-proof または render-production と verify-production-render で確認用動画を書き出してください。", "owner": "agent" },
+    { "id": "open-review", "name": "確認面を案内する", "body": "対象 episode が review_ready か review_blocked_missing_artifacts かを判定し、OPERATOR_REVIEW_UX.md の順で不足・機械解析・人の確認対象をまとめてください。確認可能なら open-current-proof.ps1 または GUI Episode タブの開き方を案内してください。", "owner": "agent" },
+    { "id": "transfer-artifacts", "name": "端末間で実体移送", "body": "Git 除外の episodes/ 実体を端末間で移送するため、SH-10 の build-private-artifact-transfer・restore_private_artifact_transfer.ps1・verify-private-artifact-transfer の手順と SHA-256 照合結果を整理してください。", "owner": "agent" },
+    { "id": "record-decision", "name": "判定receiptを記録", "body": "私の判定内容を受け取り、SH-11 の record-decision または record-evidence-linked-comparison-decision で対象 SHA-256 に束縛した receipt を記録し、verify-decision で読み戻してください。未回答の人間判定欄は代筆しないでください。", "owner": "agent" },
+    { "id": "thumbnail-and-dryrun", "name": "サムネと投稿下書き", "body": "YMM4 書き出し後の finalize-thumbnail / patch-thumbnail、build-publish-draft、rights と production_render の receipt 確認、youtube-auth --status、upload-youtube --dry-run まで進めて結果を報告してください。実アップロードは実行せず止めてください。", "owner": "agent" },
+    { "id": "private-upload", "name": "private投稿を実行", "body": "権利・描画・dry-run の確認済み条件をもとに、YouTube の private upload を実行し、返却された receipt と完了条件の達成状況を読み戻して報告してください。", "owner": "agent" },
+    { "id": "proceed-recommended", "name": "推奨対応で進める", "body": "推奨対応で進めてください。", "owner": "agent" }
   ],
   "loops": [
     {
       "id": "dev",
-      "name": "開発",
+      "name": "開発・統合",
       "entry": "resume",
       "steps": [
-        { "id": "resume", "name": "再開・工程設計", "prompts": ["resume-roadmap", "next-goal"],
-          "next": [{ "to": "build", "when": "推奨で進む", "prompts": ["proceed-recommended"] }] },
-        { "id": "build", "name": "実装・制作", "prompts": ["proceed-recommended"],
+        { "id": "resume", "name": "再開・設計", "prompts": ["global:atomic-20261203-sync-resume", "next-goal"],
           "next": [
-            { "to": "review", "when": "成果物あり" },
-            { "to": "ship", "when": "文書・整理のみ" }
+            { "to": "system-work", "when": "系統で実装", "prompts": ["system-slice", "proceed-recommended"] },
+            { "to": "integrate", "when": "差分を統合", "prompts": ["verify-integrate"] },
+            { "to": "episode/review", "when": "episode確認", "prompts": ["open-review"] }
           ] },
-        { "id": "review", "name": "人の確認", "prompts": [],
+        { "id": "system-work", "name": "系統実装", "prompts": ["system-slice", "global:atomic-20261203-recommended-slice"],
           "next": [
-            { "to": "ship", "when": "判定を記録" },
-            { "to": "build", "when": "直す点あり" }
+            { "to": "integrate", "when": "実装完了", "prompts": ["verify-integrate"] },
+            { "to": "episode/review", "when": "実物確認あり", "prompts": ["open-review"] }
           ] },
-        { "id": "ship", "name": "反映・引継ぎ", "prompts": ["push-handoff", "global:reflect-remote"], "next": [{ "to": "resume" }] }
+        { "id": "integrate", "name": "検証・統合", "prompts": ["verify-integrate"],
+          "next": [
+            { "to": "ship", "when": "テスト通過" },
+            { "to": "system-work", "when": "修正あり", "prompts": ["proceed-recommended"] }
+          ] },
+        { "id": "ship", "name": "反映・記録", "prompts": ["global:atomic-20261203-record-canonical", "global:atomic-20261203-push-remote-done"],
+          "next": [
+            { "to": "resume" },
+            { "to": "episode/source", "when": "制作へ進む", "prompts": ["prepare-episode"] }
+          ] }
+      ]
+    },
+    {
+      "id": "episode",
+      "name": "制作・投稿",
+      "entry": "source",
+      "steps": [
+        { "id": "source", "name": "素材・権利", "prompts": ["prepare-episode"],
+          "next": [{ "to": "edit-render", "when": "素材準備済" }] },
+        { "id": "edit-render", "name": "編集・描画", "prompts": ["render-proof"],
+          "next": [{ "to": "review", "when": "描画完了" }] },
+        { "id": "review", "name": "人の確認", "prompts": ["open-review", "transfer-artifacts"],
+          "next": [
+            { "to": "decide", "when": "判定あり", "prompts": ["record-decision"] },
+            { "to": "edit-render", "when": "作り直し", "prompts": ["render-proof"] }
+          ] },
+        { "id": "decide", "name": "判定記録", "prompts": ["record-decision"],
+          "next": [
+            { "to": "publish", "when": "承認済", "prompts": ["thumbnail-and-dryrun"] },
+            { "to": "edit-render", "when": "差し戻し", "prompts": ["render-proof"] }
+          ] },
+        { "id": "publish", "name": "サムネ・投稿", "prompts": ["thumbnail-and-dryrun", "private-upload"],
+          "next": [
+            { "to": "dev/ship", "when": "receipt完了", "prompts": ["global:atomic-20261203-record-canonical"] },
+            { "to": "review", "when": "再確認", "prompts": ["open-review"] }
+          ] }
       ]
     }
   ]
