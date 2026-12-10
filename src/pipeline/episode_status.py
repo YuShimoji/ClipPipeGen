@@ -153,16 +153,18 @@ def _bridge_config_status(config_path: str | Path) -> dict[str, Any]:
         "exists": path.exists(),
         "ready": False,
     }
-    if not path.exists():
-        out["message"] = "config/nlmytgen_path.json is missing"
-        return out
     try:
-        bridge.BridgeConfig.load(path)
+        cfg = bridge.BridgeConfig.load(path)
     except bridge.BridgeConfigError as exc:
         out["message"] = str(exc)
         return out
     out["ready"] = True
-    out["message"] = "NLMYTGen bridge config looks ready"
+    out["root_source"] = cfg.root_source
+    out["message"] = (
+        "NLMYTGen bridge config looks ready"
+        if path.exists()
+        else f"NLMYTGen auto-resolved ({cfg.root_source}): {cfg.nlmytgen_root}"
+    )
     return out
 
 

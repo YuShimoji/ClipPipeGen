@@ -370,3 +370,61 @@ def test_bridge_passes_absolute_ymmp_path(monkeypatch, tmp_path):
     )
     bridge.audit_thumbnail_template("rel/t.ymmp")
     assert Path(seen["args"][0]).is_absolute()
+
+
+# --- 設定ファイル無し時の NLMYTGen 場所の自動解決 ---------------------------------
+
+
+def _fake_nlmytgen(root: Path) -> Path:
+    (root / "src" / "cli").mkdir(parents=True)
+    (root / "src" / "cli" / "main.py").write_text("", encoding="utf-8")
+    return root
+
+
+def test_bridge_discovers_env_root_without_config(tmp_path, monkeypatch):
+    root = _fake_nlmytgen(tmp_path / "env_root")
+    monkeypatch.chdir(tmp_path)  # config/nlmytgen_path.json が存在しない
+    monkeypatch.setenv(bridge.ENV_ROOT, str(root))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "nohome"))
+    cfg = bridge.BridgeConfig.load()
+    assert cfg.nlmytgen_root == root
+    assert cfg.root_source == f"env:{bridge.ENV_ROOT}"
+    assert not (tmp_path / "config").exists()  # 設定は書かない
+
+
+def test_bridge_discovers_home_root_without_config(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    _fake_nlmytgen(home / "NLMYTGen")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(bridge.ENV_ROOT, raising=False)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    cfg = bridge.BridgeConfig.load()
+    assert cfg.root_source == "home:~/NLMYTGen"
+    assert cfg.nlmytgen_root == home / "NLMYTGen"
+
+
+def test_bridge_discovery_lists_candidates_when_not_found(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(bridge.ENV_ROOT, str(tmp_path / "nope"))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "nohome"))
+    with pytest.raises(bridge.BridgeConfigError) as ei:
+        bridge.BridgeConfig.load()
+    msg = str(ei.value)
+    assert "nope" in msg and "nohome" in msg and "src/cli/main.py" in msg
+
+
+def test_audit_thumbnail_cli_loads_config_without_file(tmp_path, monkeypatch, capsys):
+    root = _fake_nlmytgen(tmp_path / "root")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(bridge.ENV_ROOT, str(root))
+    seen = {}
+
+    def fake_audit(path, *, config=None):
+        seen["cfg"] = config
+        return {"slots": [], "errors": []}
+
+    monkeypatch.setattr(bridge, "audit_thumbnail_template", fake_audit)
+    from src.cli import audit_thumbnail
+
+    assert audit_thumbnail.run(["--base-template", "x.ymmp"]) == 0
+    assert seen["cfg"].nlmytgen_root == root
