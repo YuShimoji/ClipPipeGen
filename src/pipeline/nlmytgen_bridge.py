@@ -9,6 +9,7 @@ NLMYTGen は別リポ。本リポは CLI subprocess 経由でのみ再利用す�
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -17,6 +18,22 @@ from typing import Any
 
 
 CONFIG_PATH_DEFAULT = "config/nlmytgen_path.json"
+ENV_ROOT = "NLMYTGEN_ROOT"
+_MAIN_REL = ("src", "cli", "main.py")
+
+
+def nlmytgen_root_candidates() -> list[tuple[str, Path]]:
+    """設定ファイルが無いときに探す場所（存在確認のみ。NLMYTGen の中身は読まない）。"""
+    out: list[tuple[str, Path]] = []
+    env_value = os.environ.get(ENV_ROOT)
+    if env_value:
+        out.append((f"env:{ENV_ROOT}", Path(env_value)))
+    out.append(("home:~/NLMYTGen", Path.home() / "NLMYTGen"))
+    return out
+
+
+def _is_nlmytgen_root(root: Path) -> bool:
+    return root.joinpath(*_MAIN_REL).is_file()
 
 
 class BridgeConfigError(Exception):
@@ -37,15 +54,17 @@ class BridgeExecutionError(Exception):
 class BridgeConfig:
     nlmytgen_root: Path
     python_executable: str
+    # readback: "config:<path>" / "env:NLMYTGEN_ROOT" / "home:~/NLMYTGen"
+    root_source: str = "unspecified"
 
     @classmethod
     def load(cls, config_path: str | Path = CONFIG_PATH_DEFAULT) -> "BridgeConfig":
         p = Path(config_path)
         if not p.exists():
-            raise BridgeConfigError(
-                f"NLMYTGen bridge config not found: {p}. "
-                f"Copy config/nlmytgen_path.json.example to {p} and adjust paths."
-            )
+            if str(config_path) != CONFIG_PATH_DEFAULT:
+                # 明示指定された設定ファイルが無い場合は自動探索で置き換えない
+                raise BridgeConfigError(f"NLMYTGen bridge config not found: {p}")
+            return cls._discover()
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
@@ -72,7 +91,21 @@ class BridgeConfig:
                 f"python_executable {python_exe!r} not found on PATH or as absolute path"
             )
 
-        return cls(nlmytgen_root=root, python_executable=python_exe)
+        return cls(nlmytgen_root=root, python_executable=python_exe, root_source=f"config:{p}")
+
+    @classmethod
+    def _discover(cls) -> "BridgeConfig":
+        """設定ファイル無し: 既知の候補のうち src/cli/main.py があるものを採用する（設定は書かない）。"""
+        candidates = nlmytgen_root_candidates()
+        for source, root in candidates:
+            if _is_nlmytgen_root(root):
+                return cls(nlmytgen_root=root, python_executable="python", root_source=source)
+        searched = "; ".join(f"{src}={root}" for src, root in candidates)
+        raise BridgeConfigError(
+            f"NLMYTGen not found: {CONFIG_PATH_DEFAULT} is missing and no candidate has "
+            f"src/cli/main.py (searched: {searched}). "
+            f"Set {ENV_ROOT} or copy config/nlmytgen_path.json.example to {CONFIG_PATH_DEFAULT}."
+        )
 
 
 def _resolve_executable(name: str, search_root: Path) -> str | None:
