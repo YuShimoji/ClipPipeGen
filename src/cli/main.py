@@ -80,6 +80,12 @@ Subcommands:
 
 from __future__ import annotations
 
+# legacy-video-d-storage
+import sys as _video_sys
+from pathlib import Path as _VideoPath
+_video_sys.path.insert(0, str(_VideoPath(__file__).resolve().parents[2]))
+import _video_storage
+
 import sys
 from typing import Callable
 
