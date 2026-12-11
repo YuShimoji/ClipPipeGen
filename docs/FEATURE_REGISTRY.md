@@ -16,7 +16,7 @@ Current evidence: `docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md` and `clip
 | ID | Stage | State | Benchmark family and gate |
 |---|---|---|---|
 | ED-13（horizon 表。台帳行は上の現スライス表の ED-13） | evidence-linked comparison explainer | in_progress | すばるかエレンか / みこちかスバルか / みこちかGACKTかローランドか。current proofは二source一例、human verdict pending |
-| ED-14 | synchronized multi-participant camera director | proposed | ホロナルド / 7 Days to Die / Minecraft。source/rights availability未確認のstaged scenario |
+| ED-14 | synchronized multi-participant camera director | in_progress | 同一イベントの参加者ごとの視点アーカイブを音声で時刻同期し、場面ごとに視点を切り替える編集案と exact artifact を作る。受入: 本人の編集判定（record-decision kind=editorial）が exact MP4 に記録される。実装: `sync-multicam`（onset 強度の相互相関、複数窓の一致で aligned）と `build-multicam-director`（event 時刻の plan → 視点ラベル付き MP4、run_manifest の final_video と timeline_ir で ED-19 に接続）、合成素材の試験 pass。残り: 実素材（第一候補ホロ7DTDハード DAY1 の 3 視点）の取得と同期・編集案・本人判定。根拠: 本人回答 2026-12-12 |
 | ED-15 | event-centered reaction compiler | proposed | ホロライブラジコン企画 / カードショップシミュレーター高額カード反応 / ドラゴンボール名場面反応。source/rights availability未確認のstaged scenario |
 | ED-16 | held-out genre variation proof | proposed | comparison / multi-camera / reactionからheld-outを選び過適合を検証。ED-13〜15のreview evidenceが必要 |
 
@@ -290,3 +290,4 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 - 2026-12-09: `ED-10h` を `approved` → `done`。`ED-10ah` の同 ID 2 行を `ED-10ah` / `ED-10ah2` に分離。ED-13 は現スライス表と horizon 表の別表であり重複ではないため、horizon 側に注記のみ
 - 2026-12-09: 本人が proposed を承認（本人回答 2026-12-09）。`approved`: CR-02・CR-03・MS-01b・ED-09b・ED-19・ED-20・ED-21・PB-01〜04・INT-01・INT-02i・INT-02j・INT-03・INT-04・INT-05・EWS-06・OUT-15・OUT-16・SH-02・SH-03d・SH-07b・SH-11・SH-12・SH-13。`in_progress`: TH-02。`proposed` のまま: OUT-03（完成条件外）・OUT-04・OUT-05・ED-14〜16・ED-05b
 - 2026-12-09: 第 2 周の実装が main da6ea64 に入った。`done`: SH-11・SH-02・SH-07b・ED-19・ED-20・EWS-06・INT-03・INT-02j・MS-01b・ED-09b・SH-12。`in_progress`（本人の実運用確認が残る）: PB-01〜04・INT-01・CR-03・INT-02i・INT-05・INT-04・ED-21・OUT-15・OUT-16・SH-03d・TH-02。`in_progress`（実装一部）: SH-13（overlay 旧 profile 分岐が残る）
+- 2026-12-12: `ED-14` を `proposed` → `approved`。根拠: 本人回答 2026-12-12（D5=制作形式の検証、チャットで「承認して着手」）

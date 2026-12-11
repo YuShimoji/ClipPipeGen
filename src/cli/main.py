@@ -53,6 +53,8 @@ Subcommands:
     build-human-preview-session SH-08: alias for the single human preview session bundle.
     build-external-source-registry HUB-01: local RSS/manual fixtures -> source registry.
     build-evidence-linked-comparison S2: evidence-linked explainer comparison package.
+    sync-multicam                    ED-14: offsets between participants' recordings of one event.
+    build-multicam-director          ED-14: multi-camera edit rendered from an event-time plan.
     build-selected-cut-proof OUT-03: one real-local selected-cut playable review proof.
     build-editorial-sequence OUT-04: one real-local ordered multi-cut editorial sequence.
     build-vertical-short-candidate OUT-05: one accepted-timeline internal 1080x1920 candidate.
@@ -107,6 +109,7 @@ from typing import Callable
 
 from . import episode_pack, record_decision
 from . import render_production
+from . import sync_multicam
 from . import verify_production_render
 from . import (
     add_cut_candidate,
@@ -128,6 +131,7 @@ from . import (
     build_editorial_video_candidate,
     build_common_context_probe,
     build_evidence_linked_comparison,
+    build_multicam_director,
     build_persona_led_stream_digest,
     build_vertical_short_candidate,
     build_chapter_revision_board,
@@ -259,6 +263,8 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "build-editorial-video-candidate": build_editorial_video_candidate.run,
     "build-common-context-probe": build_common_context_probe.run,
     "build-evidence-linked-comparison": build_evidence_linked_comparison.run,
+    "sync-multicam": sync_multicam.run,
+    "build-multicam-director": build_multicam_director.run,
     "record-evidence-linked-comparison-decision": (
         record_evidence_linked_comparison_decision.run
     ),

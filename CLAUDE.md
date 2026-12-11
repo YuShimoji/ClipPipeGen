@@ -85,6 +85,6 @@
 - YouTube OAuth + upload + thumbnail 設定 + visibility 更新（INT-01 / PB-01..04 / OUT-03）
 - episode_pack 統合 manifest（SH-02）
 - 音声合成（OUT-02）・完全自動サムネ合成（OUT-04）・`.ymmp` ゼロ生成（OUT-05）
-- 制作形式の検証（ED-14〜ED-16）
+- 制作形式の検証（ED-14 は実装中。ED-15・ED-16 は未着手）
 
 cut 候補（ED-02）・文脈チェック（ED-03）・字幕案（ED-04）・NLE export（ED-06）・素材取得（INT-02）・診断レンダリング（OUT-01 系）は実装済み。状態の正本は REGISTRY で、この一覧は要約。未実装は実装対象として登録する。未実装イコール禁止ではない。

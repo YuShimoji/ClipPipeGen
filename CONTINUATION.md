@@ -44,7 +44,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 | ID | 問い | 選択肢 | 選ぶと変わること | 止まっている作業 | Recordinator Q |
 |---|---|---|---|---|---|
-| ED-14 | ED-14（多人数カメラ）を approved にするか | 計画を見て承認 / 保留 | 承認なら source・rights の確認から実装へ進む | ED-14 の実装 | 計画提示後に起票 |
+| ED-14-DL | ED-14 の素材を取得してよいか（ホロ7DTDハード DAY1 の 3 視点 × 2 区間、ぼたん時刻 48:00–58:00 と 92:00–102:00、1080p 計約 2GB、`episodes/` 配下） | 取得する / 区間や画質を変える | 取得すれば実素材で sync-multicam と試作 render へ進む | ED-14 の実素材検証 | チャットで提示（12/12） |
 
 回答済み（2026-12-12、Recordinator `01M9AJ341FCCTZ8Y638J4R3W89`）: D1=A（Thank から transfer。本人の Thank 作業待ち）、D4=A（削除。12/12 実施）、D5=制作形式の検証を続ける。
 
@@ -54,7 +54,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 1. 本人: Thank で S2 package の transfer ZIP と receipt を作り、この端末へ渡す（D1=A、手順は [docs/PRIVATE_ARTIFACT_TRANSFER.md](docs/PRIVATE_ARTIFACT_TRANSFER.md)）。
 2. Claude: 受け取ったら verify・manifest・tree digest・MP4 SHA・ffprobe を確かめて review UI を起動する。終了条件: 本人の判定が exact artifact に記録される（reject 済みかの記憶が無い件もここで確定する）。
-3. Claude: ED-14 の source（ホロナルド／7 Days to Die／Minecraft）と rights の情報を確かめ、計画を出す。本人が承認したら approved にして実装する。ED-15・ED-16 は ED-14 の review evidence の後。
+3. Claude: ED-14（12/12 本人承認で approved）を実装する。第一候補 source はホロ7DTDハード DAY1（2025-07-17 22:01 開始）のおかゆ・スバル・ぼたんチーム 3 視点（`WiN5kGF7W0s`・`j5v7PkuDlmc`・`AM2QS0RVGvQ`、各約 3.3 時間、公開アーカイブ）。音声で時刻を合わせ、場面ごとに視点を切り替える。ED-15・ED-16 は ED-14 の review evidence の後。
 4. 本人（任意）: 次 episode の source 選定、文字起こし精度の測り方（INT-05）。
 
 - 保留（作品の accept まで）: 本人の (1) YMM4 サムネ base テンプレ（NLMYTGen の場所は解決済み）、(2) OAuth クライアント作成と `youtube-auth`、(3) rights acceptance（scope=private_upload）、(4) private upload の指示。技術側の PB-01〜04・INT-01・CR-02 は fixture の dry-run まで main に入っている。

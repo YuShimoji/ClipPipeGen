@@ -85,7 +85,7 @@ acceptanceを継承しない。
 | stage | purpose | benchmark family | state |
 |---|---|---|---|
 | ED-13 evidence-linked comparison explainer | quoteとsupportをexact rangeへ戻せる比較 | すばるかエレンか / みこちかスバルか / みこちかGACKTかローランドか | current artifactは二source一例、human verdict pending |
-| ED-14 synchronized multi-participant camera director | 同一eventの参加者cameraを時刻同期 | ホロナルド / 7 Days to Die / Minecraft | proposed staged scenario |
+| ED-14 synchronized multi-participant camera director | 同一eventの参加者cameraを時刻同期 | ホロ7DTDハード DAY1（3 視点）/ Minecraft | in_progress（2026-12-12 approved、実装は FEATURE_REGISTRY） |
 | ED-15 event-centered reaction compiler | 一つのeventへ複数reactionを集約 | ホロライブラジコン企画 / カードショップシミュレーター高額カード反応 / ドラゴンボール名場面反応 | proposed staged scenario |
 | ED-16 held-out genre variation proof | 別genreで過適合を検出 | comparison / multi-camera / reactionからheld-outを選定 | proposed、ED-13〜15のreview evidenceが必要 |
 
