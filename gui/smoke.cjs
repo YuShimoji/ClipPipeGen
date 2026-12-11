@@ -1,3 +1,6 @@
+// legacy-video-d-storage
+const videoDStorage = require('../_video_storage.cjs');
+if (process.versions.electron) videoDStorage.configureElectron(require('electron').app, require('electron').dialog);
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
