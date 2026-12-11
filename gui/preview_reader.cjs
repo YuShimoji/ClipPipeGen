@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 function createPreviewReader(repoRoot) {
-  const root = path.resolve(repoRoot);
+  const root = require('../_video_storage.cjs').canonicalPath(path.resolve(repoRoot));
   const maxCandidateCount = 5;
 
   function normalizeInputPath(inputPath) {
@@ -20,7 +20,7 @@ function createPreviewReader(repoRoot) {
   function resolveRepoPath(inputPath) {
     const normalizedPath = normalizeInputPath(inputPath);
     if (!normalizedPath) return root;
-    return path.resolve(root, normalizedPath);
+    return require('../_video_storage.cjs').canonicalPath(path.resolve(root, normalizedPath));
   }
 
   function isInsideRepo(fullPath) {

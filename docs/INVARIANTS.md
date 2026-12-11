@@ -84,3 +84,10 @@ Python/CLI may own reviewable generated output for diagnostic and representative
 形式: `根拠: <源1> [+ <源2>]`
 許容源: canonical docs 参照 / FEATURE ID / DECISION LOG 行。
 禁止源: 「経験的に」「一般に」「安全上」など verifiable でない抽象文言。
+
+## 保存先と旧パスの維持
+
+- Windowsの素材・生成物・制御できるtemp/cacheは `D:\VideoStudio\output` 配下へ保存する。旧Cチェックアウトは `D:\VideoStudio\output\legacy-workspaces\ClipPipeGen` を指す互換ジャンクションとして維持し、実フォルダに置き換えない。
+- Python/Nodeの旧入口は `_video_storage.py` / `_video_storage.cjs` を読み、リンク解決後の書込み先を検査する。Cの入力は読めるが、実体がCにある保存先は生成前に拒否する。GUIは旧C絶対パスの参照を維持し、保存ダイアログはDを初期位置にする。
+- nativeツールを手動起動するセッションでは `video-storage-env.ps1` を先に読み、キャッシュもDへ向ける。別worktreeを作る場合もD上に配置し、同じ入口の制約を継承する。
+- 根拠: 本人のD移行・C出力防止依頼。移行と照合の実績は `D:\VideoStudio\output\legacy-storage-migration-20261020\ClipPipeGen.json`。
