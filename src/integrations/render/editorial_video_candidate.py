@@ -2905,7 +2905,8 @@ def _validated_run_journal_dir(
 ) -> Path:
     output = output_dir.resolve(strict=False)
     expected = _run_journal_dir(output)
-    raw_requested = requested if requested is not None else expected
+    from _video_storage import canonical_legacy_path
+    raw_requested = canonical_legacy_path(requested) if requested is not None else expected
     if ".." in raw_requested.parts:
         raise EditorialVideoCandidateError(
             "run journal aliases are forbidden", stage="source_resolution"
