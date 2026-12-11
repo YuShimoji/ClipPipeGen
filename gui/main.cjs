@@ -1,10 +1,13 @@
+// legacy-video-d-storage
+const videoDStorage = require('../_video_storage.cjs');
+if (process.versions.electron) videoDStorage.configureElectron(require('electron').app, require('electron').dialog);
 const { app, BrowserWindow, ipcMain } = require("electron");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const argsBuilders = require("./args.cjs");
 const { createPreviewReader } = require("./preview_reader.cjs");
 
-const repoRoot = path.resolve(__dirname, "..");
+const repoRoot = videoDStorage.compatibilityRoot(path.resolve(__dirname, ".."));
 const smokeMode = process.argv.includes("--smoke");
 const previewReader = createPreviewReader(repoRoot);
 
