@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from src.integrations.render.multicam_director import MulticamDirectorError, sync_multicam
+from src.pipeline.multicam_sync import SyncThresholds
 
 
 def run(argv: list[str]) -> int:
@@ -23,7 +24,19 @@ def run(argv: list[str]) -> int:
     parser.add_argument("--ffmpeg")
     parser.add_argument("--ffprobe")
     parser.add_argument("--format", choices=("text", "json"), default="text")
+    parser.add_argument(
+        "--max-spread-seconds",
+        type=float,
+        default=SyncThresholds.max_spread_seconds,
+        help=(
+            "largest spread between accepted window offsets still reported as aligned. "
+            "Voice-chat collabs measure two values (who is speaking decides the direction "
+            "of the chat delay), so their spread is about twice the one-way delay."
+        ),
+    )
     args = parser.parse_args(argv)
+    if args.max_spread_seconds <= 0:
+        parser.error("--max-spread-seconds must be positive")
     try:
         result = sync_multicam(
             sources_path=args.sources,
@@ -31,6 +44,7 @@ def run(argv: list[str]) -> int:
             ffmpeg_path=args.ffmpeg,
             ffprobe_path=args.ffprobe,
             base_dir=Path.cwd(),
+            thresholds=SyncThresholds(max_spread_seconds=args.max_spread_seconds),
         )
     except MulticamDirectorError as exc:
         print(f"sync-multicam failed at {exc.stage}: {exc}", file=sys.stderr)

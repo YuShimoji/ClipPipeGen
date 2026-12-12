@@ -139,3 +139,20 @@ def test_window_starts_reject_short_recordings():
     with pytest.raises(ms.MulticamSyncError):
         ms.window_starts(100.0, 120.0, 3, guard=5.0)
     assert ms.window_starts(300.0, 30.0, 3, guard=15.0) == [15.0, 135.0, 255.0]
+
+
+def test_voice_chat_bimodal_windows_need_a_wider_spread_and_report_the_midrange():
+    def window(offset):
+        return {"reference_start_seconds": 0.0, "offset_seconds": offset,
+                "coarse_peak": 0.4, "fine_peak": 0.3, "margin": 3.0}
+
+    offsets = [0.46, 0.20, 0.20, 0.42]
+    strict = ms.summarize_windows([window(o) for o in offsets], ms.SyncThresholds())
+    assert strict["status"] == "inconsistent"
+    wide = ms.summarize_windows(
+        [window(o) for o in offsets], ms.SyncThresholds(max_spread_seconds=0.3)
+    )
+    assert wide["status"] == "aligned"
+    assert wide["offset_seconds"] == 0.31
+    assert wide["midrange_offset_seconds"] == 0.33
+    assert wide["spread_seconds"] == 0.26

@@ -53,6 +53,11 @@ def test_cli_dry_run_reports_section_and_rejects_wrong_mode(tmp_path, monkeypatc
     out = capsys.readouterr().out
     assert rc == 0
     assert "*90.000-120.000" in out
+    # a section fetch asks for HLS first (YouTube stalls ffmpeg reading a DASH file)
+    payload = json.loads(out[out.index("{"):out.rindex("}") + 1])
+    assert payload["format_selector"] == yt_dlp_video.SECTION_FORMAT_SELECTOR
+    assert payload["format_selector"].startswith("bv*[protocol^=m3u8]")
+    assert payload["format_selector"].endswith(yt_dlp_video.DEFAULT_FORMAT_SELECTOR)
     assert fetch_source_audio.run(
         ["--episode-id", "ep_sec", "--material-id", "a", "--mode", "fake",
          "--source-url", "https://example.test/v", "--section", "0-10"]

@@ -16,7 +16,7 @@ Current evidence: `docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md` and `clip
 | ID | Stage | State | Benchmark family and gate |
 |---|---|---|---|
 | ED-13（horizon 表。台帳行は上の現スライス表の ED-13） | evidence-linked comparison explainer | in_progress | すばるかエレンか / みこちかスバルか / みこちかGACKTかローランドか。current proofは二source一例、human verdict pending |
-| ED-14 | synchronized multi-participant camera director | in_progress | 同一イベントの参加者ごとの視点アーカイブを音声で時刻同期し、場面ごとに視点を切り替える編集案と exact artifact を作る。受入: 本人の編集判定（record-decision kind=editorial）が exact MP4 に記録される。実装: `sync-multicam`（onset 強度の相互相関、複数窓の一致で aligned）と `build-multicam-director`（event 時刻の plan → 視点ラベル付き MP4、run_manifest の final_video と timeline_ir で ED-19 に接続）、合成素材の試験 pass。残り: 実素材（第一候補ホロ7DTDハード DAY1 の 3 視点）の取得と同期・編集案・本人判定。根拠: 本人回答 2026-12-12 |
+| ED-14 | synchronized multi-participant camera director | in_progress | 同一イベントの参加者ごとの視点アーカイブを音声で時刻同期し、場面ごとに視点を切り替える編集案と exact artifact を作る。受入: 本人の編集判定（record-decision kind=editorial）が exact MP4 に記録される。実装: `sync-multicam`（onset 強度の相互相関、複数窓の一致で aligned）と `build-multicam-director`（event 時刻の plan → 視点ラベル付き MP4、run_manifest の final_video と timeline_ir で ED-19 に接続）、合成素材の試験 pass。実素材（12/12）: ホロ7DTDハード DAY1 の 3 視点 × 600 秒で w2 が aligned（ボイスチャットの片道遅れで窓のずれが 2 群に分かれるため `--max-spread-seconds 0.30`）、試作 `clip-ed14-holo7dtd-day1-multicam-v1-001` を render。区間取得は HLS 優先に直した（INT-02j）。残り: 本人判定、話の流れで切替点を選ぶ版。根拠: 本人回答 2026-12-12 |
 | ED-15 | event-centered reaction compiler | proposed | ホロライブラジコン企画 / カードショップシミュレーター高額カード反応 / ドラゴンボール名場面反応。source/rights availability未確認のstaged scenario |
 | ED-16 | held-out genre variation proof | proposed | comparison / multi-camera / reactionからheld-outを選び過適合を検証。ED-13〜15のreview evidenceが必要 |
 

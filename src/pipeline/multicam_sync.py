@@ -240,6 +240,7 @@ def summarize_windows(
     slope = _linear_slope([(w["reference_start_seconds"], w["offset_seconds"]) for w in accepted])
     summary.update(
         offset_seconds=round(median, 3),
+        midrange_offset_seconds=round((offsets[0] + offsets[-1]) / 2, 3),
         spread_seconds=round(spread, 3),
         drift_seconds_per_hour=round(slope * 3600, 3),
         status="aligned" if spread <= thresholds.max_spread_seconds else "inconsistent",

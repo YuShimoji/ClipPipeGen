@@ -43,6 +43,22 @@ DEFAULT_FORMAT_SELECTOR = (
     "/bv*+ba"
     "/b"
 )
+# Section fetches (--download-sections) are handed to ffmpeg, which reads the
+# whole-file DASH URL with one long HTTP request. YouTube stalls that request
+# (2026-12-12: a 60 s section of a 3 h archive wrote 0 bytes in 5 min), while the
+# HLS variants of the same streams are fetched segment by segment (the same 60 s
+# took 9 s). So a section fetch asks for HLS first and keeps the default as the
+# fallback for sites and videos that offer no HLS.
+SECTION_FORMAT_SELECTOR = (
+    "bv*[protocol^=m3u8][vcodec^=avc1][height<=1080]+ba[protocol^=m3u8]/"
+    + DEFAULT_FORMAT_SELECTOR
+)
+
+
+def default_format_selector(download_section: str | None) -> str:
+    """The -f expression to use when the caller did not choose one."""
+
+    return SECTION_FORMAT_SELECTOR if download_section else DEFAULT_FORMAT_SELECTOR
 MERGE_OUTPUT_FORMAT = "mp4/mkv"
 OUTPUT_BASENAME = "source_video"
 OUTPUT_TEMPLATE_SUFFIX = "source_video.%(ext)s"

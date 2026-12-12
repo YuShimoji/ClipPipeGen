@@ -46,12 +46,14 @@ def run(argv: list[str]) -> int:
     parser.add_argument("--yt-dlp-path")
     parser.add_argument(
         "--format-selector",
-        default=yt_dlp_video.DEFAULT_FORMAT_SELECTOR,
+        default=None,
         help=(
             "yt-dlp -f expression used in --mode yt-dlp-video; defaults to "
             f"{yt_dlp_video.DEFAULT_FORMAT_SELECTOR} (separate video+audio "
             "streams remuxed by yt-dlp into "
-            f"{yt_dlp_video.MERGE_OUTPUT_FORMAT}; stream copy only)"
+            f"{yt_dlp_video.MERGE_OUTPUT_FORMAT}; stream copy only). With --section "
+            "the default asks for HLS streams first, because YouTube stalls "
+            "ffmpeg's single-request read of a DASH file"
         ),
     )
     parser.add_argument(
@@ -76,6 +78,8 @@ def run(argv: list[str]) -> int:
     except SectionError as exc:
         print(f"fetch-source-video argument error: {exc}", file=sys.stderr)
         return 2
+    if args.format_selector is None:
+        args.format_selector = yt_dlp_video.default_format_selector(section_spec)
 
     paths = _paths(
         Path(args.root),
