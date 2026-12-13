@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "project": { "name": "ClipPipeGen", "remote": "github.com/yushimoji/clippipegen" },
   "prompts": [
+    { "id": "reference-video-decisions", "name": "市場と参考動画の観察", "body": "$wayfinder\n既存の判断地図を引き継ぎ、「市場と参考動画の観察をどの制作判断に戻すか」を進めてください。\n前回決定したAを起点とし、なめたけさんのチャンネル動画を最終区切りの目標とします。\nなめたけさんを含む複数のチャンネルを市場調査し、実動画を音声込みで通し視聴してください。映像、音声、字幕、間、構成、サムネイル、タイトルの相互関係を観察し、元配信の素材に由来する面白さと編集によって生まれる面白さを区別してください。\n既存の開発計画や実装を再評価し、観察結果をリソース探索、素材取得、選定、編集、試写、改善にどう反映するか、判断ごとに根拠と推奨案を提示してください。調査が必要な論点は調査チケットに切り出し、実装にはまだ進まないでください。合意した内容は判断地図とRecordinatorに反映してください。", "owner": "agent" },
     { "id": "next-goal", "name": "現状と次区間設計", "body": "README.md・CONTINUATION.md・docs/INVARIANTS.md・docs/AUTOMATION_BOUNDARY.md と最新の進捗を照合し、7系統の現状、未回答判断（D1・D4 等）、ボトルネック、次の開発区間のゴールと優先順位を整理してください。", "owner": "agent" },
     { "id": "system-slice", "name": "系統で承認機能実装", "body": "対象系統の専用 worktree（worktree/system-*）で承認済み機能を区切りまで実装し、PYTHONUTF8=1 で関連 pytest または GUI smoke を通してください。NLMYTGen の中身は読み書きせず、存在確認・場所解決・CLI subprocess 経由のみとしてください。", "owner": "agent" },
     { "id": "verify-integrate", "name": "検証しmainへ統合", "body": "系統 worktree の差分を検証し、$env:PYTHONUTF8='1'; python -m pytest -q と GUI 変更時は npm run smoke を実行してください。通過後に調整役として main へ統合し、FEATURE_REGISTRY.md・FEATURE_HISTORY.md・CONTINUATION.md を同期してください。", "owner": "agent" },
@@ -20,7 +21,7 @@
       "name": "開発・統合",
       "entry": "resume",
       "steps": [
-        { "id": "resume", "name": "再開・設計", "prompts": ["global:atomic-20261203-sync-resume", "next-goal"],
+        { "id": "resume", "name": "再開・設計", "prompts": ["global:atomic-20261203-sync-resume", "next-goal", "reference-video-decisions"],
           "next": [
             { "to": "system-work", "when": "系統で実装", "prompts": ["system-slice", "proceed-recommended"] },
             { "to": "integrate", "when": "差分を統合", "prompts": ["verify-integrate"] },
