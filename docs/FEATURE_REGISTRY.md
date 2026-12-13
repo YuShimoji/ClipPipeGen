@@ -2,6 +2,8 @@
 
 ## Current slice registration
 
+開発順は[第1段階の通常GUI計画](GUI_MVP_SCOPE.md)を参照。最初の単位はSH-03d・SH-02・SH-11を使った採用版と試写対象の照合。計画単位は機能の承認・完了を意味しない。以下の形式検証は独立して扱う。
+
 | ID | Feature | State | Observable acceptance |
 |---|---|---|---|
 | **SH-10** | Private artifact transfer | done | `build-private-artifact-transfer` creates one immutable ignored ZIP and adjacent SHA-256 receipt from explicit `episodes/` payloads; the builder rereads every archived member before publishing the pair. `verify-private-artifact-transfer` binds receipt/manifest/payload identities, rejects unsafe or unmanifested paths and case collisions, and restores only missing files after full preflight. Exact existing files are reused and mismatches fail closed without overwrite. Transport does not grant rights, production, public, monetized, publishing, or upload acceptance and does not write to Drive. |

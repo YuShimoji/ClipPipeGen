@@ -32,9 +32,11 @@
 詳細: [docs/INVARIANTS.md](docs/INVARIANTS.md) / [docs/AUTOMATION_BOUNDARY.md](docs/AUTOMATION_BOUNDARY.md)
 
 
-## 現在のスライス
+## 開発の入口
 
-ED-13（S2 evidence-linked comparison）。2026-07-18 と 07-25 の大空スバル通常配信を同時二画面で比較する 3 beat / 63.5 秒の説明動画 `clip-s2-subaru-evidence-linked-comparison-v1-002`（MP4 SHA `a959dc50…c72d00f`）。機械検証は source host で合格済み、人間の編集判定は未記録。review package は ignored の `episodes/` にあり Git では移らないため、判定の前に package の復元が要る。判定は `record-evidence-linked-comparison-decision` で exact artifact に記録する。rights・production・public・upload は未承認。
+[第1段階の開発計画と通常GUIの機能契約](docs/GUI_MVP_SCOPE.md)に、配信探索から一場面の編集、全編試写、追加取得・間の修正と再出力までの操作と検証条件をまとめている。着手位置と独立した本人判定待ちは[現在地](CONTINUATION.md)を参照。
+
+ED-13（S2 evidence-linked comparison）は大空スバル通常配信の同時二画面比較。判定対象は `clip-s2-subaru-evidence-linked-comparison-v1-002`（MP4 SHA `a959dc50…c72d00f`）。review package は Git 対象外のため、別端末では実体を照合し、不足時に復元する。判定は `record-evidence-linked-comparison-decision` で対象版に記録する。
 
 詳細: [docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md](docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md) / [docs/FIRST_SLICE.md](docs/FIRST_SLICE.md)
 

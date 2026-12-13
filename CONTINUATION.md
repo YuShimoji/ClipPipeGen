@@ -3,9 +3,9 @@ id: continuation
 title: Continuation - ClipPipeGen
 type: resume_surface
 status: active
-last_touched: 2026-12-12
-current_slice: ED-13
-phase: p2_human_review_s2_and_ed14_real_source
+last_touched: 2026-12-14
+current_slice: episode_revision_plan
+phase: stage_one_planned
 active_branch: main
 active_artifact: clip-s2-subaru-evidence-linked-comparison-v1-002
 artifact_output_sha256: a959dc50a0b1b36d37644195fab9105403afdbc7e5f60dfc42ca90c70c72d00f
@@ -16,17 +16,17 @@ rights_approval: not_granted
 production_acceptance: false
 public_use: false
 upload_attempted: false
-next_action: record_s2_and_ed14_human_verdicts
+next_action: bind_selected_media_to_review_output_on_development_request
 ---
 
 # CONTINUATION — ClipPipeGen
 
-最終確認: 2026-12-12（Recordinator で D1=A・D4=A・D5=制作形式の検証に本人回答。中身を優先する順へ並べ替えた）
+最終確認 2026-12-14。[第1段階の計画Task](recordinator://task/c0d1d0af-cdcb-57ec-95b7-e18f65059812)で[本人決定の開発順](recordinator://task/aa5f218d-63ff-5bdf-bb4f-73325fc9bd34)を反映。計画まで。冒頭の成果物・承認欄は引き続きS2を指す。
 
 ## 目標と完成条件
 
 VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ・投稿の4レーンの半自動化）。成功定義 v1 は [CLAUDE.md](CLAUDE.md)、現スライスの詳細は [docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md](docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md)。
-再始動の完成条件: P0 で main を 1 本の基準にし、P1〜P2 で S2（`clip-s2-subaru-evidence-linked-comparison-v1-002`）の人間判定を `record-evidence-linked-comparison-decision` で記録する。そのあと P3 で制作形式の検証（ED-14〜16）へ進む（D5、本人回答 2026-12-12）。プロジェクト全体の完成条件は、1 episode が YouTube private upload と receipt まで通ること（本人回答 2026-12-09。D5 とは別の設問）。投稿へ進むのは、本人の編集判定が accept の作品ができてから。
+[第1段階の計画と通常GUI契約](docs/GUI_MVP_SCOPE.md)を開発の入口とする。出演者を知り当日の配信を見逃した人へ、発端・反応・返し・余韻を一主視点で届ける。条件探索から実素材で一本を作り、間の変更と前後の追加取得の両方を通して再出力し、全編の旧新版で損得を示す。従来の形式検証（D5）は別進行。全体の最終条件は1 episodeのYouTube非公開投稿とreceipt（12/09本人回答）。投稿は編集accept後に権利・本人指示等を別途確認する。
 
 ## 現在地
 
@@ -52,13 +52,17 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 ## 次の一手
 
-中身を先に進める（D5）。投稿系は、本人の編集判定が accept の作品ができるまで止める。
+次の開発依頼では計画の単位1から。episode-guiとplatform-healthが通常Episodeで採用した画音・使用箇所・出力を照合し、未採用の追加、採用変更、保存再開、旧版保全を確認する。計画時点は main `8dea20a` の静的照合のみ。個別実装・実素材検収は未着手。
+
+[判断地図](recordinator://task/5707f5be-de9b-5e3b-baa0-5ae82222646d)は[参考2作の通し視聴](recordinator://task/afa643d8-4117-553e-8cdc-eba741666a01)待ち。新たな画音同時・1倍・無停止の確認手段か試写者の直後所見が届くまで再調査しない。以下のS2・ED-14も独立した本人判定待ち。いずれも単位1を止めない。
+
+### 従来の形式検証と投稿条件
 
 1. 済（12/12）: Thank が transfer ZIP と receipt を Drive（マイドライブ/video-generation/ClipPipeGen/clip-s2-…-v1-002）へ置き、この端末で `verify-private-artifact-transfer` が VERIFIED、13 file を `episodes/s2_evidence_linked_comparison_20260729/` へ復元。MP4 SHA `a959dc50…`・tree digest `ea2e6cb3…`・ffprobe（1920x1080、63.47 秒、h264/aac）が一致。
 2. 本人: review 画面（`serve_review --port 8083`、`review/index.html`）で全編を見て、4 観点（同時二画面・引用と根拠・音声の切替・一つの理解更新）を pass / needs_repair / fail で判定する。Claude が `record-evidence-linked-comparison-decision` で exact artifact に記録する。
 3. 済（12/12）: ED-14 の実素材試作。ホロ7DTDハード DAY1 の 3 視点 × 2 区間（各 600 秒、1080p60）を取得し、`episodes/ed14_holo7dtd_hard_day1_20250717/multicam/` で同期した。w2（ぼたん 92:00〜）はぼたん基準でおかゆ +0.32 秒・スバル -20.0 秒、ゲーム内時計の一致で別途確認済み。w1 はスバルとぼたんに共通の音が無い（7DTD の近接ボイスチャット）ため未同期。試作 `artifacts/clip-ed14-holo7dtd-day1-multicam-v1-001/final.mp4`（sha256 `07076787…`）。切替点は機械的な配置で、話の流れによる編集判断は入っていない。
 4. 本人: ED-14 試作を見て判定する（判断待ち ED-14-V）。Claude が `record-decision --kind editorial` で記録する。気づいた点: 左上の視点ラベルがゲームの参加者一覧に重なる。s04 はスバルの死亡・リスポーン画面。
-5. Claude: ED-14 の判定のあと、話の流れで切替点を選ぶ（文字起こしを使う）版、または ED-15・ED-16 へ進む。
+5. ED-14の判定後に話の流れで切替点を選ぶ版を検討。ED-15・16は提案のまま。
 6. 本人（任意）: 次 episode の source 選定、文字起こし精度の測り方（INT-05）。
 
 - 保留（作品の accept まで）: 本人の (1) YMM4 サムネ base テンプレ（NLMYTGen の場所は解決済み）、(2) OAuth クライアント作成と `youtube-auth`、(3) rights acceptance（scope=private_upload）、(4) private upload の指示。技術側の PB-01〜04・INT-01・CR-02 は fixture の dry-run まで main に入っている。
