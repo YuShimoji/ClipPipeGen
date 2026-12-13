@@ -1,5 +1,14 @@
 # CPD Content Planning Dashboards
 
+## 公開指標と通し視聴で確かめられること
+
+2026-12-13 に YouTube 公式資料で確認。個別作品の視聴や形式の採否は含まない。
+
+- **比較候補を探す。** URL、チャンネル、公開日、尺、タイトル、サムネイル、取得できた公開指標と観測日を揃える。通常動画も Shorts も再生開始時に数え、テレビの共視聴推定を含む。公開再生数から完走人数は割り出せない。[動画の公開情報](https://developers.google.com/youtube/v3/docs/videos)・[視聴回数の数え方](https://support.google.com/youtube/answer/2991785?hl=ja)
+- **反応の根拠を分ける。** 他チャンネルの動画に再視聴グラフがあれば、見直す区間の手掛かりになる。区間別の維持率、流入元、クリック率、Shorts で視聴を継続した割合は、権限のある分析画面で確認する。[再視聴グラフ](https://support.google.com/youtube/answer/12825599?hl=ja)・[パフォーマンス指標](https://support.google.com/youtube/answer/12220281?hl=ja)
+- **映像と音を確かめる。** 参考作と試写版で、冒頭の前提、視点の切替、字幕、声の重なり、結末を時刻付きで対照する。画面や音から確認した事実と、タイトルへの期待が満たされたかという観察者の感想を分ける。[視聴者維持率と冒頭の見方](https://support.google.com/youtube/answer/9314415?hl=ja)
+- **比較の限界。** 形式を横断して見せ方を探し、選んだ形式では尺、題材、公開からの期間が近い反例も探す。露出や視聴者層が異なるため、再生差で特定の編集の効果を断定できない。企画や再試写で確かめたい仮説に留める。[流入と視聴者の違い](https://support.google.com/youtube/answer/7628154?hl=ja)
+
 ## What This Is
 
 CPD-01 is a local/offline-first planning surface for deciding what ClipPipeGen
