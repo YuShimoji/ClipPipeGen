@@ -1,0 +1,5 @@
+# 開発と試験に使う Python パッケージ（Python 3.11 で確認）。
+# CLI 本体は標準ライブラリで動く。Pillow と fontTools は字幕の計測・描画と画像の検査に使う。
+pytest==8.4.2
+pillow==12.1.0
+fonttools==4.67.0

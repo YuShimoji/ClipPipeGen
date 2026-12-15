@@ -53,6 +53,8 @@ gui/
 
 ## セットアップ
 
+新しい端末では、Python や ffmpeg も含む [README の「別の端末で始める」](../README.md#別の端末で始めるwindows) から始める。GUI だけなら次のとおり。
+
 ```bash
 # リポ root で
 npm install

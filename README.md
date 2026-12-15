@@ -41,6 +41,61 @@ ED-13（S2 evidence-linked comparison）は大空スバル通常配信の同時�
 詳細: [docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md](docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md) / [docs/FIRST_SLICE.md](docs/FIRST_SLICE.md)
 
 
+## 別の端末で始める（Windows）
+
+Claude などのアプリ内ではなく、**普通の PowerShell** で実行する。アプリ内で `%LOCALAPPDATA%` に作ったフォルダは、そのアプリにしか見えないことがある。
+
+1. 道具を入れる。終わったら PowerShell を開き直す。
+
+```powershell
+winget install --id Git.Git -e
+winget install --id Python.Python.3.11 -e
+winget install --id OpenJS.NodeJS.22 -e
+winget install --id Gyan.FFmpeg -e
+winget install --id yt-dlp.yt-dlp -e
+```
+
+2. 取得して依存を入れる。
+
+```powershell
+git clone https://github.com/YuShimoji/ClipPipeGen.git
+cd ClipPipeGen
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+npm.cmd ci
+```
+
+3. 字幕用の「けいふぉんと」を入れる。入手先と照合用の SHA-256 は [字幕 profile](src/integrations/render/profiles/production_subtitle_v1.json) の `font` にある。版が違うと本番字幕の描画は止まる。
+
+4. 動作を確かめて GUI を起動する。
+
+```powershell
+$env:CLIPPIPEGEN_PYTHON = "$PWD\.venv\Scripts\python.exe"
+.\.venv\Scripts\python.exe -m pytest -q
+npm.cmd run smoke
+npm.cmd start
+```
+
+以降の文書にある `python` は `.\.venv\Scripts\python.exe` に読み替える。yt-dlp は 2026.12.06 以降を使う（それより前は YouTube の取得が 403 で失敗した）。
+
+### 使うときだけ入れるもの
+
+| 道具 | 使う場面 | 入れ方と置き場所 |
+|---|---|---|
+| whisper.cpp | 日本語の文字起こし（CLI の `transcribe-audio --engine whisper-cpp`） | [b5907 の ZIP](https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip)（SHA-256 `ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b`）を `%LOCALAPPDATA%\ClipPipeGen\tools\whisper.cpp\` へ展開。別の場所なら `CLIPPIPEGEN_WHISPER_CLI` で `whisper-cli.exe` を指す |
+| 同・認識モデル | `--model` で指定 | [large-v3-turbo-q5_0](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin)（574MB、`394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`） |
+| 同・発声検出モデル | `--vad-model` で指定 | [silero v6.2.0](https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin)（`2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987`） |
+| rembg | 人物の背景切り抜き | `%LOCALAPPDATA%\ClipPipeGen\tools\rembg\venv` に `rembg[cpu,cli]==2.0.90`、`…\rembg\models\` に [isnet-anime.onnx](https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-anime.onnx)（176MB、`f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99`） |
+| NLMYTGen | サムネの slot patch | ホーム直下の `NLMYTGen` へ clone すれば自動で見つかる。別の場所なら `NLMYTGEN_ROOT` で指す |
+
+### Git に入らない成果物を受け取る
+
+`episodes/` の動画と素材は Git に入らない。判定待ちの試作は Drive のマイドライブ `video-generation/ClipPipeGen/<artifact id>/` に ZIP と `.receipt.json` の組で置いてある（どれがあるかは [現在地](CONTINUATION.md)）。両方を同じフォルダへ取得し、リポジトリのルートで次を実行すると、照合してから元の場所へ復元する。
+
+```powershell
+.\.venv\Scripts\python.exe -m src.cli.main verify-private-artifact-transfer --archive <ZIP> --receipt <ZIP>.receipt.json --restore-root .
+```
+
 ## 1 episode 通し手順
 
 docs/walkthrough/SLICE1_WALKTHROUGH.md — `init-episode` から `patch-thumbnail` までの 11 ステップ runbook（追跡外。`git show 3f0b56d^:docs/walkthrough/SLICE1_WALKTHROUGH.md` で読める）。
