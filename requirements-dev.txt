@@ -1,5 +1,6 @@
-# 開発と試験に使う Python パッケージ（Python 3.11 で確認）。
-# CLI 本体は標準ライブラリで動く。Pillow と fontTools は字幕の計測・描画と画像の検査に使う。
+# Keep this file ASCII-only: pip on Japanese Windows reads it as cp932.
+# The CLI itself runs on the standard library (verified on Python 3.11).
+# Pillow and fontTools are used for subtitle measurement/rendering and image checks.
 pytest==8.4.2
 pillow==12.1.0
 fonttools==4.67.0
