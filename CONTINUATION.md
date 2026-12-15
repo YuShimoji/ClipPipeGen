@@ -36,7 +36,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 - 権限: rights / production / public / monetized / upload はすべて未承認。OUT-13 Candidate 005 は M6 deny の読み取り専用 archive。
 - 完成の定義（本人回答 2026-12-09、計画時の問い）: 元動画→素材→rights 記録→編集→字幕→render→サムネ→YouTube **private** upload と receipt が 1 episode で通る状態。proposed 機能は計画提示後に本人が承認した分だけ approved にして実装する。12/09 の計画はこれを D5「公開を目指す」の回答として扱ったが誤りで、D5 の本人回答は 12/12 の「制作形式の検証を続ける」。
 - 中身の到達度（2026-12-12 調査、本人所見「本当に公開を目指すことを提案するほど中身が良くなったか再調査」への答え）: 本人の編集判定が accept で、upload 候補になれる作品は 0 本。OUT-13 Candidate 005 は内部 accept 後に M6 で public・収益化とも deny、S2 v1-002 は判定未記録、ED-18 は reject、ED-14〜16 は未試行。12/09 の本番 render 受け入れは OUT-13 の 6 cut（deny 済みの中身）で、字幕・render の技術品質の確認にとどまる。投稿は fixture の dry-run だけ。第 2 周で投稿一式を中身の受理より先に作ったのは、品質の根拠ではなく完成の定義（通しで動くこと）に基づく工程順だった。
-- 進行中（2026-12-09〜）: 完成に必要な 11 系統を 7 セッション（rights-publish / source-transcript / editorial-forms / subtitle-render / thumbnail / episode-gui / platform-health）で評価・計画・実装中。各セッションは自分のワークツリーとブランチで作業し、本書・REGISTRY・AGENTS・CLAUDE・AUTOMATION_BOUNDARY・INVARIANTS は調整役だけが書く。Recordinator 親 Task `f33a4df6-15e6-592e-bfec-789691aab0f6`。
+- 完成に必要な 11 系統の並行作業（2026-12-09〜10、7 系統）は main へ統合して終了。作業用の worktree とブランチは 12/15 に片付け、以後は main で作業する。Recordinator 親 Task `f33a4df6-15e6-592e-bfec-789691aab0f6`。
 - 第 1 周（12/09）: 7 系統の評価と既存機能の修正 13 commit を main `d14a661` に統合（全件 695 passed、PYTHONUTF8=1）。本人が proposed を一括承認（投稿一式 PB-01〜04・INT-01、判定記録の統合 SH-11＋kind=editorial ED-19／production_render OUT-16／rights_acceptance CR-02、本番字幕 ED-21・本番 render OUT-15、episode_pack SH-02・GUI 工程導線 SH-03d、字幕取得 INT-02i・背景切り抜き INT-03/04・whisper.cpp INT-05・EWS-06、render 共通化 SH-12・縮減 SH-13、TH-02 採用、台帳整理、任意補助 ED-20・CR-03・ED-09b・SH-07b・INT-02j・MS-01b）。OUT-03・OUT-04・OUT-05・ED-14〜16 は proposed のまま。台帳への反映と整理は platform-health に一時委任。ブランチの main 取り込みは本人の委任で調整役が検証後に行う。
 - 第 2 周（12/09）: 承認分の実装を main `da6ea64` に統合（PYTHONUTF8=1 で全件 867 passed。既定の cp932 では `test_text_measure` 1 件が落ちる既知の環境依存で platform-health が修正中）。入ったもの: SH-11 共通 recorder（`record-decision`/`verify-decision`）、PB-01〜04・INT-01・CR-03（stdlib で private upload まで、dry-run 確認済み）、ED-21・OUT-15・OUT-16・SH-12・SH-13（本番字幕 profile と production render、OUT-13 全 6 cut を本番 profile で render し validation passed）、ED-19・ED-20、SH-02・SH-03d・SH-07b（GUI のボタンだけで episode 作成から判定記録・episode_pack まで 12 手順を確認）、INT-02i・INT-05・EWS-06・INT-03/04・INT-02j・MS-01b・ED-09b（ダウンロードを要する実測は未実施）。台帳は FEATURE_HISTORY.md へ完了行を移し 22KB。
 
@@ -52,7 +52,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 ## 次の一手
 
-単位1は済（12/15）。Episode内 `episode_selection.json` に採用版（映像・音声のSHA-256、使用ID）を追記し、出力は描画開始時の入力指紋に結ぶ。現行出力は指紋一致かつ再ハッシュ一致の一件だけで、判定・下書き・GUIの既定値もそれだけを指す（台帳順・更新日時の選択は廃止）。通常GUIで、A採用→描画中止（`renders/_interrupted/`へ隔離）→A描画→B登録のみでA維持→B採用でA出力が履歴へ→B描画→A再選択（sel_0001から分岐）でA出力が現行へ復帰→同サイズ改変で現行から外れ復元で戻る→再起動で同じ状態、を確認（検証Episode `episodes/unit1_gui_check_20261215`、画面 `D:\AI-Runs\ClipPipeGen\unit1_gui\`）。操作は画面上のボタンを DevTools 経由で押した（本人不在のため。人のマウス操作は未実施）。次の開発依頼では単位2（企画から実素材選定）と単位3（仮編集・基本字幕、使用IDに区間を付ける）を並行、単位4（入口付き全編試写）を準備。
+単位1は済（12/15）。Episode内 `episode_selection.json` に採用版（映像・音声のSHA-256、使用ID）を追記し、出力は描画開始時の入力指紋に結ぶ。現行出力は指紋一致かつ再ハッシュ一致の一件だけで、判定・下書き・GUIの既定値もそれだけを指す（台帳順・更新日時の選択は廃止）。通常GUIで、A採用→描画中止（`renders/_interrupted/`へ隔離）→A描画→B登録のみでA維持→B採用でA出力が履歴へ→B描画→A再選択（sel_0001から分岐）でA出力が現行へ復帰→同サイズ改変で現行から外れ復元で戻る→再起動で同じ状態、を確認（検証Episode `episodes/unit1_gui_check_20261215`、画面 `D:\AI-Runs\ClipPipeGen\unit1_gui\`）。操作は画面上のボタンを DevTools 経由で押した（本人不在のため。人のマウス操作は未実施）。次の開発依頼では単位2（企画から実素材選定）と単位3（仮編集・基本字幕、使用IDに区間を付ける）を並行、単位4（入口付き全編試写）を準備。単位2の着手時の注意: GUI の文字起こしは vosk と fake だけで、CER の低い whisper.cpp は CLI からしか使えない（`gui/stage_actions.cjs`）。調査ブランチ `research/viewer-evidence`（公開指標と通し視聴で分かる範囲、9 行）は main に未反映。
 
 [判断地図](recordinator://task/5707f5be-de9b-5e3b-baa0-5ae82222646d)は[参考2作の通し視聴](recordinator://task/afa643d8-4117-553e-8cdc-eba741666a01)待ち。新たな画音同時・1倍・無停止の確認手段か試写者の直後所見が届くまで再調査しない。以下のS2・ED-14も独立した本人判定待ち。いずれも単位1を止めない。
 
@@ -68,7 +68,6 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 - 保留（作品の accept まで）: 本人の (1) YMM4 サムネ base テンプレ（NLMYTGen の場所は解決済み）、(2) OAuth クライアント作成と `youtube-auth`、(3) rights acceptance（scope=private_upload）、(4) private upload の指示。技術側の PB-01〜04・INT-01・CR-02 は fixture の dry-run まで main に入っている。
 - 決定（12/09 本人）: 本番字幕の絵文字は strip。OUT-13 全 6 cut の本番 render（mp4 sha256 0153c725…）を kind=production_render で受け入れ記録済み（技術品質の受け入れで、中身の受理ではない）。
 - 保留（proposed のまま）: OUT-03 visibility 更新（完成条件外）、OUT-04 完全自動サムネ合成・OUT-05 .ymmp ゼロ生成（YMM4 手動書き出し＋TH-02 で足りるため保留を推奨）。
-- 7 系統の worktree（`D:\ClipPipeGen\system-*` 7 本と `jovial-yonath-3b3f29`）は main に統合済み（ahead 0）。担当セッションの終了を確かめてから削除する。
 
 ## ブロッカー
 
@@ -76,6 +75,16 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 ## 引き継ぎ
 
-- 実装 commit: S2 `3e6ebb9`、recorder `5364581`、SH-10 `fe11fcf`。HEAD: この文書を含む commit（`git log -1`）。上流: `origin/main` と一致させて push する。
-- テスト結果: 2026-12-08、この端末（Planner007）の main `c38e30a` で `python -m pytest -q` 全件 642 passed（3 分 41 秒）。12/05 の統合ブランチと同数。12/04 の 712 件との差は、main 側で過去状態を固定する試験を削った分と SH-10 の 21 件の追加。未解決の失敗なし。
+- 別の端末で始める: [README の「別の端末で始める」](README.md#別の端末で始めるwindows)。まっさらな clone で確かめた手順。作業は main で行い、上の「次の一手」から着手する。単位2・3は新しく素材を取得するため、下の動画が無くても始められる。
+- Git に入らない物の所在:
+
+| 対象 | 所在 | 別端末で要る場面 |
+|---|---|---|
+| S2 v1-002 | Drive `video-generation/ClipPipeGen/clip-s2-subaru-evidence-linked-comparison-v1-002/` | 本人判定 S2-V |
+| ED-14 試作（同期結果・台帳を含む） | Drive `video-generation/ClipPipeGen/clip-ed14-holo7dtd-day1-multicam-v1-001/`（ZIP sha256 `bbfec5cb…`、`final.mp4` `07076787…`） | 本人判定 ED-14-V |
+| ED-14 の元素材 1.9GB、単位1の検証 Episode、JP pilot、OUT-13 | Planner007 の `episodes/` だけ | 切替点の作り直しなど。要るときに移すか再取得する |
+| OUT-13 全 6 cut の本番 render と受け入れ記録 | Planner007 の `episodes/eval_subtitle_render_20261209/out15_full_keep_monochrome/` だけ（12/15 に worktree から移し `verify-decision` で current） | 参照だけ |
+| whisper.cpp・rembg とモデル | Planner007 では Claude アプリの専用領域にあり、普通のターミナルからは見えない | 使う端末で README の表から入れる |
+
+- テスト結果: 2026-12-15、README の手順だけで用意した新しい clone（Planner007 の D ドライブ、Python 3.11.0・Node 22.19.0）で `python -m pytest -q` 全件 929 passed（skip なし、2 分 48 秒）、`npm run smoke` と `smoke:electron` も OK。S2 と ED-14 を Drive の ZIP から復元し、動画の SHA-256 が一致。未解決の失敗なし。けいふぉんとと ffmpeg が無い端末では一部の試験が skip になる。
 - 過去の経緯: OUT-02〜OUT-13・ED-10 系は各 `docs/output_layer/*.md` と `git log`（旧 `docs/RUNTIME_STATE.md`・`docs/HANDOFF.md` は `git show edb782a:<path>` で読める）。

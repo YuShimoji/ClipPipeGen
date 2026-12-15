@@ -76,6 +76,8 @@ npm.cmd run smoke
 npm.cmd start
 ```
 
+Electron の本体は最初の起動時に取得されるため、初回だけ通信と待ち時間がある。
+
 以降の文書にある `python` は `.\.venv\Scripts\python.exe` に読み替える。yt-dlp は 2026.12.06 以降を使う（それより前は YouTube の取得が 403 で失敗した）。
 
 ### 使うときだけ入れるもの
