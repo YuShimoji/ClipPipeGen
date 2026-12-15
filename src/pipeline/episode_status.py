@@ -25,6 +25,7 @@ from .thumbnail_patch import (
 )
 from .edit_pack import load_edit_pack, validate_edit_pack
 from .episode_pipeline import build_pipeline_status
+from .episode_selection import build_selection_status
 from .review_surface import LEGACY_SURFACE_NAME, discover_review_surfaces, resolve_review_surface
 from .transcript import (
     count_segment_review_statuses,
@@ -94,8 +95,9 @@ def build_episode_status(
 
     status["operator_review"] = _operator_review_status(ep_dir, base, status)
     status["final_cut_decision"] = _final_cut_decision_status(ep_dir, base)
+    status["selection"] = build_selection_status(ep_dir, base)
     status["pipeline"] = build_pipeline_status(ep_dir, base, status)
-    status["decisions"] = _decision_receipts_status(ep_dir, base)
+    status["decisions"] = _annotate_decision_targets(_decision_receipts_status(ep_dir, base), status["selection"], base)
     if include_pack:
         status["episode_pack"] = _episode_pack_status(ep_dir, base)
     status["next_action"] = _choose_next_action(status)
@@ -109,6 +111,38 @@ def _decision_receipts_status(ep_dir: Path, base: Path) -> list[dict[str, Any]]:
     if not (ep_dir / DECISIONS_DIR).is_dir():
         return []
     return collect_decisions(ep_dir, base)
+
+
+def _annotate_decision_targets(
+    decisions: list[dict[str, Any]], selection: dict[str, Any], base: Path
+) -> list[dict[str, Any]]:
+    """Mark each receipt as about the current output, a history output, or other files.
+
+    A decision is never carried over to a new output: only ``current_output``
+    receipts are offered as the current verdict by the GUI.
+    """
+    current = selection.get("current_output") or {}
+    history = {o.get("sha256") for o in (selection.get("history") or {}).get("outputs") or []}
+    for decision in decisions:
+        receipt = _load_json_dict(Path(decision["path"]) if Path(decision["path"]).is_absolute() else base / decision["path"])
+        shas = {s.get("sha256") for s in receipt.get("subjects") or [] if isinstance(s, dict)}
+        if current.get("sha256") in shas:
+            decision["target"] = "current_output"
+        elif shas & history or any(
+            str(s.get("path", "")).endswith(".mp4") for s in receipt.get("subjects") or [] if isinstance(s, dict)
+        ):
+            decision["target"] = "history_output"
+        else:
+            decision["target"] = "other"
+    return decisions
+
+
+def _load_json_dict(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _episode_pack_status(ep_dir: Path, base: Path) -> dict[str, Any]:

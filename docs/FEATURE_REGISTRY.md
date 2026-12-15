@@ -2,7 +2,7 @@
 
 ## Current slice registration
 
-開発順は[第1段階の通常GUI計画](GUI_MVP_SCOPE.md)を参照。最初の単位はSH-03d・SH-02・SH-11を使った採用版と試写対象の照合。計画単位は機能の承認・完了を意味しない。以下の形式検証は独立して扱う。
+開発順は[第1段階の通常GUI計画](GUI_MVP_SCOPE.md)を参照。単位1（SH-03d・SH-02・SH-11上の採用版と出力・試写対象の照合）は2026-12-15に実装し通常GUIで確認（`episode_selection.json`、`adopt-episode-media`・`reselect-episode-version`・`render-selected-output`・`selection-status`）。次は単位2〜4。計画単位は機能の承認・完了を意味しない。以下の形式検証は独立して扱う。
 
 | ID | Feature | State | Observable acceptance |
 |---|---|---|---|

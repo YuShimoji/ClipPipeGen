@@ -70,6 +70,8 @@ Episode内に選択中の作業版と履歴を置く。既存台帳・編集デ�
 
 **最初の着手範囲**は1だけ。まず `episode_pipeline.py` と `episode_pack.py` に同じ採用参照と現行判定を返す経路を設計し、`renderer.js` の `episodeContext`・判定初期値と `stage_actions.cjs` の入力に接続する。既存出力との対応が不明なら未照合を返す。新規検索・描画エンジン・全履歴の一括移行は含めない。関連Python試験とGUI smokeの後に、通常起動で上表1を確認する。大きな画面変更は実装前にラフを示す。
 
+**単位1の実装（2026-12-15）**: 採用は Episode 内 `episode_selection.json` の追記型の版（映像・音声の SHA-256、使用ID `use_001`）と現行ポインタ。出力は描画開始時に固定した入力指紋（採用画音・使用・edit_pack の SHA-256）と結び、現行出力は指紋一致かつ実ファイル再ハッシュ一致の一件だけ。試写対象は `review_<出力ID>`（題名版・画像版は単位4で付ける）。判定・下書きは現行出力のバイトを指す場合だけ現行扱い。未採用の Episode は「未照合」で開き、台帳順・更新日時では選ばない。中止・失敗は `renders/_interrupted/` へ隔離。GUI は Episode タブの「Adopted media & output」と、採用・再選択前の影響プレビュー（`--dry-run`）。照合は単一素材の全区間使用まで。区間付き使用の再照合・追加取得の重複合わせは単位2・3で広げる。
+
 ## 第1段階の受入手順
 
 1. 通常起動から新規Episodeで2〜4を通す。実配信を条件から探し、提案された場面と欠落、採否、初案、通常操作後の旧版を保存する。作品別生成モデルによる候補選定・編集提案、正解時刻・台詞・字幕・カット表のコード、設定、入力への埋込みは除外。初案を出せなかった工程は空のまま記録する。
@@ -170,7 +172,7 @@ GUI 実装前に、最小の status adapter を置く。これは full `episode_
 
 full `episode_pack` は Editing / Publishing が実装されてから再評価する。
 
-追加（通し stage readback）: `status-episode` は `pipeline` キーで rights から private upload receipt までの 11 段（`src/pipeline/episode_pipeline.py`）を返す。episode 内のファイル（ledger の source media、`renders/*/*.mp4`、`exports/*/nle_cut_list.csv`、`thumbnail_patch_result.json`、`publish_draft.json`、`upload_receipt.json` 等）の有無と既存 lane の判定を並べるだけで、内容の検証・承認・gate はしない。publish draft 段は `validate_publish_draft` のエラー有無、upload 段は `upload_receipt.json` の state（uploaded で ready、thumbnail 失敗で manual_needed、それ以外は blocked）を返す。GUI の Episode タブはこれを表示する。統合 manifest（`episode_pack.json`）は SH-02 の `build-episode-pack` が書き、`status-episode` の `episode_pack` に current / stale / invalid が出る。
+追加（通し stage readback）: `status-episode` は `pipeline` キーで rights から private upload receipt までの 11 段（`src/pipeline/episode_pipeline.py`）を返す。episode 内のファイル（ledger の source media、render 段は採用に結んだ現行出力（2026-12-15 から。旧来の最新 MP4 ではない）、`exports/*/nle_cut_list.csv`、`thumbnail_patch_result.json`、`publish_draft.json`、`upload_receipt.json` 等）の有無と既存 lane の判定を並べるだけで、内容の検証・承認・gate はしない。publish draft 段は `validate_publish_draft` のエラー有無、upload 段は `upload_receipt.json` の state（uploaded で ready、thumbnail 失敗で manual_needed、それ以外は blocked）を返す。GUI の Episode タブはこれを表示する。統合 manifest（`episode_pack.json`）は SH-02 の `build-episode-pack` が書き、`status-episode` の `episode_pack` に current / stale / invalid が出る。
 
 追加（SH-03d / SH-11）: Episode タブの各 stage 行に、その段を進める既存 CLI のボタンと、判定のある段には「Record decision」を置く。ボタンの定義は `gui/stage_actions.cjs` の whitelist で、main は spec から引数を組み立てるだけ。判定フォームは `record-decision` を呼び、本人が reviewer・verdict を入力する。GUI は既定値で判定を埋めない。
 

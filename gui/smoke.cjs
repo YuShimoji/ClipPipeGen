@@ -164,8 +164,23 @@ for (const marker of [
   if (decisionArgs[0] !== "record-decision" || inline.scope !== "private_upload" || inline.reviewer !== "user:someone") {
     throw new Error("buildRecordDecisionArgs produced an unexpected argv");
   }
+  // Development unit 1: adoption changes preview with --dry-run before the real
+  // run, and the GUI renders only from the adoption (never by ledger order).
+  const adoptPreview = buildStageActionArgs(
+    "adopt-episode-media",
+    { video_material_id: "v", audio_material_id: "a", adopted_by: "user:x" },
+    { "--episode-dir": "episodes/e" },
+    { preview: true },
+  );
+  if (!adoptPreview.includes("--dry-run")) throw new Error("adopt-episode-media preview must pass --dry-run");
+  const adoptReal = buildStageActionArgs("adopt-episode-media", { video_material_id: "v", audio_material_id: "a", adopted_by: "user:x" }, { "--episode-dir": "episodes/e" });
+  if (adoptReal.includes("--dry-run")) throw new Error("adopt-episode-media real run must not pass --dry-run");
+  if (STAGE_ACTIONS.some((spec) => spec.command === "render-tiny-proof")) {
+    throw new Error("the Episode GUI must render through render-selected-output, not by material id defaults");
+  }
+  if (JSON.stringify(STAGE_ACTIONS).includes("{latestRender}")) throw new Error("latestRender (newest MP4) must not be a default");
 }
-for (const marker of ['id="stage-action-panel"', 'id="pack-state"', 'id="decision-list"', 'id="review-surface"']) {
+for (const marker of ['id="selection-panel"', 'id="selection-history"', 'id="stage-action-panel"', 'id="pack-state"', 'id="decision-list"', 'id="review-surface"']) {
   if (!html.includes(marker)) throw new Error(`renderer missing SH-03d/SH-11 marker ${marker}`);
 }
 

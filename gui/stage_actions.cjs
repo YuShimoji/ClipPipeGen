@@ -7,7 +7,12 @@
 //
 // Default templates are expanded in the renderer from the current episode:
 //   {epDir} {epId} {epRoot} {sourceVideo} {sourceAudio} {sourceVideoId}
-//   {sourceAudioId} {latestRender} {stamp}
+//   {sourceAudioId} {currentOutput} {stamp} {adoptVideoId} {adoptAudioId}
+//   {reselectVersionId}
+// source* and currentOutput come from the explicit adoption
+// (episode_selection.json), never from ledger order or file times.
+// previewFlag: the renderer first runs the action with this flag and shows the
+// printed impact in the confirm dialog before the real run.
 // Kept Electron-free so gui/smoke.cjs can load it with plain node.
 
 const STAGE_ACTIONS = [
@@ -46,6 +51,37 @@ const STAGE_ACTIONS = [
       { name: "material_id", flag: "--material-id", type: "text", default: "src_video_{epId}", required: true },
       { name: "registered_by", flag: "--registered-by", type: "text", placeholder: "user:yourname", required: true },
       { name: "force", flag: "--force", type: "checkbox", label: "overwrite an existing material" },
+    ],
+  },
+  {
+    id: "adopt-episode-media",
+    stage: "source_media",
+    label: "Adopt media",
+    command: "adopt-episode-media",
+    network: "local only",
+    reason: "Adopts one source video and one source audio as a new selection version. The current output leaves 'current' when its input changes and stays openable in history. Registering material alone never changes the adoption.",
+    fixed: [["--episode-dir", "{epDir}"]],
+    previewFlag: "--dry-run",
+    fields: [
+      { name: "video_material_id", flag: "--video-material-id", type: "text", default: "{adoptVideoId}", required: true, label: "source video material id" },
+      { name: "audio_material_id", flag: "--audio-material-id", type: "text", default: "{adoptAudioId}", required: true, label: "source audio material id" },
+      { name: "adopted_by", flag: "--adopted-by", type: "text", placeholder: "user:yourname", required: true },
+      { name: "reason", flag: "--reason", type: "textarea", label: "why this media" },
+    ],
+  },
+  {
+    id: "reselect-episode-version",
+    stage: "selection",
+    label: "Reselect version",
+    command: "reselect-episode-version",
+    network: "local only",
+    reason: "Branches a new current version from an earlier adoption. The earlier version and its outputs are not edited; its output becomes current again when the edit is unchanged.",
+    fixed: [["--episode-dir", "{epDir}"]],
+    previewFlag: "--dry-run",
+    fields: [
+      { name: "version_id", flag: "--version-id", type: "text", default: "{reselectVersionId}", required: true },
+      { name: "selected_by", flag: "--selected-by", type: "text", placeholder: "user:yourname", required: true },
+      { name: "reason", flag: "--reason", type: "textarea" },
     ],
   },
   {
@@ -143,21 +179,17 @@ const STAGE_ACTIONS = [
     ],
   },
   {
-    id: "render-tiny-proof",
+    id: "render-selected-output",
     stage: "render",
-    label: "Render diagnostic video",
-    command: "render-tiny-proof",
+    label: "Render from adoption",
+    command: "render-selected-output",
     network: "local only (FFmpeg)",
-    reason: "Renders a diagnostic MP4 with optional burned-in subtitles. Not production acceptance.",
-    fixed: [["--episode-id", "{epId}"], ["--root", "{epRoot}"]],
+    reason: "Renders a diagnostic MP4 from the adopted video/audio and the current edit_pack, then binds it to that pinned input. A cancelled or failed run is quarantined under renders/_interrupted and the last successful output stays. Not production acceptance.",
+    fixed: [["--episode-dir", "{epDir}"]],
     fields: [
-      { name: "source_video_material_id", flag: "--source-video-material-id", type: "text", default: "{sourceVideoId}", required: true },
-      { name: "source_audio_material_id", flag: "--source-audio-material-id", type: "text", default: "{sourceAudioId}", required: true },
-      { name: "edit_pack", flag: "--edit-pack-path", type: "text", default: "{epDir}/edit_pack.json", required: true },
       { name: "output_id", flag: "--output-id", type: "text", default: "diag_{stamp}", required: true },
       { name: "duration_sec", flag: "--duration-sec", type: "number", default: "10" },
       { name: "burn_in", flag: "--burn-in-subtitles", type: "select", options: ["diagnostic", "off"], default: "diagnostic" },
-      { name: "force", flag: "--force", type: "checkbox", label: "overwrite this output id" },
     ],
   },
   {
@@ -216,7 +248,7 @@ const STAGE_ACTIONS = [
     reason: "Writes publish_draft.json with the YouTube title/description/privacy and the SHA-256 of the video, thumbnail, and rights_manifest. made-for-kids and synthetic-media are your own declarations.",
     fixed: [["--episode-dir", "{epDir}"]],
     fields: [
-      { name: "media", flag: "--media", type: "text", default: "{latestRender}", required: true, label: "video file to upload" },
+      { name: "media", flag: "--media", type: "text", default: "{currentOutput}", required: true, label: "video file to upload (current output)" },
       { name: "thumbnail", flag: "--thumbnail", type: "text", label: "thumbnail image (.jpg / .png, optional)" },
       { name: "title", flag: "--title", type: "text", required: true },
       { name: "description", flag: "--description", type: "textarea" },
@@ -259,9 +291,10 @@ function isBlank(value) {
 
 // values: { field name: string | boolean }, fixedValues: { flag: value } already
 // expanded by the renderer for the spec's fixed flags.
-function buildStageActionArgs(actionId, values = {}, fixedValues = {}) {
+function buildStageActionArgs(actionId, values = {}, fixedValues = {}, options = {}) {
   const spec = ACTIONS_BY_ID.get(actionId);
   if (!spec) throw new Error(`unknown stage action: ${actionId}`);
+  if (options.preview && !spec.previewFlag) throw new Error(`${actionId} has no preview`);
   const args = [spec.command];
   for (const [flag] of spec.fixed) {
     const value = fixedValues[flag];
@@ -269,6 +302,7 @@ function buildStageActionArgs(actionId, values = {}, fixedValues = {}) {
     args.push(flag, String(value));
   }
   for (const flag of spec.fixedFlags || []) args.push(flag);
+  if (options.preview) args.push(spec.previewFlag);
   for (const field of spec.fields) {
     const value = values[field.name];
     if (field.type === "checkbox") {

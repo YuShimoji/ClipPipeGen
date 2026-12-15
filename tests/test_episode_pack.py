@@ -58,8 +58,9 @@ def test_build_links_artifacts_sources_and_decisions_then_validates_current(tmp_
 
     assert result["written"] is True
     assert pack["pack_self_sha256"] == pack_self_sha256(pack)
-    assert pack["artifacts"]["render"]["path"] == "episodes/ep1/renders/r1/rendered_video.mp4"
-    assert pack["artifacts"]["render"]["candidates_count"] == 1
+    # No adoption recorded: the newest MP4 is not linked as the render (未照合).
+    assert pack["artifacts"]["render"]["exists"] is False
+    assert pack["artifacts"]["render"]["unmatched_count"] == 1
     assert pack["artifacts"]["publish_draft"]["exists"] is False
     assert pack["source_media"][0]["sha256_from"] == "material_ledger"
     assert pack["decisions"][0]["kind"] == "production_render"
@@ -91,7 +92,7 @@ def test_pack_goes_stale_when_linked_files_change_or_appear(tmp_path: Path):
 
     assert result["state"] == "stale"
     changes = {c["slot"]: c["change"] for c in result["changes"]}
-    assert changes["render"] == "changed"
+    assert "render" not in changes  # never linked without an adoption
     assert changes["publish_draft"] == "appeared"
     assert changes["decision:episodes/ep1/review/decisions/render.json"] == "state current -> stale"
 
@@ -135,7 +136,7 @@ def test_cli_build_then_validate_exit_codes(tmp_path: Path):
 
     built = cli("build-episode-pack", "--episode-dir", "episodes/ep1")
     assert built.returncode == 0, built.stderr
-    assert "linked: 6/11 slots" in built.stdout
+    assert "linked: 5/12 slots" in built.stdout
     assert cli("validate-episode-pack", "--episode-dir", "episodes/ep1").returncode == 0
     (ep / "edit_pack.json").write_text('{"changed": true}', encoding="utf-8")
     assert cli("validate-episode-pack", "--episode-dir", "episodes/ep1").returncode == 1

@@ -58,6 +58,21 @@
             </section>
 
             <div class="episode-main">
+              <section class="panel selection-panel" id="selection-panel">
+                <div class="panel-head">
+                  <h3>Adopted media &amp; output</h3>
+                  <span id="selection-state" class="badge">unknown</span>
+                </div>
+                <p id="selection-reason" class="muted small"></p>
+                <div id="selection-current" class="detail-list"></div>
+                <div class="stage-action-buttons">
+                  <button id="selection-adopt" type="button" class="btn-action">Adopt media…</button>
+                  <button id="selection-render" type="button" class="btn-plain">Render from adoption…</button>
+                </div>
+                <div id="selection-unadopted" class="selection-block"></div>
+                <div id="selection-history" class="selection-block"></div>
+              </section>
+
               <section class="panel">
                 <div class="panel-head">
                   <h3>Pipeline</h3>

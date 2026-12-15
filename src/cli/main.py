@@ -22,6 +22,10 @@ Subcommands:
     verify-decision          SH-11: re-hash a decision receipt's subjects (current / stale / invalid).
     build-episode-pack       SH-02: write episode_pack.json linking every episode artifact by SHA-256.
     validate-episode-pack    SH-02: re-hash an episode_pack's linked files (current / stale / invalid).
+    adopt-episode-media      Adopt one source video + audio as the episode's current selection version.
+    reselect-episode-version Branch a new current selection version from an earlier one.
+    render-selected-output   Render from the current adoption and bind the output to the pinned input.
+    selection-status         Readback of adopted media, current output, review target and history.
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
     validate-edit-pack       Validate edit_pack.json against schema v1.
@@ -107,7 +111,7 @@ from __future__ import annotations
 import sys
 from typing import Callable
 
-from . import episode_pack, record_decision
+from . import episode_pack, episode_selection, record_decision
 from . import render_production
 from . import sync_multicam
 from . import verify_production_render
@@ -301,6 +305,10 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "verify-decision": record_decision.run_verify,
     "build-episode-pack": episode_pack.run_build,
     "validate-episode-pack": episode_pack.run_validate,
+    "adopt-episode-media": episode_selection.run_adopt,
+    "reselect-episode-version": episode_selection.run_reselect,
+    "render-selected-output": episode_selection.run_render,
+    "selection-status": episode_selection.run_status,
 }
 
 def main(argv: list[str] | None = None) -> int:

@@ -63,9 +63,9 @@ ipcMain.handle("decision:kinds", async () => {
 });
 
 ipcMain.handle("action:runStage", async (event, request) => {
-  const { runId, actionId, values, fixedValues } = request || {};
+  const { runId, actionId, values, fixedValues, preview } = request || {};
   return safeRunStreaming(event.sender, runId, () =>
-    stageActions.buildStageActionArgs(actionId, values || {}, fixedValues || {}),
+    stageActions.buildStageActionArgs(actionId, values || {}, fixedValues || {}, { preview: preview === true }),
   );
 });
 
@@ -77,7 +77,13 @@ ipcMain.handle("action:recordDecision", async (event, request) => {
 ipcMain.handle("action:cancel", async (_event, runId) => {
   const child = runningChildren.get(runId);
   if (!child) return { ok: false, error: "no running action with this id" };
-  child.kill();
+  if (process.platform === "win32" && child.pid) {
+    // child.kill() stops only python; FFmpeg started by the CLI would keep
+    // writing into the output folder. Stop the whole process tree.
+    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
+  } else {
+    child.kill();
+  }
   return { ok: true };
 });
 

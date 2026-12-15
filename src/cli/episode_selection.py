@@ -1,0 +1,149 @@
+"""adopt-episode-media / reselect-episode-version / render-selected-output / selection-status."""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from src.pipeline.episode_selection import (
+    SelectionError,
+    adopt_media,
+    build_selection_status,
+    render_selected_output,
+    reselect_version,
+)
+
+
+def _emit(result: dict[str, Any]) -> None:
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def _fail(prog: str, exc: SelectionError) -> int:
+    _emit({"ok": False, "code": exc.code, "error": str(exc)})
+    print(f"{prog}: {exc}", file=sys.stderr)
+    return 2
+
+
+def run_adopt(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="adopt-episode-media",
+        description=(
+            "Adopt one source video and one source audio from the material ledger as the "
+            "episode's current selection version. Registering material alone never changes "
+            "the adoption. --dry-run prints the impact (which output leaves 'current') only."
+        ),
+    )
+    parser.add_argument("--episode-dir", required=True)
+    parser.add_argument("--video-material-id", required=True)
+    parser.add_argument("--audio-material-id", required=True)
+    parser.add_argument("--adopted-by", required=True)
+    parser.add_argument("--reason", default="")
+    parser.add_argument("--base-dir", default=".")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        result = adopt_media(
+            episode_dir=args.episode_dir,
+            base_dir=args.base_dir,
+            video_material_id=args.video_material_id,
+            audio_material_id=args.audio_material_id,
+            adopted_by=args.adopted_by,
+            reason=args.reason,
+            dry_run=args.dry_run,
+        )
+    except SelectionError as exc:
+        return _fail("adopt-episode-media", exc)
+    _emit({"ok": True, "state": "dry_run" if args.dry_run else "adopted", **result})
+    return 0
+
+
+def run_reselect(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="reselect-episode-version",
+        description="Branch a new current selection version from an earlier one (history is kept as is).",
+    )
+    parser.add_argument("--episode-dir", required=True)
+    parser.add_argument("--version-id", required=True)
+    parser.add_argument("--selected-by", required=True)
+    parser.add_argument("--reason", default="")
+    parser.add_argument("--base-dir", default=".")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        result = reselect_version(
+            episode_dir=args.episode_dir,
+            base_dir=args.base_dir,
+            version_id=args.version_id,
+            selected_by=args.selected_by,
+            reason=args.reason,
+            dry_run=args.dry_run,
+        )
+    except SelectionError as exc:
+        return _fail("reselect-episode-version", exc)
+    _emit({"ok": True, "state": "dry_run" if args.dry_run else "reselected", **result})
+    return 0
+
+
+def run_render(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="render-selected-output",
+        description=(
+            "Render a diagnostic video from the current adoption (render-tiny-proof) and bind it "
+            "to the pinned input. Cancelled or failed renders are quarantined under "
+            "renders/_interrupted and never become the current output."
+        ),
+    )
+    parser.add_argument("--episode-dir", required=True)
+    parser.add_argument("--output-id", required=True)
+    parser.add_argument("--duration-sec", type=float, default=10.0)
+    parser.add_argument("--burn-in-subtitles", choices=("off", "diagnostic"), default="off")
+    parser.add_argument("--base-dir", default=".")
+    args = parser.parse_args(argv)
+    ep_dir = Path(args.episode_dir)
+
+    def render(pinned: dict[str, Any], output_id: str) -> int:
+        from . import render_tiny_proof
+
+        # Keep stdout for this command's own JSON; the render log goes to stderr.
+        with contextlib.redirect_stdout(sys.stderr):
+            return render_tiny_proof.run(
+                [
+                    "--episode-id", ep_dir.name,
+                    "--root", str(ep_dir.parent),
+                    "--source-video-material-id", pinned["media"]["video"]["material_id"],
+                    "--source-audio-material-id", pinned["media"]["audio"]["material_id"],
+                    "--edit-pack-path", str(ep_dir / "edit_pack.json"),
+                    "--output-id", output_id,
+                    "--duration-sec", str(args.duration_sec),
+                    "--burn-in-subtitles", args.burn_in_subtitles,
+                ]
+            )
+
+    try:
+        result = render_selected_output(
+            episode_dir=args.episode_dir, base_dir=args.base_dir, output_id=args.output_id, render_fn=render
+        )
+    except SelectionError as exc:
+        return _fail("render-selected-output", exc)
+    _emit({"ok": result["bound"], **result})
+    return 0 if result["bound"] else 1
+
+
+def run_status(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="selection-status",
+        description="Readback of adopted media → use → current output → review target, with history.",
+    )
+    parser.add_argument("--episode-dir", required=True)
+    parser.add_argument("--base-dir", default=".")
+    parser.add_argument("--deep", action="store_true", help="re-hash adopted media instead of the size+mtime shortcut")
+    args = parser.parse_args(argv)
+    base = Path(args.base_dir).resolve()
+    ep_dir = Path(args.episode_dir)
+    ep_dir = ep_dir if ep_dir.is_absolute() else base / ep_dir
+    _emit(build_selection_status(ep_dir, base, deep=args.deep))
+    return 0

@@ -26,15 +26,15 @@ def build_pipeline_status(ep_dir: Path, base: Path, status: dict[str, Any]) -> d
     """
     stages = [
         _rights_stage(status),
-        _source_media_stage(ep_dir, base),
+        _source_media_stage(ep_dir, base, status.get("selection") or {}),
         _transcript_stage(status),
         _cuts_stage(status),
         _context_stage(status),
         _subtitles_stage(status),
-        _render_stage(ep_dir, base),
+        _render_stage(status.get("selection") or {}),
         _nle_export_stage(ep_dir, base),
         _thumbnail_stage(status, ep_dir, base),
-        _publish_draft_stage(ep_dir, base),
+        _publish_draft_stage(ep_dir, base, status.get("selection") or {}),
         _upload_stage(ep_dir, base),
     ]
     ready = [s for s in stages if s["state"] == "ready"]
@@ -92,7 +92,7 @@ def _rights_stage(status: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _source_media_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
+def _source_media_stage(ep_dir: Path, base: Path, selection: dict[str, Any]) -> dict[str, Any]:
     ledger = _load_json(ep_dir / "material_ledger.json")
     entries = [
         m
@@ -141,6 +141,24 @@ def _source_media_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
         }
         for entry in entries
     ]
+    # Explicit adoption (episode_selection.json). Registered-but-unadopted
+    # material never feeds a later stage by ledger order.
+    version = selection.get("current_version") or {}
+    adopted = {
+        role: {"id": item.get("material_id"), "path": item.get("path"), "state": item.get("state")}
+        for role, item in (version.get("media") or {}).items()
+    }
+    stage["adopted"] = {"version_id": selection.get("current_version_id"), **adopted}
+    if state == "ready" and not adopted:
+        stage["state"] = "manual_needed"
+        stage["detail"] = f"{detail}; not adopted yet (未照合): choose the video and audio to use"
+    elif adopted:
+        stage["detail"] = (
+            f"{detail}; adopted {selection.get('current_version_id')}: "
+            + ", ".join(f"{role}={item['id']} ({item['state']})" for role, item in adopted.items())
+        )
+        if any(item["state"] != "verified" for item in adopted.values()):
+            stage["state"] = "blocked"
     return stage
 
 
@@ -232,23 +250,40 @@ def _subtitles_stage(status: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _render_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
-    renders_dir = ep_dir / "renders"
-    videos = sorted(renders_dir.glob("*/*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True) if renders_dir.is_dir() else []
-    receipts = sorted(renders_dir.glob("*/render_receipt.json")) if renders_dir.is_dir() else []
-    return _stage(
+def _render_stage(selection: dict[str, Any]) -> dict[str, Any]:
+    """Current output = bound to the live adoption + edit fingerprint and byte-identical."""
+    current = selection.get("current_output")
+    unbound = selection.get("unbound_outputs") or []
+    history = (selection.get("history") or {}).get("outputs") or []
+    interrupted = selection.get("interrupted") or []
+    counts = f"history={len(history)}; unmatched={len(unbound)}; interrupted={len(interrupted)}"
+    if current:
+        state = "ready"
+        detail = f"current {current['output_id']} from {current['selection_version']}; {counts}; diagnostic output, not production acceptance"
+        evidence = [current["path"]]
+    elif selection.get("current_version_id"):
+        state = "missing"
+        detail = f"no output from the current adoption {selection['current_version_id']}; {counts}"
+        evidence = []
+    elif unbound:
+        state = "manual_needed"
+        detail = f"{len(unbound)} video(s) not matched to an adoption (未照合); adopt media, then render"
+        evidence = []
+    else:
+        state = "missing"
+        detail = ""
+        evidence = []
+    stage = _stage(
         "render",
         "Rendered video",
-        "ready" if videos else "missing",
+        state,
         feature_ids=["OUT-01", "OUT-12"],
-        next_command="render-tiny-proof / build-real-video",
-        detail=(
-            f"videos={len(videos)}; receipts={len(receipts)}; diagnostic output, not production acceptance"
-            if videos
-            else ""
-        ),
-        evidence=[_display(p, base) for p in videos[:5]],
+        next_command="render-selected-output",
+        detail=detail,
+        evidence=evidence,
     )
+    stage["current_output"] = current
+    return stage
 
 
 def _nle_export_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
@@ -298,7 +333,7 @@ def _thumbnail_stage(status: dict[str, Any], ep_dir: Path, base: Path) -> dict[s
     )
 
 
-def _publish_draft_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
+def _publish_draft_stage(ep_dir: Path, base: Path, selection: dict[str, Any]) -> dict[str, Any]:
     path = ep_dir / "publish_draft.json"
     next_command = "build-publish-draft, then record-decision --kind rights_acceptance"
     if not path.is_file():
@@ -322,10 +357,14 @@ def _publish_draft_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
     detail = f"privacy={privacy}"
     if errors:
         detail = f"{len(errors)} validation error(s); {detail}"
+    link = selection.get("publish_draft") or {}
+    not_current = selection.get("current_version_id") is not None and not link.get("media_is_current_output")
+    if not_current:
+        detail = f"draft video is not the current output (history); rebuild the draft; {detail}"
     return _stage(
         "publish_draft",
         "Publish draft",
-        "blocked" if errors else "ready",
+        "blocked" if errors or not_current else "ready",
         feature_ids=["PB-01"],
         next_command=next_command,
         detail=detail,

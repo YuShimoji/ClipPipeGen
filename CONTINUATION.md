@@ -3,9 +3,9 @@ id: continuation
 title: Continuation - ClipPipeGen
 type: resume_surface
 status: active
-last_touched: 2026-12-14
+last_touched: 2026-12-15
 current_slice: episode_revision_plan
-phase: stage_one_planned
+phase: stage_one_unit1_done
 active_branch: main
 active_artifact: clip-s2-subaru-evidence-linked-comparison-v1-002
 artifact_output_sha256: a959dc50a0b1b36d37644195fab9105403afdbc7e5f60dfc42ca90c70c72d00f
@@ -16,12 +16,12 @@ rights_approval: not_granted
 production_acceptance: false
 public_use: false
 upload_attempted: false
-next_action: bind_selected_media_to_review_output_on_development_request
+next_action: stage_one_units_2_to_4_on_development_request
 ---
 
 # CONTINUATION — ClipPipeGen
 
-最終確認 2026-12-14。[第1段階の計画Task](recordinator://task/c0d1d0af-cdcb-57ec-95b7-e18f65059812)で[本人決定の開発順](recordinator://task/aa5f218d-63ff-5bdf-bb4f-73325fc9bd34)を反映。計画まで。冒頭の成果物・承認欄は引き続きS2を指す。
+最終確認 2026-12-15。[第1段階の計画Task](recordinator://task/c0d1d0af-cdcb-57ec-95b7-e18f65059812)で[本人決定の開発順](recordinator://task/aa5f218d-63ff-5bdf-bb4f-73325fc9bd34)を反映し、単位1（採用素材と出力版の識別）を実装・通常GUIで確認。冒頭の成果物・承認欄は引き続きS2を指す。
 
 ## 目標と完成条件
 
@@ -52,7 +52,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 ## 次の一手
 
-次の開発依頼では計画の単位1から。episode-guiとplatform-healthが通常Episodeで採用した画音・使用箇所・出力を照合し、未採用の追加、採用変更、保存再開、旧版保全を確認する。計画時点は main `8dea20a` の静的照合のみ。個別実装・実素材検収は未着手。
+単位1は済（12/15）。Episode内 `episode_selection.json` に採用版（映像・音声のSHA-256、使用ID）を追記し、出力は描画開始時の入力指紋に結ぶ。現行出力は指紋一致かつ再ハッシュ一致の一件だけで、判定・下書き・GUIの既定値もそれだけを指す（台帳順・更新日時の選択は廃止）。通常GUIで、A採用→描画中止（`renders/_interrupted/`へ隔離）→A描画→B登録のみでA維持→B採用でA出力が履歴へ→B描画→A再選択（sel_0001から分岐）でA出力が現行へ復帰→同サイズ改変で現行から外れ復元で戻る→再起動で同じ状態、を確認（検証Episode `episodes/unit1_gui_check_20261215`、画面 `D:\AI-Runs\ClipPipeGen\unit1_gui\`）。操作は画面上のボタンを DevTools 経由で押した（本人不在のため。人のマウス操作は未実施）。次の開発依頼では単位2（企画から実素材選定）と単位3（仮編集・基本字幕、使用IDに区間を付ける）を並行、単位4（入口付き全編試写）を準備。
 
 [判断地図](recordinator://task/5707f5be-de9b-5e3b-baa0-5ae82222646d)は[参考2作の通し視聴](recordinator://task/afa643d8-4117-553e-8cdc-eba741666a01)待ち。新たな画音同時・1倍・無停止の確認手段か試写者の直後所見が届くまで再調査しない。以下のS2・ED-14も独立した本人判定待ち。いずれも単位1を止めない。
 

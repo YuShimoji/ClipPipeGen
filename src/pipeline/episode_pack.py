@@ -45,6 +45,7 @@ FIXED_SLOTS = (
     ("thumbnail_export", "thumbnail_export.json"),
     ("publish_draft", "publish_draft.json"),
     ("upload_receipt", "upload_receipt.json"),
+    ("episode_selection", "episode_selection.json"),
 )
 
 
@@ -187,7 +188,7 @@ def _collect_artifacts(ep_dir: Path, base: Path) -> dict[str, dict[str, Any]]:
     artifacts: dict[str, dict[str, Any]] = {}
     for name, filename in FIXED_SLOTS:
         artifacts[name] = _file_entry(ep_dir / filename, base)
-    artifacts["render"] = _latest_entry(ep_dir / "renders", "*/*.mp4", base)
+    artifacts["render"] = _current_output_entry(ep_dir, base)
     artifacts["nle_export"] = _latest_entry(ep_dir / "exports", "*/nle_cut_list.csv", base)
     return artifacts
 
@@ -204,6 +205,23 @@ def _file_entry(path: Path, base: Path, *, candidates: int | None = None) -> dic
         }
     if candidates is not None:
         entry["candidates_count"] = candidates
+    return entry
+
+
+def _current_output_entry(ep_dir: Path, base: Path) -> dict[str, Any]:
+    """The output bound to the live adoption (episode_selection), never the newest MP4."""
+    from .episode_selection import build_selection_status
+
+    selection = build_selection_status(ep_dir, base)
+    current = selection.get("current_output")
+    if not current:
+        entry = _file_entry(ep_dir / "__none__", base, candidates=0)
+    else:
+        entry = _file_entry(_resolve(current["path"], base), base, candidates=1)
+        entry["output_id"] = current["output_id"]
+        entry["selection_version"] = current["selection_version"]
+    entry["unmatched_count"] = len(selection.get("unbound_outputs") or [])
+    entry["history_count"] = len((selection.get("history") or {}).get("outputs") or [])
     return entry
 
 

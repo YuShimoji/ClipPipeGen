@@ -351,10 +351,12 @@ function episodeContext() {
   const parts = raw.split("/");
   const epId = parts[parts.length - 1] || "";
   const epRoot = parts.slice(0, -1).join("/") || ".";
-  const stages = Object.fromEntries(((state.status?.pipeline?.stages) || []).map((s) => [s.id, s]));
-  const materials = stages.source_media?.materials || [];
-  const video = materials.find((m) => m.kind === "source_video") || {};
-  const audio = materials.find((m) => m.kind === "source_audio") || {};
+  // Only the explicit adoption feeds later stages; with nothing adopted the
+  // fields stay empty instead of falling back to the first ledger entry.
+  const selection = state.status?.selection || {};
+  const adoptedMedia = selection.current_version?.media || {};
+  const video = adoptedMedia.video ? { path: adoptedMedia.video.path, id: adoptedMedia.video.material_id } : {};
+  const audio = adoptedMedia.audio ? { path: adoptedMedia.audio.path, id: adoptedMedia.audio.material_id } : {};
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
@@ -366,7 +368,10 @@ function episodeContext() {
     sourceVideoId: video.id || "",
     sourceAudio: audio.path || "",
     sourceAudioId: audio.id || "",
-    latestRender: (stages.render?.evidence || [])[0] || "",
+    currentOutput: selection.current_output?.path || "",
+    adoptVideoId: video.id || "",
+    adoptAudioId: audio.id || "",
+    reselectVersionId: "",
     latestRightsDecision: latestDecisionPath("rights_acceptance"),
     rightsManifest: state.status?.artifacts?.rights_manifest?.path || `${raw}/rights_manifest.json`,
     stamp,
@@ -438,8 +443,8 @@ function showActionPanel(title, reason) {
   stageActionPanel.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function openStageAction(spec) {
-  const ctx = episodeContext();
+function openStageAction(spec, overrides = {}) {
+  const ctx = { ...episodeContext(), ...overrides };
   activeAction = { type: "stage", spec, ctx };
   stageActionForm.replaceChildren();
   spec.fields.forEach((field) => {
@@ -479,7 +484,7 @@ async function openDecisionForm(stageId) {
 
 function decisionSubjectDefault(role, ctx) {
   if (role === "rights_manifest") return ctx.rightsManifest;
-  if (role === "rendered_video" || role === "artifact") return ctx.latestRender;
+  if (role === "rendered_video" || role === "artifact") return ctx.currentOutput;
   if (role === "publish_draft") return `${ctx.epDir}/publish_draft.json`;
   return "";
 }
@@ -585,9 +590,28 @@ async function runActiveAction() {
     invoke = () => window.clipPipe.recordDecision({ runId, payload });
   }
 
+  let impactText = "";
+  if (activeAction.type === "stage" && activeAction.spec.previewFlag) {
+    const { spec, ctx } = activeAction;
+    const fixedValues = Object.fromEntries(spec.fixed.map(([flag, tpl]) => [flag, expandTemplate(tpl, ctx)]));
+    const preview = await window.clipPipe.runStageAction({ runId: `${runId}_preview`, actionId: spec.id, values, fixedValues, preview: true });
+    let data = null;
+    try {
+      data = JSON.parse(preview.stdout || "");
+    } catch (_error) {
+      data = null;
+    }
+    if (!preview.ok || !data || data.ok === false) {
+      return showLocalError(`Preview failed, nothing was changed: ${(data && data.error) || preview.error || preview.stderr || "unknown error"}`);
+    }
+    impactText = describeImpact(data);
+  }
+
   const ok = await showConfirm({
     title,
-    summary: activeAction.type === "stage" ? `About to run this CLI in the workspace. ${activeAction.spec.network}.` : "About to record your decision locally. No network call.",
+    summary:
+      (activeAction.type === "stage" ? `About to run this CLI in the workspace. ${activeAction.spec.network}.` : "About to record your decision locally. No network call.") +
+      (impactText ? `\n\n${impactText}` : ""),
     command: `${commandLine}\n${summaryLines.join("\n")}`,
     reason,
   });
@@ -620,6 +644,26 @@ async function runActiveAction() {
     stageActionCancel.hidden = true;
     await Promise.all([loadEpisodeList(), refreshStatus()]);
   }
+}
+
+// Impact of an adoption change, printed by the --dry-run preview.
+function describeImpact(data) {
+  const impact = data.impact || {};
+  const version = data.version || {};
+  const media = version.media || {};
+  const lines = [
+    `New version ${version.version_id} (from ${data.previous_version || "none"}): video ${media.video?.material_id}, audio ${media.audio?.material_id}.`,
+  ];
+  lines.push(
+    impact.current_output_leaves
+      ? `Current output ${impact.current_output_leaves.output_id} leaves "current" and stays openable in history.`
+      : "No current output is replaced.",
+  );
+  if (impact.current_output_after) lines.push(`Output ${impact.current_output_after.output_id} becomes current again.`);
+  if ((impact.decisions_no_longer_current || []).length) lines.push(`Decisions no longer on the current output: ${impact.decisions_no_longer_current.join(", ")}.`);
+  if (impact.publish_draft_leaves) lines.push("publish_draft.json points at the leaving output; rebuild it before any upload.");
+  if ((impact.uses_to_recheck || []).length) lines.push(`Uses to re-check: ${impact.uses_to_recheck.join(", ")}.`);
+  return lines.join("\n");
 }
 
 // One-line summary for CLIs that print a JSON object with a `ready` or `state`
@@ -705,7 +749,8 @@ function renderPackAndDecisions(status) {
     stateBadge.className = `badge ${({ current: "ok", stale: "manual" })[d.state] || "blocked"}`;
     stateBadge.textContent = d.state;
     const text = document.createElement("span");
-    text.textContent = `${d.kind}: ${d.verdict}${d.scope ? ` (${d.scope})` : ""} · ${d.reviewer} · ${d.reviewed_at}`;
+    const target = { current_output: " · on current output", history_output: " · on a history output (not carried over)" }[d.target] || "";
+    text.textContent = `${d.kind}: ${d.verdict}${d.scope ? ` (${d.scope})` : ""} · ${d.reviewer} · ${d.reviewed_at}${target}`;
     const path = document.createElement("code");
     path.className = "stage-command";
     path.textContent = d.path;
@@ -714,7 +759,133 @@ function renderPackAndDecisions(status) {
   });
 }
 
+function short(sha) {
+  return sha ? `${String(sha).slice(0, 10)}…` : "";
+}
+
+function selectionLine(label, text, stateWord) {
+  const row = document.createElement("div");
+  row.className = "detail-row";
+  const key = document.createElement("span");
+  key.textContent = label;
+  const value = document.createElement("strong");
+  value.textContent = text;
+  row.append(key, value);
+  if (stateWord) {
+    const badge = document.createElement("span");
+    badge.className = `badge ${({ verified: "ok", current: "ok" })[stateWord] || "blocked"}`;
+    badge.textContent = stateWord;
+    value.append(" ", badge);
+  }
+  return row;
+}
+
+function renderSelection(selection) {
+  const sel = selection || { state: "missing" };
+  const badge = document.querySelector("#selection-state");
+  badge.textContent = sel.current_version_id ? `${sel.current_version_id} · ${sel.state}` : sel.state || "missing";
+  badge.className = `badge ${stateClass(sel.state === "unverified" ? "manual_needed" : sel.state)}`;
+  document.querySelector("#selection-reason").textContent = sel.reason || "";
+
+  const current = document.querySelector("#selection-current");
+  current.replaceChildren();
+  const version = sel.current_version;
+  if (version) {
+    current.append(
+      selectionLine(
+        "version",
+        `${version.version_id}${version.parent ? ` (parent ${version.parent})` : ""}${version.branched_from ? `, branched from ${version.branched_from}` : ""} · ${version.created_by}${version.reason ? ` · ${version.reason}` : ""}`,
+      ),
+    );
+    ["video", "audio"].forEach((role) => {
+      const m = version.media?.[role] || {};
+      current.append(selectionLine(role, `${m.material_id} · sha ${short(m.sha256)}`, m.state));
+    });
+    (version.uses || []).forEach((use) => {
+      current.append(selectionLine("use", `${use.use_id} · ${use.source_range ? JSON.stringify(use.source_range) : "whole range"}${use.recheck ? ` · re-check (${use.recheck})` : ""}`));
+    });
+    const out = sel.current_output;
+    current.append(
+      out
+        ? selectionLine("current output", `${out.output_id} · ${out.path} · sha ${short(out.sha256)}`, "current")
+        : selectionLine("current output", "none rendered from this adoption yet"),
+    );
+    const review = sel.current_review_target;
+    current.append(
+      selectionLine(
+        "review target",
+        review ? `${review.review_id} · title ${review.title_version || "not set"} · image ${review.image_version || "not set"}` : "none (needs a current output)",
+      ),
+    );
+  }
+  document.querySelector("#selection-render").disabled = !version;
+
+  const unadopted = document.querySelector("#selection-unadopted");
+  unadopted.replaceChildren();
+  const candidates = sel.unadopted_materials || [];
+  const unbound = sel.unbound_outputs || [];
+  if (candidates.length || unbound.length) {
+    const head = document.createElement("h4");
+    head.textContent = "Not adopted / not matched (未照合)";
+    unadopted.append(head);
+    candidates.forEach((m) => {
+      unadopted.append(selectionLine(m.kind, `${m.material_id} · ${m.path}`));
+    });
+    unbound.forEach((path) => unadopted.append(selectionLine("unmatched video", path)));
+  }
+
+  const history = document.querySelector("#selection-history");
+  history.replaceChildren();
+  const versions = sel.history?.versions || [];
+  const outputs = sel.history?.outputs || [];
+  const interrupted = sel.interrupted || [];
+  if (versions.length || outputs.length || interrupted.length) {
+    const head = document.createElement("h4");
+    head.textContent = "History";
+    history.append(head);
+  }
+  versions.forEach((v) => {
+    const row = selectionLine(
+      "version",
+      `${v.version_id} · video ${v.media.video.material_id} · audio ${v.media.audio.material_id} · ${v.created_by}${v.reason ? ` · ${v.reason}` : ""}`,
+    );
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn-small";
+    button.textContent = "Reselect this version";
+    button.addEventListener("click", () => {
+      const spec = (state.actionSpecs || []).find((s) => s.id === "reselect-episode-version");
+      if (spec) openStageAction(spec, { reselectVersionId: v.version_id });
+    });
+    row.querySelector("strong").append(" ", button);
+    history.append(row);
+  });
+  outputs.forEach((o) => {
+    history.append(selectionLine("output", `${o.output_id} · ${o.path} · from ${o.selection_version} · ${o.why_not_current}`));
+  });
+  interrupted.forEach((path) => history.append(selectionLine("interrupted", path)));
+}
+
+document.querySelector("#selection-adopt").addEventListener("click", () => {
+  const spec = (state.actionSpecs || []).find((s) => s.id === "adopt-episode-media");
+  if (!spec) return;
+  const candidates = state.status?.selection?.unadopted_materials || [];
+  const pick = (kind) => candidates.filter((m) => m.kind === kind).map((m) => m.material_id);
+  const overrides = {};
+  // Prefill only when exactly one candidate of a kind is waiting; otherwise the
+  // editor types the id shown in the list.
+  if (pick("source_video").length === 1) overrides.adoptVideoId = pick("source_video")[0];
+  if (pick("source_audio").length === 1) overrides.adoptAudioId = pick("source_audio")[0];
+  openStageAction(spec, overrides);
+});
+
+document.querySelector("#selection-render").addEventListener("click", () => {
+  const spec = (state.actionSpecs || []).find((s) => s.id === "render-selected-output");
+  if (spec) openStageAction(spec);
+});
+
 function renderEpisode(status) {
+  renderSelection(status.selection);
   renderPipeline(status.pipeline);
   renderPackAndDecisions(status);
   const grid = document.querySelector("#status-grid");

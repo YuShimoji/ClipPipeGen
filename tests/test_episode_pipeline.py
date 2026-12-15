@@ -77,12 +77,15 @@ def test_stage_readback_follows_files_left_by_each_step(tmp_path: Path):
 
     stages = _stages(build_episode_status(episode_dir=ep_dir, base_dir=tmp_path))
 
-    assert stages["source_media"]["state"] == "ready"
+    # Files exist but nothing is adopted: no stage picks media or outputs by
+    # ledger order or modification time (development unit 1).
+    assert stages["source_media"]["state"] == "manual_needed"
+    assert "not adopted yet" in stages["source_media"]["detail"]
     assert "episodes/ep_files/materials/src_video_x/source_video.mp4" in stages["source_media"]["evidence"]
     assert "episodes/ep_files/materials/src_video_x/fetch_receipt.json" in stages["source_media"]["evidence"]
-    assert stages["render"]["state"] == "ready"
-    assert stages["render"]["evidence"] == ["episodes/ep_files/renders/r1/rendered_video.mp4"]
-    assert "not production acceptance" in stages["render"]["detail"]
+    assert stages["render"]["state"] == "manual_needed"
+    assert stages["render"]["evidence"] == []
+    assert "未照合" in stages["render"]["detail"]
     assert stages["nle_export"]["state"] == "ready"
     assert stages["publish_draft"]["state"] == "blocked"
     assert "validation error" in stages["publish_draft"]["detail"]
