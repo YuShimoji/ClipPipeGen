@@ -350,6 +350,8 @@ def build_presentation(
             display_end = start + minimum_visible
             if next_start is not None and replace_at_next:
                 display_end = min(display_end, max(next_start, start + 0.01))
+        if "cut_end_seconds" in cue:
+            display_end = min(display_end, float(cue["cut_end_seconds"]))
         text_readback = normalize_cue_text(
             str(cue.get("text") or ""),
             emoji_policy=emoji_policy,

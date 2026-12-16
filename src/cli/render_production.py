@@ -29,6 +29,10 @@ def run(argv: list[str]) -> int:
         help="OUT-12/OUT-13 package dir with timeline_ir.json, caption_readback.json, "
         "provenance_snapshot.json.",
     )
+    parser.add_argument(
+        "--edit-pack", type=Path,
+        help="Use selected cuts and source-time subtitles from edit_pack.json with --source.",
+    )
     parser.add_argument("--timeline", type=Path)
     parser.add_argument("--captions", type=Path, help="caption_readback.json or .srt (output time)")
     parser.add_argument("--source", type=Path)
@@ -45,7 +49,12 @@ def run(argv: list[str]) -> int:
 
     root = Path.cwd()
     expected_sha = None
-    if args.package is not None:
+    if args.edit_pack is not None:
+        if not args.source or args.package or args.timeline or args.captions or args.cut_ids:
+            parser.error("--edit-pack requires --source and replaces --package, --timeline, --captions and --cut")
+        timeline = captions = None
+        source = args.source
+    elif args.package is not None:
         try:
             inputs = production_render.load_package_inputs(args.package, root=root)
         except production_render.ProductionRenderError as exc:
@@ -57,14 +66,15 @@ def run(argv: list[str]) -> int:
         expected_sha = None if args.source else inputs["expected_source_sha256"]
     else:
         timeline, captions, source = args.timeline, args.captions, args.source
-    if timeline is None or captions is None or source is None:
-        parser.error("give --package, or all of --timeline --captions --source")
+        if timeline is None or captions is None or source is None:
+            parser.error("give --package, --edit-pack --source, or --timeline --captions --source")
 
     try:
         result = production_render.render_production(
             source_path=source,
             timeline_path=timeline,
             caption_path=captions,
+            edit_pack_path=args.edit_pack,
             output_dir=args.output_dir,
             root=root,
             expected_source_sha256=expected_sha,

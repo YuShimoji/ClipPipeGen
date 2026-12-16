@@ -160,6 +160,7 @@ def test_build_production_subtitles_keeps_authored_breaks_and_times(tmp_path: Pa
     assert "こんなゾクゾクするバトルは\\N久しぶりだ…！" in ass_text
     assert f"Style: {ps.ASS_STYLE_NAME},Keifont,100," in ass_text
 
+    cues[1].update(end_seconds=2.05, cut_end_seconds=2.1)
     strip = ps.build_production_subtitles(
         cues,
         frame_width=1920,
@@ -168,6 +169,7 @@ def test_build_production_subtitles_keeps_authored_breaks_and_times(tmp_path: Pa
         font_dirs=KEIFONT_DIRS,
     )
     assert strip["status"] == "passed"
+    assert strip["items"][1]["end_seconds"] == 2.1
     assert [item["text"] for item in strip["items"]] == ["こんなゾクゾクするバトルは久しぶりだ…！", "いいね"]
     assert strip["dropped"][0]["cue_id"] == "c3"
     assert strip["emoji_removed_cue_count"] == 1

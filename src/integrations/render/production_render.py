@@ -1,7 +1,7 @@
 """OUT-15 production render profile and receipt.
 
-Takes one accepted single-source timeline (an OUT-12 / OUT-13 package, or an
-explicit ``timeline_ir.json`` + captions + source video), burns the ED-21
+Takes a single-source edit pack, OUT-12 / OUT-13 package, or explicit
+timeline and captions with source video, burns the ED-21
 production subtitles, and encodes with the YouTube recommended upload settings:
 H.264 High, progressive, 2 consecutive B-frames, closed GOP of half the frame
 rate, 4:2:0, BT.709 tags, AAC-LC 48 kHz stereo, moov at the front.
@@ -104,6 +104,7 @@ def load_cues(caption_path: Path) -> list[dict[str, Any]]:
             "cut_id": row.get("cut_id"),
             "start_seconds": float(row["output_start_seconds"]),
             "end_seconds": float(row["output_end_seconds"]),
+            **({"cut_end_seconds": float(row["cut_end_seconds"])} if "cut_end_seconds" in row else {}),
             "text": str(row.get("text") or ""),
         }
         for index, row in enumerate(rows, start=1)
@@ -152,6 +153,7 @@ def select_cuts(
             shifted.append(
                 {
                     **cue,
+                    **({"cut_end_seconds": new_cut["output_out_seconds"]} if "cut_end_seconds" in cue else {}),
                     "start_seconds": round(max(cursor, float(cue["start_seconds"]) + offset), 6),
                     "end_seconds": round(
                         min(cursor + duration, float(cue["end_seconds"]) + offset), 6
@@ -190,6 +192,64 @@ def frame_snapped_range(cut: Mapping[str, Any], frame_rate: str) -> tuple[float,
     start_frame = int(round(float(cut["source_in_seconds"]) * fps))
     end_frame = max(start_frame + 1, int(round(float(cut["source_out_seconds"]) * fps)))
     return start_frame / fps, end_frame / fps
+
+
+def edit_pack_inputs(
+    decision: Mapping[str, Any], *, root: Path, source_sha256: str, probe: Mapping[str, Any]
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Map the Editing lane's source times to the actual frame-aligned cut sequence."""
+    pack = decision["edit_pack"]
+    timeline = out12.timeline_from_edit_pack(
+        pack,
+        source_identity=f"sha256:{source_sha256}",
+        source_duration_seconds=float(probe["video_duration_seconds"]),
+        edit_pack_ref={"path": _display(decision["path"], root), "sha256": decision["sha256"]},
+    )
+    cues = []
+    cursor = previous_end = 0.0
+    for cut in timeline["cuts"]:
+        requested_in, requested_out = cut["source_in_seconds"], cut["source_out_seconds"]
+        start, end = frame_snapped_range(cut, probe["frame_rate"] or "30/1")
+        if start < previous_end or start >= probe["video_duration_seconds"]:
+            raise ProductionRenderError(
+                f"cut {cut['edit_pack_cut_id']} has no distinct source frames", stage="inputs"
+            )
+        cut.update(
+            requested_in_seconds=requested_in, requested_out_seconds=requested_out,
+            source_in_seconds=round(start, 6), source_out_seconds=round(end, 6),
+            output_in_seconds=round(cursor, 6), output_out_seconds=round(cursor + end - start, 6),
+            duration_seconds=round(end - start, 6), omitted_before_seconds=round(start - previous_end, 6),
+        )
+        for sub in pack.get("subtitles") or []:
+            if sub.get("cut_id") and sub["cut_id"] != cut["edit_pack_cut_id"]:
+                continue
+            # Subtitles without a cut ID can straddle several kept intervals. Only
+            # emit the intersection, never text from a neighbouring removed cut.
+            left = max(float(sub["start_seconds"]), requested_in, start)
+            right = min(float(sub["end_seconds"]), requested_out, end)
+            if right <= left:
+                continue
+            cue_id = f"{cut['cut_id']}:{sub['id']}"
+            cut["caption_ids"].append(cue_id)
+            cues.append(
+                {
+                    "cue_id": cue_id,
+                    "cut_id": cut["cut_id"],
+                    "subtitle_id": sub["id"],
+                    "start_seconds": round(cursor + left - start, 6),
+                    "end_seconds": round(cursor + right - start, 6),
+                    "cut_end_seconds": cut["output_out_seconds"],
+                    "text": sub["text"],
+                }
+            )
+        cursor += end - start
+        previous_end = end
+    timeline["output_duration_seconds"] = round(cursor, 6)
+    timeline["omitted_seconds_total"] = round(timeline["source_duration_seconds"] - cursor, 6)
+    out12.validate_timeline_ir(timeline)
+    if not cues:
+        raise ProductionRenderError("no subtitles overlap the selected cuts", stage="inputs")
+    return timeline, cues
 
 
 def build_filter_complex(
@@ -280,8 +340,9 @@ def encode_settings(frame_rate: str) -> render_core.EncodeSettings:
 def render_production(
     *,
     source_path: Path,
-    timeline_path: Path,
-    caption_path: Path,
+    timeline_path: Path | None = None,
+    caption_path: Path | None = None,
+    edit_pack_path: Path | None = None,
     output_dir: Path,
     root: Path,
     expected_source_sha256: str | None = None,
@@ -315,10 +376,21 @@ def render_production(
         raise ProductionRenderError(
             "source video sha256 differs from the package provenance", stage=stage_name
         )
-    timeline = _read_json(timeline_path)
-    cues = load_cues(caption_path)
-    timeline, cues = select_cuts(timeline, cues, cut_ids)
-    source_probe = out12.probe_media_detail(source_path, ffprobe_path=ffprobe, runner=run)
+    try:
+        source_probe = out12.probe_media_detail(source_path, ffprobe_path=ffprobe, runner=run)
+        if edit_pack_path is not None:
+            if timeline_path or caption_path or cut_ids:
+                raise ProductionRenderError("edit_pack already defines cuts and captions", stage="inputs")
+            timeline, cues = edit_pack_inputs(
+                out12.load_editing_decision(root, edit_pack_path),
+                root=root, source_sha256=source_sha256, probe=source_probe,
+            )
+        else:
+            if not timeline_path or not caption_path:
+                raise ProductionRenderError("timeline and captions are required", stage="inputs")
+            timeline, cues = select_cuts(_read_json(timeline_path), load_cues(caption_path), cut_ids)
+    except out12.RealVideoPipelineError as exc:
+        raise ProductionRenderError(str(exc), stage=exc.stage) from exc
     _validate_timeline_against_source(timeline, source_probe)
 
     profile = production_subtitles.with_emoji_policy(
@@ -328,6 +400,23 @@ def render_production(
     stage = output.parent / f".{output.name}.staging-{uuid.uuid4().hex}"
     stage.mkdir()
     try:
+        if edit_pack_path is not None:
+            timeline_path = stage / "timeline_ir.json"
+            caption_path = stage / "caption_readback.json"
+            _write_json(timeline_path, timeline)
+            rows = [
+                {
+                    "caption_id": cue["cue_id"],
+                    "cut_id": cue["cut_id"],
+                    "subtitle_id": cue["subtitle_id"],
+                    "output_start_seconds": cue["start_seconds"],
+                    "output_end_seconds": cue["end_seconds"],
+                    "cut_end_seconds": cue["cut_end_seconds"],
+                    "text": cue["text"],
+                }
+                for cue in cues
+            ]
+            _write_json(caption_path, {"items": rows})
         stage_name = "subtitles"
         ass_path = stage / "production_subtitles.ass"
         subtitle_readback = production_subtitles.build_production_subtitles(
@@ -434,6 +523,12 @@ def render_production(
             root=root,
             elapsed=time.monotonic() - started,
         )
+        if edit_pack_path is not None:
+            receipt["inputs"].update(
+                edit_pack=timeline["edit_pack"],
+                timeline_path=_display(output / timeline_path.name, root),
+                caption_path=_display(output / caption_path.name, root),
+            )
         _write_json(stage / "production_render_receipt.json", receipt)
         if output.exists():
             shutil.rmtree(output)
