@@ -13,7 +13,7 @@ rights_approval: not_granted
 production_acceptance: false
 public_use: false
 upload_attempted: false
-next_action: trace_make_snv1zrcha4o_v2_on_j
+next_action: snv1zrcha4o_v2_judged_accept_choose_next_slice
 ---
 
 # CONTINUATION — ClipPipeGen
@@ -73,7 +73,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 別の編集方法の一本（12/20、端末 U9）: Thank の素材を `pull-episode` で受け、同じ 11 分から文字起こしの筋（発端=洞窟で死亡、反応=全ロスで帰還・ガソリン奴隷を志願、返し=ワンパンの説明、余韻=手厚い支援・採掘へ・「1日外出券」「班長かよ」）で 6 区間を選び、間を `edit-episode-uses --op cut-gap` で切った（版 sel_0008、出力 `renders/beats_20261220/rendered_video.mp4`、326.9 秒、SHA-256 58b23bc2…eaf5e、字幕は前版と同じ diagnostic 焼込み）。試写ページ entry_002 を共有フォルダ `shared/reviews/clip_snv1zrcha4o/entry_002` に書き出し、判定依頼 rq_002（仮の判定 accept）を Drive の写しに結び、`push-episode` 済み。本人の採否は未。区間の出所は前版と同じ最多再生の 11 分で、切り抜きの場面と一致する保証はない。U9 では YouTube の動画・音声の取得が全形式で HTTP 403（yt-dlp 2026.12.06 と 2026.12.18 版で同じ）で、切り抜き音声の照合（audio_match）を試せていない。U9 の準備: Python 3.11.0 の venv、`pytest -q` 972 passed、`npm run smoke`・`smoke:electron` OK、`npm start` で窓を確認。
 
-区間の決め直し（12/20、U9）: U9 は動画・音声が 403 でも字幕（JSON3）は取れるため、`trace-clip-source` に字幕の照合（`locate_clip_text`、3 文字の並びが稀なものの一致で 20 秒窓ごとに配信内の位置を投票）を足した。SNv1zRChA4o の 47 窓のうち 81% がスバル配信 Kfu13pGNAms の 2:01〜3:10 に一致（ぼたん配信は 79%）し、切り抜きは 18 場面の寄せ集めと分かった。前の区間 0:25〜0:36 は切り抜きと無関係で、`judge-output` は前版・試作2 とも clip_alignment 0.0 で reject（本人の不採用と一致）。新しい決定は source=Kfu13pGNAms、section=2:00:30〜2:10:30、method=caption_match（`episodes/_trace/SNv1zRChA4o/decision.json`、`scenes` に 18 場面の対応）。次: 取得できる端末（J・Thank）で `python -m src.cli.main trace-clip-source --clip-url https://www.youtube.com/watch?v=SNv1zRChA4o --make --registered-by agent:<端末>` を実行すると、同じ決定から取得・全編・自動判定・共有まで通る（episode-id は既存と重なるので `--episode-id clip_snv1zrcha4o_v2` を付ける）。U9 からは J 端末に指示を出す経路が無い。
+区間の決め直し（12/20、U9）: U9 は動画・音声が 403 でも字幕（JSON3）は取れるため、`trace-clip-source` に字幕の照合（`locate_clip_text`、3 文字の並びが稀なものの一致で 20 秒窓ごとに配信内の位置を投票）を足した。SNv1zRChA4o の 47 窓のうち 81% がスバル配信 Kfu13pGNAms の 2:01〜3:10 に一致（ぼたん配信は 79%）し、切り抜きは 18 場面の寄せ集めと分かった。前の区間 0:25〜0:36 は切り抜きと無関係で、`judge-output` は前版・試作2 とも clip_alignment 0.0 で reject（本人の不採用と一致）。新しい決定は source=Kfu13pGNAms、section=2:00:30〜2:10:30、method=caption_match（`episodes/_trace/SNv1zRChA4o/decision.json`、`scenes` に 18 場面の対応）。この決定での通し（12/20、端末 Thank、main 23c8216）: `trace-clip-source --clip-url https://www.youtube.com/watch?v=SNv1zRChA4o --make --registered-by agent:thank --episode-id clip_snv1zrcha4o_v2 --shared-root <Drive の shared>`（yt-dlp は環境変数 `CLIPPIPE_YTDLP` で venv の 2026.12.12 を指定。PATH の 2026.10.26 は要件未満）が state=done、14 工程すべて exit 0。字幕照合は同じ結果（caption_match、found_share 0.809、18 場面、2:00:30-2:10:30）。出力 `episodes/clip_snv1zrcha4o_v2/renders/full_20261219T202226Z/rendered_video.mp4`（600.0 秒、1920x1080 h264/aac、SHA-256 d90d1d47…e6f1）。`judge-output` は accept（technical pass、clip_alignment 0.717、speech_density 0.968、length 600 秒 pass）で、仮の判定 accept の判定依頼を付け、共有フォルダ `shared/reviews/clip_snv1zrcha4o_v2/` への写しと `push-episode` まで済み。気付き: make-episode 内の判定では `stream_video_id` が null（`runs/make_*.json` が判定時点でまだ書かれていないため）で、元配信の取り違えの照合が効いていない。今回は同じ配信 Kfu13pGNAms なので結果に影響なし。
 
 単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を main に実装（12/19、クラウドの生成素材で確認）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。
 
