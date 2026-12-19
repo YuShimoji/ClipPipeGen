@@ -62,6 +62,8 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 ## 次の一手
 
+端末 Thank の準備と単位2の現在地（12/20、新しい clone の main）: 準備は Python 3.12.14（codex-runtime。README の 3.11 ではない）の venv、`npm ci`、けいふぉんと（SHA-256 一致）、ffmpeg 8.0.1 まで済み。`pytest -q` は 959 passed・2 failed（`test_subtitle_render_golden.py::test_overlay_proof_outputs_are_unchanged[ed10w_review_pack-*]` の golden SHA 不一致。Python 3.12 か Pillow の描画差と推定、3.11 での再確認は未）。`npm run smoke`・`smoke:electron` OK、`npm start` で ClipPipeGen の窓が出ることを確認。未了: yt-dlp が 2026.10.26 で要件 2026.12.06 に届かず（本人が普通の PowerShell で更新）、whisper.cpp・silero のモデルもこの端末には無い。単位2: `trace-clip-source`（取得なしの確認）で試しの切り抜き SNv1zRChA4o の元配信候補を2本得た（スバル Kfu13pGNAms 約3.6h、ぼたん nc8F_PXNtqw 約3.6h、いずれも説明欄に時刻が無く区間が自動で決まらない）。取得は URL と区間を本人が決めるまで未実施。単位2の本体（条件探索から実素材選定）は未着手。
+
 単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を main に実装（12/19、クラウドの生成素材で確認）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。
 
 再現性（12/19、main）: `render-selected-output --mode uses` は出力の横に `recipe.json`（採用画音の SHA-256・使用区間・字幕区間）と、受領記録に環境（Python・FFmpeg）と抜き出しコマの指紋を残す。`replay-selected-output` が recipe から作り直して比べる（identical_bytes / same_picture / differs / cannot_replay）。残る崩れ: 素材の再取得で別物になりうる、診断・編集系の字幕フォントが黙って替わる、判定の記録経路がばらばら。
