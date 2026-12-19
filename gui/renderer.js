@@ -369,6 +369,7 @@ function episodeContext() {
     sourceAudio: audio.path || "",
     sourceAudioId: audio.id || "",
     currentOutput: selection.current_output?.path || "",
+    currentOutputId: selection.current_output?.output_id || "",
     adoptVideoId: video.id || "",
     adoptAudioId: audio.id || "",
     reselectVersionId: "",

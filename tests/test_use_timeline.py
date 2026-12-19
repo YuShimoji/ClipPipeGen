@@ -241,3 +241,16 @@ def test_signature_compare_flags_a_different_picture() -> None:
     b = [{"time": 1.0, "gray_hex": (bytes([60]) * 16).hex()}]
     assert r.compare_signatures(a, a)["same_picture"] is True
     assert r.compare_signatures(a, b)["same_picture"] is False
+
+
+def test_edit_cli_accepts_single_value_flags_used_by_the_gui(base: Path, capsys) -> None:  # noqa: F811
+    from src.cli.episode_selection import run_edit_uses
+
+    _adopt(base, "vid_a", "aud_a")
+    common = ["--episode-dir", EP, "--base-dir", str(base), "--edited-by", "user:gui"]
+    assert run_edit_uses(["--op", "set-range", "--use-id", "use_001", "--start", "0", "--end", "30", *common]) == 0
+    assert run_edit_uses(["--op", "cut-gap", "--use-id", "use_001", "--start", "10", "--end", "12", *common]) == 0
+    assert run_edit_uses(["--op", "restore-gap", "--gap-id", "gap_001", *common]) == 0
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        run_edit_uses(["--op", "cut-gap", "--use-id", "use_001", *common])

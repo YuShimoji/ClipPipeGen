@@ -8,7 +8,7 @@
 // Default templates are expanded in the renderer from the current episode:
 //   {epDir} {epId} {epRoot} {sourceVideo} {sourceAudio} {sourceVideoId}
 //   {sourceAudioId} {currentOutput} {stamp} {adoptVideoId} {adoptAudioId}
-//   {reselectVersionId}
+//   {reselectVersionId} {currentOutputId}
 // source* and currentOutput come from the explicit adoption
 // (episode_selection.json), never from ledger order or file times.
 // previewFlag: the renderer first runs the action with this flag and shows the
@@ -112,8 +112,9 @@ const STAGE_ACTIONS = [
     fields: [
       { name: "source_audio", flag: "--source-audio", type: "text", default: "{sourceAudio}", required: true },
       { name: "output", flag: "--output", type: "text", default: "{epDir}/transcript.json", required: true },
-      { name: "engine", flag: "--engine", type: "select", options: ["vosk", "fake"], default: "vosk", required: true },
-      { name: "model", flag: "--model", type: "text", label: "Vosk model directory" },
+      { name: "engine", flag: "--engine", type: "select", options: ["whisper-cpp", "vosk", "fake"], default: "whisper-cpp", required: true },
+      { name: "model", flag: "--model", type: "text", label: "model (whisper.cpp: ggml .bin file / Vosk: model directory)" },
+      { name: "vad_model", flag: "--vad-model", type: "text", label: "whisper.cpp voice-activity model (.bin, optional)" },
       { name: "fixture_segments", flag: "--fixture-segments", type: "text", label: "fixture segments JSON (fake engine only)" },
       { name: "language", flag: "--language", type: "text", default: "ja" },
       { name: "material_ledger", flag: "--material-ledger", type: "text", default: "{epDir}/material_ledger.json" },
@@ -188,9 +189,20 @@ const STAGE_ACTIONS = [
     fixed: [["--episode-dir", "{epDir}"]],
     fields: [
       { name: "output_id", flag: "--output-id", type: "text", default: "diag_{stamp}", required: true },
-      { name: "duration_sec", flag: "--duration-sec", type: "number", default: "10" },
+      { name: "mode", flag: "--mode", type: "select", options: ["auto", "uses", "tiny"], default: "auto", label: "uses = every use range back to back (auto picks it once ranges are set)" },
+      { name: "duration_sec", flag: "--duration-sec", type: "number", default: "10", label: "duration (tiny mode only)" },
       { name: "burn_in", flag: "--burn-in-subtitles", type: "select", options: ["diagnostic", "off"], default: "diagnostic" },
     ],
+  },
+  {
+    id: "replay-selected-output",
+    stage: "render",
+    label: "Rebuild and compare",
+    command: "replay-selected-output",
+    network: "local only (FFmpeg)",
+    reason: "Renders a bound output again from the recipe saved beside it into replays/ and compares (identical bytes / same picture / differs / cannot replay). Changes no selection, output or decision.",
+    fixed: [["--episode-dir", "{epDir}"]],
+    fields: [{ name: "output_id", flag: "--output-id", type: "text", default: "{currentOutputId}", required: true }],
   },
   {
     id: "build-real-video",
@@ -270,6 +282,55 @@ const STAGE_ACTIONS = [
     fields: [
       { name: "rights_acceptance", flag: "--rights-acceptance", type: "text", default: "{latestRightsDecision}", required: true, label: "rights_acceptance receipt" },
     ],
+  },
+  {
+    id: "edit-episode-uses",
+    stage: "cuts",
+    label: "Edit use ranges",
+    command: "edit-episode-uses",
+    network: "local only",
+    reason: "One interval edit as a new selection version: set a use's source range (trim / extend head or tail), cut an interior gap (the later part gets a new use id), or restore a gap. The current output leaves 'current' and stays in history. Times are seconds on the source.",
+    fixed: [["--episode-dir", "{epDir}"]],
+    previewFlag: "--dry-run",
+    fields: [
+      { name: "op", flag: "--op", type: "select", options: ["set-range", "cut-gap", "restore-gap"], default: "set-range", required: true },
+      { name: "use_id", flag: "--use-id", type: "text", default: "use_001", label: "use id (set-range / cut-gap)" },
+      { name: "start", flag: "--start", type: "number", label: "start seconds (set-range: use start / cut-gap: gap start)" },
+      { name: "end", flag: "--end", type: "number", label: "end seconds (set-range: use end / cut-gap: gap end)" },
+      { name: "gap_id", flag: "--gap-id", type: "text", label: "gap id (restore-gap)" },
+      { name: "edited_by", flag: "--edited-by", type: "text", placeholder: "user:yourname", required: true },
+      { name: "reason", flag: "--reason", type: "textarea", label: "why (e.g. shorten the wait before the reply)" },
+    ],
+  },
+  {
+    id: "use-timeline-status",
+    stage: "subtitles",
+    label: "Check subtitles across cuts",
+    command: "use-timeline-status",
+    network: "local only",
+    reason: "Readback: uses on the output timeline, excluded gaps, and every subtitle placed on each use it touches (split / partly excluded / excluded), with subtitles near a cut to listen to. Changes nothing.",
+    fixed: [["--episode-dir", "{epDir}"]],
+    fields: [],
+  },
+  {
+    id: "pull-episode",
+    stage: "source_media",
+    label: "Get from shared folder",
+    command: "pull-episode",
+    network: "local copy from the shared (Drive) folder",
+    reason: "Restores this episode from the shared folder (CLIPPIPEGEN_SHARED_ROOT) before working here. Stops instead of overwriting files changed on this machine; deletes nothing.",
+    fixed: [["--episode-id", "{epId}"], ["--episodes-dir", "{epRoot}"]],
+    fields: [{ name: "shared_root", flag: "--shared-root", type: "text", label: "shared folder (blank: CLIPPIPEGEN_SHARED_ROOT)" }],
+  },
+  {
+    id: "push-episode",
+    stage: "source_media",
+    label: "Send to shared folder",
+    command: "push-episode",
+    network: "local copy to the shared (Drive) folder",
+    reason: "Copies this episode to the shared folder so another machine (J / U9 / Planner007) can carry on. Stops when another machine sent a newer copy since the last sync; deletes nothing.",
+    fixed: [["--episode-dir", "{epDir}"]],
+    fields: [{ name: "shared_root", flag: "--shared-root", type: "text", label: "shared folder (blank: CLIPPIPEGEN_SHARED_ROOT)" }],
   },
   {
     id: "build-episode-pack",

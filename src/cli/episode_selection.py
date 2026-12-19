@@ -210,11 +210,25 @@ def run_edit_uses(argv: list[str]) -> int:
     group.add_argument("--set-range", nargs=3, metavar=("USE_ID", "START", "END"))
     group.add_argument("--cut-gap", nargs=3, metavar=("USE_ID", "START", "END"))
     group.add_argument("--restore-gap", metavar="GAP_ID")
+    group.add_argument("--op", choices=("set-range", "cut-gap", "restore-gap"), help="same edits as single flags (used by the GUI)")
+    parser.add_argument("--use-id")
+    parser.add_argument("--start")
+    parser.add_argument("--end")
+    parser.add_argument("--gap-id")
     parser.add_argument("--edited-by", required=True)
     parser.add_argument("--reason", default="")
     parser.add_argument("--base-dir", default=".")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.op == "restore-gap":
+        if not args.gap_id:
+            parser.error("--op restore-gap needs --gap-id")
+        args.restore_gap = args.gap_id
+    elif args.op:
+        if not (args.use_id and args.start and args.end):
+            parser.error(f"--op {args.op} needs --use-id, --start and --end")
+        triple = [args.use_id, args.start, args.end]
+        args.set_range, args.cut_gap = (triple, None) if args.op == "set-range" else (None, triple)
     if args.restore_gap:
         edit: dict[str, Any] = {"op": "restore_gap", "gap_id": args.restore_gap}
     else:
