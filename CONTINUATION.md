@@ -67,6 +67,8 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 試しの一本の通し（12/20、端末 Thank）: 元配信スバル Kfu13pGNAms、`make-episode` 相当の通しが state=done（episode clip_snv1zrcha4o、全13工程 exit 0、whisper 資産は自動取得）。区間は 0:25:00-0:36:00、決め方は method=most_replayed（切り抜き音声の audio_match は found=false で、配信の「最も再生された場面」へ退いた。切り抜きの場面と一致する保証はない）。出力 episodes/clip_snv1zrcha4o/renders/full_20261219T164913Z/rendered_video.mp4（SHA-256 b20fe2ae…4994）。試写ページ entry_001（仮題「【試作】7DTDハード 賑やかな3人チームの戦闘」）を共有フォルダ shared/reviews/clip_snv1zrcha4o/entry_001 に書き出し済み。本人の採否は未。
 
+本人の方針（12/20）: まず速度重視で他端末と共有する。この通しの編集手法（最多再生による区間決定と一区間の切り出し）は大きくデグレしており採用しない。共有は済み（push-episode 21 file、試写ページ entry_001 も共有フォルダ）で、他端末は pull-episode で受け取れる。
+
 単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を main に実装（12/19、クラウドの生成素材で確認）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。
 
 再現性（12/19、main）: `render-selected-output --mode uses` は出力の横に `recipe.json`（採用画音の SHA-256・使用区間・字幕区間）と、受領記録に環境（Python・FFmpeg）と抜き出しコマの指紋を残す。`replay-selected-output` が recipe から作り直して比べる（identical_bytes / same_picture / differs / cannot_replay）。残る崩れ: 素材の再取得で別物になりうる、診断・編集系の字幕フォントが黙って替わる、判定の記録経路がばらばら。
