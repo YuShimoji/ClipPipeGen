@@ -29,6 +29,10 @@ Subcommands:
     edit-episode-uses        Trim a use, cut or restore an interior gap (new selection version).
     use-timeline-status      Uses -> output timeline with subtitles mapped across cuts.
     replay-selected-output   Render a bound output again from its saved recipe and compare.
+    request-review           Open a review request (askable only once its Drive copy is verified).
+    attach-review-copy       Verify the Drive-synced copy of a request's subject.
+    withdraw-review-request  Stop asking a review request (history kept).
+    review-requests-status   Ask now / void / provisional / overturned review requests.
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
     validate-edit-pack       Validate edit_pack.json against schema v1.
@@ -114,7 +118,7 @@ from __future__ import annotations
 import sys
 from typing import Callable
 
-from . import episode_pack, episode_selection, record_decision
+from . import episode_pack, episode_selection, record_decision, review_requests
 from . import render_production
 from . import sync_multicam
 from . import verify_production_render
@@ -315,6 +319,10 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "edit-episode-uses": episode_selection.run_edit_uses,
     "use-timeline-status": episode_selection.run_timeline_status,
     "replay-selected-output": episode_selection.run_replay,
+    "request-review": review_requests.run_request,
+    "attach-review-copy": review_requests.run_attach,
+    "withdraw-review-request": review_requests.run_withdraw,
+    "review-requests-status": review_requests.run_status,
 }
 
 def main(argv: list[str] | None = None) -> int:
