@@ -35,7 +35,7 @@ FRAME_SAME_MAX_DIFF = 2.0
 SIGNATURE_SIZE = (64, 36)
 
 
-def recipe_sha256(*, media: dict[str, Any], uses: list[dict[str, Any]], segments: list[dict[str, Any]], burn_in: str) -> str:
+def recipe_sha256(*, media: dict[str, Any], uses: list[dict[str, Any]], segments: list[dict[str, Any]], burn_in: str, audio_from: str = "adopted") -> str:
     """Hash of everything the editor decided for this render, independent of paths and machine."""
     body = {
         "media": {role: media[role]["sha256"] for role in ("video", "audio")},
@@ -44,6 +44,7 @@ def recipe_sha256(*, media: dict[str, Any], uses: list[dict[str, Any]], segments
             {k: seg.get(k) for k in ("subtitle_id", "use_id", "output_start", "output_end", "text")} for seg in segments
         ],
         "burn_in": burn_in,
+        "audio_from": audio_from,
         "encode": {"preset": SETTINGS.preset, "crf": SETTINGS.crf, "audio_sample_rate": SETTINGS.audio_sample_rate},
     }
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -101,7 +102,7 @@ def write_srt(segments: list[dict[str, Any]], path: Path) -> None:
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def build_filters(timeline: dict[str, Any], *, srt_path: Path | None = None) -> str:
+def build_filters(timeline: dict[str, Any], *, srt_path: Path | None = None, audio_input: int = 1) -> str:
     filters: list[str] = []
     labels = []
     for index, row in enumerate(timeline["uses"]):
@@ -109,7 +110,7 @@ def build_filters(timeline: dict[str, Any], *, srt_path: Path | None = None) -> 
         end = render_core.format_seconds(row["source_end"])
         label = str(index)
         filters.append(f"[0:v:0]trim=start={start}:end={end},setpts=PTS-STARTPTS[v{label}]")
-        filters.append(f"[1:a:0]atrim=start={start}:end={end},asetpts=PTS-STARTPTS[a{label}]")
+        filters.append(f"[{audio_input}:a:0]atrim=start={start}:end={end},asetpts=PTS-STARTPTS[a{label}]")
         labels.append(label)
     filters.append(render_core.concat_filter(labels))
     if srt_path is not None:
@@ -131,6 +132,7 @@ def render_uses(
     subtitles: dict[str, Any],
     render_dir: Path,
     burn_in: str = "off",
+    audio_from: str = "adopted",
     ffmpeg_path: str | None = None,
     ffprobe_path: str | None = None,
     run: Callable[..., Any] | None = None,
@@ -142,7 +144,7 @@ def render_uses(
     srt = render_dir / "subtitles.srt"
     write_srt(subtitles.get("segments") or [], srt)
     script = render_dir / "filter_complex.txt"
-    script.write_text(build_filters(timeline, srt_path=srt if burn_in == "srt" else None), encoding="utf-8")
+    script.write_text(build_filters(timeline, srt_path=srt if burn_in == "srt" else None, audio_input=0 if audio_from == "video" else 1), encoding="utf-8")
     video_out = render_dir / "rendered_video.mp4"
 
     def command(codec: str) -> list[str]:
@@ -170,7 +172,8 @@ def render_uses(
     segments = subtitles.get("segments") or []
     recipe = {
         "schema_version": "clippipegen.use_timeline_recipe.v1",
-        "recipe_sha256": recipe_sha256(media=media, uses=uses, segments=segments, burn_in=burn_in),
+        "recipe_sha256": recipe_sha256(media=media, uses=uses, segments=segments, burn_in=burn_in, audio_from=audio_from),
+        "audio_from": audio_from,
         "media": {r: {k: media[r].get(k) for k in ("material_id", "sha256", "path")} for r in ("video", "audio")},
         "uses": [{"use_id": u["use_id"], "source_range": u["source_range"]} for u in uses],
         "subtitle_segments": segments,
@@ -250,7 +253,8 @@ def replay(recipe_path: Path, *, base: Path, out_dir: Path, original_receipt: di
     ffmpeg = ffmpeg_path or shutil.which("ffmpeg") or "ffmpeg"
     recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
     media = recipe["media"]
-    if recipe_sha256(media=media, uses=recipe["uses"], segments=recipe["subtitle_segments"], burn_in=recipe["burn_in"]) != recipe.get("recipe_sha256"):
+    audio_from = recipe.get("audio_from", "adopted")
+    if recipe_sha256(media=media, uses=recipe["uses"], segments=recipe["subtitle_segments"], burn_in=recipe["burn_in"], audio_from=audio_from) != recipe.get("recipe_sha256"):
         return {"verdict": "cannot_replay", "reason": "recipe.json no longer matches its recipe_sha256"}
     for role in ("video", "audio"):
         path = Path(media[role]["path"])
@@ -266,7 +270,7 @@ def replay(recipe_path: Path, *, base: Path, out_dir: Path, original_receipt: di
     code = render_uses(
         video_path=_abs(media["video"]["path"], base), audio_path=_abs(media["audio"]["path"], base), media=media,
         uses=recipe["uses"], timeline=timeline, subtitles={"segments": recipe["subtitle_segments"]},
-        render_dir=out_dir, burn_in=recipe["burn_in"], ffmpeg_path=ffmpeg, ffprobe_path=ffprobe_path, run=runner,
+        render_dir=out_dir, burn_in=recipe["burn_in"], audio_from=audio_from, ffmpeg_path=ffmpeg, ffprobe_path=ffprobe_path, run=runner,
     )
     new = json.loads((out_dir / "render_receipt.json").read_text(encoding="utf-8"))
     if code != 0:
@@ -293,3 +297,9 @@ def replay(recipe_path: Path, *, base: Path, out_dir: Path, original_receipt: di
 def _abs(value: str, base: Path) -> Path:
     path = Path(value)
     return path if path.is_absolute() else base / path
+
+
+def video_has_audio(video: Path, *, ffprobe_path: str | None = None) -> bool:
+    ffprobe = ffprobe_path or shutil.which("ffprobe") or "ffprobe"
+    result = _default_runner([ffprobe, "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", str(video)])
+    return result.returncode == 0 and bool((result.stdout or "").strip())

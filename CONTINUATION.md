@@ -13,12 +13,18 @@ rights_approval: not_granted
 production_acceptance: false
 public_use: false
 upload_attempted: false
-next_action: stage_one_units_2_to_4_on_development_request
+next_action: make_episode_on_u9_or_j
 ---
 
 # CONTINUATION — ClipPipeGen
 
 最終確認 2026-12-15。[第1段階の計画Task](recordinator://task/c0d1d0af-cdcb-57ec-95b7-e18f65059812)で[本人決定の開発順](recordinator://task/aa5f218d-63ff-5bdf-bb4f-73325fc9bd34)を反映し、単位1（採用素材と出力版の識別）を実装・通常GUIで確認。冒頭の成果物・承認欄は引き続きS2を指す。
+
+## 進め方の決まり（本人 2026-12-19）
+
+- 素材不足を理由に止めない。素材は U9・J 端末で取得から始める（`make-episode` で取得→文字起こし→字幕→全編描画→判定依頼→共有フォルダまで一回で通す）。Planner007 にしか無い素材を待たない。
+- 何日にもわたる引き延ばしはしない。判定依頼は仮の判定を付けて出し、1日答えが無ければ打ち切って仮の判定で進む（`review-requests-status` の `expired`）。後から本人の判定が来れば覆りとして扱う。
+- 基準の端末は U9（夜間ループ・試験）と J 端末（GPU を使う文字起こし・重い描画）。素材と途中の成果は Drive の共有フォルダで受け渡す。
 
 ## 目標と完成条件
 

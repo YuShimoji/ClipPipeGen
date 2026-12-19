@@ -80,6 +80,15 @@ Electron の本体は最初の起動時に取得されるため、初回だけ�
 
 以降の文書にある `python` は `.\.venv\Scripts\python.exe` に読み替える。yt-dlp は 2026.12.06 以降を使う（それより前は YouTube の取得が 403 で失敗した）。
 
+### 素材の取得から全編まで一回で通す
+
+```powershell
+python -m src.cli.main make-episode --episode-id <ID> --source-url <配信URL> --section 1:23:00-1:26:30 `
+  --registered-by user:<名前> --model <ggml-large-v3-turbo-q5_0.bin のパス> --vad-model <silero のパス>
+```
+
+区間の取得→音声の切り出し→採用→文字起こし（whisper.cpp）→字幕案→全編の描画（元動画の音声、字幕焼込み）→仮の判定つき判定依頼→共有フォルダ（`CLIPPIPEGEN_SHARED_ROOT` があれば判定用の写しと Episode を送る）まで進める。途中で止まった工程と理由は `episodes/<ID>/runs/make_*.json` に残り、もう一度実行すると済んだ工程を飛ばして続きから進む。GUI では Source media の「Make full episode (one run)」。
+
 ### 端末をまたいで Episode を続ける（Drive の共有フォルダ）
 
 素材・編集・出力は Git に入らない。Planner007・J 端末・U9 のどれでも続けられるよう、Google Drive for desktop で全端末から見えるフォルダを共有フォルダにする。

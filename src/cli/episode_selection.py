@@ -114,6 +114,15 @@ def run_render(argv: list[str]) -> int:
             "explicit range, tiny otherwise."
         ),
     )
+    parser.add_argument(
+        "--audio-from",
+        choices=("auto", "adopted", "video"),
+        default="auto",
+        help=(
+            "uses mode only. video: the source video's own audio track (full quality). adopted: the adopted "
+            "source audio (often a 16 kHz recognition WAV). auto: video when it has an audio track."
+        ),
+    )
     parser.add_argument("--base-dir", default=".")
     args = parser.parse_args(argv)
     ep_dir = Path(args.episode_dir)
@@ -159,7 +168,12 @@ def run_render(argv: list[str]) -> int:
         subs = [x for x in pack.get("subtitles") or [] if isinstance(x, dict) and "start_seconds" in x and "end_seconds" in x]
         mapped = use_timeline.map_subtitles(timeline, subs, pinned.get("excluded") or [])
         burn = "srt" if args.burn_in_subtitles in ("srt", "diagnostic") else "off"
+        video_path = base / pinned["media"]["video"]["path"]
+        audio_from = args.audio_from
+        if audio_from == "auto":
+            audio_from = "video" if use_timeline_render.video_has_audio(video_path) else "adopted"
         return use_timeline_render.render_uses(
+            audio_from=audio_from,
             video_path=base / pinned["media"]["video"]["path"],
             audio_path=base / pinned["media"]["audio"]["path"],
             media=pinned["media"],

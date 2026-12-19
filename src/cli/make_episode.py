@@ -1,0 +1,192 @@
+"""make-episode: from a source URL (or local file) to a reviewable full render in one run.
+
+Runs, in order, the same commands a person would run in the GUI:
+
+  init-episode / init-edit-pack (when missing)
+  fetch-source-video   (yt-dlp with --section, or a local file)
+  fetch-source-audio   (from the fetched video, no second download)
+  adopt-episode-media
+  transcribe-audio     (whisper.cpp by default)
+  generate-subtitles   (edit_pack.subtitles[] drafts)
+  edit-episode-uses    (use_001 = the whole fetched range unless --start/--end)
+  render-selected-output --mode uses (subtitles burned in, video's own audio)
+  request-review       (provisional verdict, so nothing waits on it)
+  push-episode + review copy on the shared folder (when a shared root is set)
+
+Each step's exit code and output land in ``episodes/<id>/runs/make_<stamp>.json``.
+A step that fails stops the run there with the reason; a step whose input is
+already present is skipped (re-running continues where it stopped). Nothing
+here approves rights, editorial acceptance, production or publishing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import json
+import shutil
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from src.pipeline import episode_sync
+
+
+def _call(main: Callable[[list[str]], int], argv: list[str]) -> tuple[int, Any, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = main(argv)
+        except SystemExit as exc:  # argparse errors
+            code = int(exc.code or 2)
+    text = out.getvalue()
+    try:
+        payload: Any = json.loads(text)
+    except ValueError:
+        payload = text.strip()[-2000:]
+    return code, payload, err.getvalue().strip()[-2000:]
+
+
+def run(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="make-episode", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--episode-id", required=True)
+    parser.add_argument("--root", default="episodes", help="episodes folder (default: episodes)")
+    src = parser.add_mutually_exclusive_group(required=True)
+    src.add_argument("--source-url")
+    src.add_argument("--source-path")
+    parser.add_argument("--section", help="part of the source to fetch, e.g. 1:23:00-1:26:30 (URL only)")
+    parser.add_argument("--registered-by", required=True)
+    parser.add_argument("--engine", choices=("whisper-cpp", "vosk", "fake"), default="whisper-cpp")
+    parser.add_argument("--model")
+    parser.add_argument("--vad-model")
+    parser.add_argument("--fixture-segments", help="fake engine only")
+    parser.add_argument("--start", type=float, help="use range start on the fetched media (default: 0)")
+    parser.add_argument("--end", type=float, help="use range end (default: the fetched media's duration)")
+    parser.add_argument("--output-id", default=None)
+    parser.add_argument("--burn-in-subtitles", choices=("diagnostic", "off"), default="diagnostic")
+    parser.add_argument("--provisional", default="accept", help="verdict the work proceeds on until the person answers")
+    parser.add_argument("--shared-root", help="shared (Drive) folder; default CLIPPIPEGEN_SHARED_ROOT; skipped when neither is set")
+    args = parser.parse_args(argv)
+
+    from src.cli import main as cli
+
+    commands = cli.SUBCOMMANDS
+    root = Path(args.root)
+    ep_dir = root / args.episode_id
+    epd = ep_dir.as_posix()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    output_id = args.output_id or f"full_{stamp}"
+    log: dict[str, Any] = {"schema_version": "clippipegen.make_episode.v1", "episode_id": args.episode_id, "started_at": stamp, "steps": []}
+    video_id, audio_id = f"src_video_{args.episode_id}", f"src_audio_{args.episode_id}"
+
+    def step(name: str, argv_: list[str], *, ok_codes: tuple[int, ...] = (0,)) -> Any:
+        code, payload, err = _call(commands[argv_[0]], argv_[1:])
+        log["steps"].append({"step": name, "argv": argv_, "exit_code": code, "output": payload, "stderr": err})
+        if code not in ok_codes:
+            raise _Stop(name, err or (payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)[:500]))
+        return payload
+
+    def skip(name: str, why: str) -> None:
+        log["steps"].append({"step": name, "skipped": why})
+
+    ledger = lambda: json.loads((ep_dir / "material_ledger.json").read_text(encoding="utf-8")) if (ep_dir / "material_ledger.json").is_file() else {"materials": []}  # noqa: E731
+    has_material = lambda mid: any(m.get("id") == mid for m in ledger().get("materials") or [])  # noqa: E731
+    material_path = lambda mid: next(m["file_path"] for m in ledger()["materials"] if m.get("id") == mid)  # noqa: E731
+
+    try:
+        if (ep_dir / "rights_manifest.json").is_file():
+            skip("init-episode", "rights_manifest.json exists")
+        else:
+            step("init-episode", ["init-episode", "--episode-id", args.episode_id, "--root", str(root)])
+        if (ep_dir / "edit_pack.json").is_file():
+            skip("init-edit-pack", "edit_pack.json exists")
+        else:
+            step("init-edit-pack", ["init-edit-pack", "--episode-id", args.episode_id, "--root", str(root)])
+
+        if has_material(video_id):
+            skip("fetch-source-video", f"{video_id} already registered")
+        else:
+            fetch = ["fetch-source-video", "--episode-id", args.episode_id, "--root", str(root), "--material-id", video_id, "--registered-by", args.registered_by]
+            if args.source_url:
+                fetch += ["--mode", "yt-dlp-video", "--source-url", args.source_url] + (["--section", args.section] if args.section else [])
+            else:
+                fetch += ["--mode", "local-media-video", "--source-path", args.source_path]
+            step("fetch-source-video", fetch)
+        if has_material(audio_id):
+            skip("fetch-source-audio", f"{audio_id} already registered")
+        else:
+            step("fetch-source-audio", ["fetch-source-audio", "--episode-id", args.episode_id, "--root", str(root), "--mode", "local-media-audio",
+                                        "--local-media", material_path(video_id), "--material-id", audio_id, "--registered-by", args.registered_by])
+
+        step("adopt-episode-media", ["adopt-episode-media", "--episode-dir", epd, "--video-material-id", video_id, "--audio-material-id", audio_id,
+                                     "--adopted-by", args.registered_by, "--reason", "make-episode"], ok_codes=(0, 2))
+
+        if (ep_dir / "transcript.json").is_file():
+            skip("transcribe-audio", "transcript.json exists")
+        else:
+            tr = ["transcribe-audio", "--episode-id", args.episode_id, "--source-audio", material_path(audio_id), "--output", f"{epd}/transcript.json",
+                  "--engine", args.engine, "--material-ledger", f"{epd}/material_ledger.json", "--material-id", audio_id, "--format", "json"]
+            for flag, value in (("--model", args.model), ("--vad-model", args.vad_model), ("--fixture-segments", args.fixture_segments)):
+                if value:
+                    tr += [flag, value]
+            step("transcribe-audio", tr)
+        step("generate-subtitles", ["generate-subtitles", "--transcript", f"{epd}/transcript.json", "--edit-pack", f"{epd}/edit_pack.json", "--replace-auto", "--format", "json"])
+
+        start = args.start or 0.0
+        end = args.end or _duration(Path(material_path(video_id)))
+        step("edit-episode-uses", ["edit-episode-uses", "--episode-dir", epd, "--op", "set-range", "--use-id", "use_001", "--start", str(start), "--end", str(end),
+                                   "--edited-by", args.registered_by, "--reason", "make-episode: whole fetched range"], ok_codes=(0, 2))
+        rendered = step("render-selected-output", ["render-selected-output", "--episode-dir", epd, "--output-id", output_id, "--mode", "uses",
+                                                   "--burn-in-subtitles", args.burn_in_subtitles])
+        video_out = rendered["output"]["path"]
+
+        req = step("request-review", ["request-review", "--episode-dir", epd, "--subject", video_out, "--question", "全編を見て、このまま進めてよいか",
+                                      "--kind", "production_render", "--options", "accept,reject", "--provisional", args.provisional,
+                                      "--blocks", "次の改稿", "--opened-by", args.registered_by])
+        shared = args.shared_root or episode_sync.os.environ.get(episode_sync.ENV_ROOT)
+        if shared:
+            shared_root = episode_sync.shared_root(shared)
+            review_dir = shared_root / "reviews" / args.episode_id
+            review_dir.mkdir(parents=True, exist_ok=True)
+            copy = review_dir / f"{output_id}.mp4"
+            shutil.copyfile(video_out, copy)
+            step("attach-review-copy", ["attach-review-copy", "--episode-dir", epd, "--request-id", req["request"]["request_id"], "--copy-path", str(copy),
+                                        "--drive-locator", f"video-generation/ClipPipeGen/shared/reviews/{args.episode_id}/{output_id}.mp4"])
+            step("push-episode", ["push-episode", "--episode-dir", epd, "--shared-root", str(shared_root)])
+        else:
+            skip("share", "no shared root: the review request stays void until a Drive copy is attached")
+        log["state"] = "done"
+        log["output"] = video_out
+    except _Stop as stop:
+        log["state"] = "stopped"
+        log["stopped_at"] = stop.step
+        log["reason"] = stop.reason
+    except episode_sync.SyncError as exc:
+        log["state"] = "stopped"
+        log["stopped_at"] = "share"
+        log["reason"] = str(exc)
+    runs = ep_dir / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    (runs / f"make_{stamp}.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
+    summary = {k: log.get(k) for k in ("state", "episode_id", "output", "stopped_at", "reason")}
+    summary["steps"] = [{"step": s["step"], **({"skipped": s["skipped"]} if "skipped" in s else {"exit_code": s["exit_code"]})} for s in log["steps"]]
+    summary["log"] = (runs / f"make_{stamp}.json").as_posix()
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0 if log["state"] == "done" else 1
+
+
+class _Stop(Exception):
+    def __init__(self, step: str, reason: str) -> None:
+        super().__init__(reason)
+        self.step = step
+        self.reason = reason
+
+
+def _duration(path: Path) -> float:
+    import subprocess
+
+    ffprobe = shutil.which("ffprobe") or "ffprobe"
+    out = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+    return round(float(out.stdout.strip()), 3)

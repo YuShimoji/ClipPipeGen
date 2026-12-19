@@ -90,7 +90,7 @@ def test_answer_matching_or_overturning_the_provisional(base: Path) -> None:
 
 
 def test_required_request_is_reminded_after_the_wait_and_withdrawn_is_not_asked(base: Path) -> None:
-    _open(base, provisional="accept", required=True, remind_after_days=2)
+    _open(base, required=True, remind_after_days=2)
     (base / "drive" / "copy.mp4").write_bytes(b"video-a")
     attach_review_copy(episode_dir=EP, base_dir=base, request_id="rq_001", copy_path=base / "drive" / "copy.mp4", drive_locator="d")
     later = datetime.now(timezone.utc) + timedelta(days=3)
@@ -103,3 +103,16 @@ def test_required_request_is_reminded_after_the_wait_and_withdrawn_is_not_asked(
 def test_provisional_must_be_one_of_the_options(base: Path) -> None:
     with pytest.raises(ReviewRequestError):
         _open(base, provisional="maybe")
+
+
+def test_request_with_a_provisional_verdict_expires_instead_of_dragging_on(base: Path) -> None:
+    _open(base, provisional="accept")
+    (base / "drive" / "copy.mp4").write_bytes(b"video-a")
+    attach_review_copy(episode_dir=EP, base_dir=base, request_id="rq_001", copy_path=base / "drive" / "copy.mp4", drive_locator="d")
+    assert _status(base)["ask_now"] == ["rq_001"]
+    later = datetime.now(timezone.utc) + timedelta(days=1, minutes=1)
+    st = _status(base, now=later)
+    assert st["ask_now"] == [] and st["expired"] == ["rq_001"]
+    assert st["requests"][0]["effective_verdict"] == "accept" and st["blocking"] == []
+    _decide(base, "reject")  # a late real verdict still counts and overturns
+    assert _status(base, now=later)["overturned"][0]["verdict"] == "reject"

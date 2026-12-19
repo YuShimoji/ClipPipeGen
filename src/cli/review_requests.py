@@ -45,7 +45,8 @@ def run_request(argv: list[str]) -> int:
     parser.add_argument("--provisional-reason", default="")
     parser.add_argument("--blocks", action="append", default=[], help="later step that leans on this verdict (repeatable)")
     parser.add_argument("--required", action="store_true", help="remind when still unanswered after --remind-after-days")
-    parser.add_argument("--remind-after-days", type=int, default=3)
+    parser.add_argument("--remind-after-days", type=int, default=1)
+    parser.add_argument("--expire-after-days", type=int, default=1, help="with --provisional: stop asking after this many days and keep the provisional verdict")
     parser.add_argument("--opened-by", required=True)
     parser.add_argument("--base-dir", default=".")
     args = parser.parse_args(argv)
@@ -54,7 +55,7 @@ def run_request(argv: list[str]) -> int:
             episode_dir=args.episode_dir, base_dir=args.base_dir, subject_path=args.subject, question=args.question,
             kind=args.kind, options=[o.strip() for o in args.options.split(",") if o.strip()], opened_by=args.opened_by,
             provisional=args.provisional, provisional_reason=args.provisional_reason, blocks=args.blocks,
-            required=args.required, remind_after_days=args.remind_after_days,
+            required=args.required, remind_after_days=args.remind_after_days, expire_after_days=args.expire_after_days,
         )
     except ReviewRequestError as exc:
         return _fail("request-review", exc)

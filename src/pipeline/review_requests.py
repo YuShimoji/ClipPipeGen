@@ -19,7 +19,10 @@ holding the pipeline up:
    on it is listed for redoing.
 
 Required requests that stay askable past ``remind_after_days`` are listed as
-``remind``. Nothing here records a verdict for the person, and nothing here
+``remind``. A request that carries a provisional verdict is not dragged on for
+days: after ``expire_after_days`` (default 1) without an answer it becomes
+``expired`` — it is no longer asked and the provisional verdict stands. A real
+verdict recorded later still counts (and can still overturn it). Nothing here records a verdict for the person, and nothing here
 reads rights / sidecar values as gates.
 """
 
@@ -36,7 +39,10 @@ from typing import Any
 SCHEMA_VERSION = "clippipegen.review_requests.v1"
 RELATIVE_PATH = Path("review") / "requests.json"
 DECISIONS_DIR = Path("review") / "decisions"
-DEFAULT_REMIND_AFTER_DAYS = 3
+DEFAULT_REMIND_AFTER_DAYS = 1
+# A request with a provisional verdict is not dragged on: once it has waited this
+# long without an answer it stops being asked and the provisional verdict stands.
+DEFAULT_EXPIRE_AFTER_DAYS = 1
 
 
 class ReviewRequestError(ValueError):
@@ -59,6 +65,7 @@ def open_request(
     blocks: list[str] | None = None,
     required: bool = False,
     remind_after_days: int = DEFAULT_REMIND_AFTER_DAYS,
+    expire_after_days: int = DEFAULT_EXPIRE_AFTER_DAYS,
 ) -> dict[str, Any]:
     """Open one request bound to the current bytes of ``subject_path``."""
     base = Path(base_dir).resolve()
@@ -81,6 +88,7 @@ def open_request(
         "blocks": list(blocks or []),
         "required": required,
         "remind_after_days": remind_after_days,
+        "expire_after_days": expire_after_days,
         "opened_at": _now(),
         "opened_by": opened_by.strip(),
         "review_copy": None,
@@ -153,13 +161,15 @@ def build_status(ep_dir: Path, base: Path, *, now: datetime | None = None) -> di
             row["overturned"] = bool(prov and prov != answer["verdict"])
         elif not subject.is_file() or _sha256(subject) != req["subject"]["sha256"]:
             row["state"] = "void_subject_changed"
+        elif row["provisional"] and now >= datetime.fromisoformat(req["opened_at"]) + timedelta(days=int(req.get("expire_after_days") or DEFAULT_EXPIRE_AFTER_DAYS)):
+            row["state"] = "expired"
         elif not req.get("review_copy"):
             row["state"] = "void_no_review_copy"
         else:
             opened = datetime.fromisoformat(req["opened_at"])
             due = opened + timedelta(days=int(req.get("remind_after_days") or DEFAULT_REMIND_AFTER_DAYS))
             row["state"] = "remind" if req.get("required") and now >= due else "askable"
-        row["effective_verdict"] = row.get("verdict") or (row["provisional"] if row["state"] in ("askable", "remind", "void_no_review_copy") else None)
+        row["effective_verdict"] = row.get("verdict") or (row["provisional"] if row["state"] in ("askable", "remind", "void_no_review_copy", "expired") else None)
         rows.append(row)
     pick = lambda *states: [r["request_id"] for r in rows if r["state"] in states]  # noqa: E731
     return {
@@ -167,6 +177,7 @@ def build_status(ep_dir: Path, base: Path, *, now: datetime | None = None) -> di
         "ask_now": pick("askable", "remind"),
         "remind": pick("remind"),
         "void": [{"request_id": r["request_id"], "why": r["state"]} for r in rows if r["state"].startswith("void_")],
+        "expired": [r["request_id"] for r in rows if r["state"] == "expired"],
         "proceeding_on_provisional": [r["request_id"] for r in rows if r["state"] != "answered" and r["effective_verdict"]],
         "blocking": [r["request_id"] for r in rows if r["state"] in ("askable", "remind", "void_no_review_copy") and not r["effective_verdict"]],
         "overturned": [{"request_id": r["request_id"], "provisional": r["provisional"], "verdict": r["verdict"], "redo": r["blocks"]} for r in rows if r.get("overturned")],
