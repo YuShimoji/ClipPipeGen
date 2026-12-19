@@ -80,6 +80,23 @@ Electron の本体は最初の起動時に取得されるため、初回だけ�
 
 以降の文書にある `python` は `.\.venv\Scripts\python.exe` に読み替える。yt-dlp は 2026.12.06 以降を使う（それより前は YouTube の取得が 403 で失敗した）。
 
+### 端末をまたいで Episode を続ける（Drive の共有フォルダ）
+
+素材・編集・出力は Git に入らない。Planner007・J 端末・U9 のどれでも続けられるよう、Google Drive for desktop で全端末から見えるフォルダを共有フォルダにする。
+
+```powershell
+$env:CLIPPIPEGEN_SHARED_ROOT = "G:\マイドライブ\video-generation\ClipPipeGen\shared"   # 端末ごとのドライブ文字に合わせる
+python -m src.cli.main list-shared-episodes                       # 共有フォルダにある Episode と最後に送った端末
+python -m src.cli.main pull-episode --episode-id <ID>             # episodes\<ID>\ に復元（作業を始める前）
+python -m src.cli.main push-episode --episode-dir episodes\<ID>   # 共有フォルダへ送る（作業を区切ったら）
+python -m src.cli.main episode-sync-status --episode-dir episodes\<ID>
+```
+
+- 動画・音声・出力は中身の SHA-256 ごとに一度だけ置き（`objects/`）、JSON などは Episode ごとに置く（`episodes/<ID>/`）。コピーのたびに SHA-256 を確かめる。
+- 別の端末が後から送っていたら push は止まる（先に pull）。手元で変えたファイルを上書きしそうなら pull が止まる。どちらも消さない。
+- Drive がまだ素材を下ろしていなければ pull は `incomplete` で止まる。少し待ってもう一度 pull する。
+- 台帳の素材が Episode フォルダの外にあると push の結果に `outside_episode` として出る。Episode の中へ移してから送る。
+
 ### 使うときだけ入れるもの
 
 | 道具 | 使う場面 | 入れ方と置き場所 |

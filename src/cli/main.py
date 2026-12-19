@@ -33,6 +33,10 @@ Subcommands:
     attach-review-copy       Verify the Drive-synced copy of a request's subject.
     withdraw-review-request  Stop asking a review request (history kept).
     review-requests-status   Ask now / void / provisional / overturned review requests.
+    push-episode             Copy an episode to the shared (Drive) folder for other machines.
+    pull-episode             Restore an episode from the shared folder on this machine.
+    episode-sync-status      in_sync / push_needed / pull_needed / both_changed.
+    list-shared-episodes     Episodes on the shared folder and who pushed last.
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
     validate-edit-pack       Validate edit_pack.json against schema v1.
@@ -118,7 +122,7 @@ from __future__ import annotations
 import sys
 from typing import Callable
 
-from . import episode_pack, episode_selection, record_decision, review_requests
+from . import episode_pack, episode_selection, episode_sync, record_decision, review_requests
 from . import render_production
 from . import sync_multicam
 from . import verify_production_render
@@ -323,6 +327,10 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "attach-review-copy": review_requests.run_attach,
     "withdraw-review-request": review_requests.run_withdraw,
     "review-requests-status": review_requests.run_status,
+    "push-episode": episode_sync.run_push,
+    "pull-episode": episode_sync.run_pull,
+    "episode-sync-status": episode_sync.run_status,
+    "list-shared-episodes": episode_sync.run_list,
 }
 
 def main(argv: list[str] | None = None) -> int:
