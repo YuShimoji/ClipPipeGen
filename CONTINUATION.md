@@ -5,13 +5,10 @@ type: resume_surface
 status: active
 last_touched: 2026-12-19
 current_slice: episode_revision_plan
-phase: stage_one_unit3a_on_branch
+phase: stage_one_unit3a_merged
 active_branch: main
-active_artifact: clip-s2-subaru-evidence-linked-comparison-v1-002
-artifact_output_sha256: a959dc50a0b1b36d37644195fab9105403afdbc7e5f60dfc42ca90c70c72d00f
-artifact_package_tree_digest_sha256: ea2e6cb359325210ed2e1f267d5f3a0b9f6ca22d31b229cbe8b569a24b508090
-local_artifact_available: true
-human_review_pending: true
+active_artifact: none
+human_review_pending: false
 rights_approval: not_granted
 production_acceptance: false
 public_use: false
@@ -44,19 +41,23 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 | ID | 問い | 選択肢 | 選ぶと変わること | 止まっている作業 | Recordinator Q |
 |---|---|---|---|---|---|
-| S2-V | S2 v1-002 の本人判定（4 観点を pass / needs_repair / fail） | accept / bounded_repair / reject | 記録すれば S2 の工程が閉じる | S2 の判定記録 | チャットで依頼（12/12） |
-| ED-14-V | ED-14 試作 `clip-ed14-holo7dtd-day1-multicam-v1-001`（178 秒、3 視点 6 区間）の本人判定 | accept / 直す点を挙げる / reject | 記録すれば ED-14 の受入が閉じ、ED-15・16 へ進める | ED-14 の受入 | チャットで依頼（12/12） |
+| （なし） | | | | | |
+
+回答済み（2026-12-19、出典: Claude Duet のメッセージ `cmsg_01WbdVeMAsMNkYAHpXETZx32BMyGHfrhjEDCv6fN59VeeA`）:
+- S2-V（`clip-s2-subaru-evidence-linked-comparison-v1-002`、MP4 `a959dc50…c72d00f`）: 差し戻しでクローズ。理由は S2 の形式がレガシー化したため（本人）。S2 の工程は閉じ、作り直さない。
+- ED-14-V（`clip-ed14-holo7dtd-day1-multicam-v1-001`、`final.mp4` `07076787…`）: 直す点あり。本人所見「スバルとおかゆの繋げ方でスバルの声がチャタリングして不自然。ぼたんのほうは自然。全くズレがない」。繋げ方は「特徴的な場面を他視点でも繰り返し見せて反応を載せる」案も挙がったが、プロジェクトの推奨で進める（本人）。推奨: 試作の直しは、場面ごとに音声の持ち主を一人に固定して映像だけ切り替える（plan の `audio` 欄で指定できる）。繰り返し見せる形は ED-15 の候補として残し、第1段階（一主視点）を優先する。
+- exact bytes への `record-decision` は、Drive の写しがある端末で上の SHA-256 に対して記録する（クラウドに実体が無いため未記録）。
 
 回答済み（2026-12-12、Recordinator `01M9AJ341FCCTZ8Y638J4R3W89`）: D1=A（Thank から transfer。12/12 受領）、D4=A（削除。12/12 実施）、D5=制作形式の検証を続ける。ED-14-DL=取得する（12/12 チャット）。
 - Thank の push（12/12）で、D4 で消した `origin/codex/s2-evidence-linked-comparison-v1` が `b30aadc`（旧基準 3b2f5c7 の上の D ドライブ保存の commit、main より 114 behind）で作り直された。`codex/wiki-*` 2 本も同種の commit で更新。Thank 側の作業なので統合も削除もしていない。
 
 ## 次の一手
 
-単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を作業ブランチ `claude/stage1-unit3a-use-ranges` に実装（12/19、クラウドの生成素材で確認、main 未統合）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。
+単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を main に実装（12/19、クラウドの生成素材で確認）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。
 
-再現性（12/19、作業ブランチ `claude/reproducible-replay`）: `render-selected-output --mode uses` は出力の横に `recipe.json`（採用画音の SHA-256・使用区間・字幕区間）と、受領記録に環境（Python・FFmpeg）と抜き出しコマの指紋を残す。`replay-selected-output` が recipe から作り直して比べる（identical_bytes / same_picture / differs / cannot_replay）。残る崩れ: 素材の再取得で別物になりうる、診断・編集系の字幕フォントが黙って替わる、判定の記録経路がばらばら。
+再現性（12/19、main）: `render-selected-output --mode uses` は出力の横に `recipe.json`（採用画音の SHA-256・使用区間・字幕区間）と、受領記録に環境（Python・FFmpeg）と抜き出しコマの指紋を残す。`replay-selected-output` が recipe から作り直して比べる（identical_bytes / same_picture / differs / cannot_replay）。残る崩れ: 素材の再取得で別物になりうる、診断・編集系の字幕フォントが黙って替わる、判定の記録経路がばらばら。
 
-判定で止まらない仕組み（12/19、作業ブランチ `claude/review-without-blocking`）: `request-review` で判定依頼を対象ファイルの SHA-256 に結ぶ。`attach-review-copy` が Drive 同期フォルダ内の同じバイトを確かめるまでは依頼は無効（本人に出さない）。仮の判定（`--provisional`）があれば工程はそれで進め、本人の `record-decision` が違えば `review-requests-status` が覆った依頼とやり直す工程を出す。対象が作り直されたら依頼は自動で無効。必須の依頼は期限後にリマインド対象。S2-V・ED-14-V はこの形で依頼し直すのがよい（どちらも Drive に置き済み）。
+判定で止まらない仕組み（12/19、main）: `request-review` で判定依頼を対象ファイルの SHA-256 に結ぶ。`attach-review-copy` が Drive 同期フォルダ内の同じバイトを確かめるまでは依頼は無効（本人に出さない）。仮の判定（`--provisional`）があれば工程はそれで進め、本人の `record-decision` が違えば `review-requests-status` が覆った依頼とやり直す工程を出す。対象が作り直されたら依頼は自動で無効。必須の依頼は期限後にリマインド対象。S2-V・ED-14-V は 12/19 に本人が回答済み。
 
 単位1は済（12/15）。Episode内 `episode_selection.json` に採用版（映像・音声のSHA-256、使用ID）を追記し、出力は描画開始時の入力指紋に結ぶ。現行出力は指紋一致かつ再ハッシュ一致の一件だけで、判定・下書き・GUIの既定値もそれだけを指す（台帳順・更新日時の選択は廃止）。通常GUIで、A採用→描画中止（`renders/_interrupted/`へ隔離）→A描画→B登録のみでA維持→B採用でA出力が履歴へ→B描画→A再選択（sel_0001から分岐）でA出力が現行へ復帰→同サイズ改変で現行から外れ復元で戻る→再起動で同じ状態、を確認（検証Episode `episodes/unit1_gui_check_20261215`、画面 `D:\AI-Runs\ClipPipeGen\unit1_gui\`）。操作は画面上のボタンを DevTools 経由で押した（本人不在のため。人のマウス操作は未実施）。次の開発依頼では単位2（企画から実素材選定）と単位3（仮編集・基本字幕、使用IDに区間を付ける）を並行、単位4（入口付き全編試写）を準備。単位2の着手時の注意: GUI の文字起こしは vosk と fake だけで、CER の低い whisper.cpp は CLI からしか使えない（`gui/stage_actions.cjs`）。調査ブランチ `research/viewer-evidence`（公開指標と通し視聴で分かる範囲、9 行）は main に未反映。
 
@@ -67,7 +68,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 1. 済（12/12）: Thank が transfer ZIP と receipt を Drive（マイドライブ/video-generation/ClipPipeGen/clip-s2-…-v1-002）へ置き、この端末で `verify-private-artifact-transfer` が VERIFIED、13 file を `episodes/s2_evidence_linked_comparison_20260729/` へ復元。MP4 SHA `a959dc50…`・tree digest `ea2e6cb3…`・ffprobe（1920x1080、63.47 秒、h264/aac）が一致。
 2. 本人: review 画面（`serve_review --port 8083`、`review/index.html`）で全編を見て、4 観点（同時二画面・引用と根拠・音声の切替・一つの理解更新）を pass / needs_repair / fail で判定する。Claude が `record-evidence-linked-comparison-decision` で exact artifact に記録する。
 3. 済（12/12）: ED-14 の実素材試作。ホロ7DTDハード DAY1 の 3 視点 × 2 区間（各 600 秒、1080p60）を取得し、`episodes/ed14_holo7dtd_hard_day1_20250717/multicam/` で同期した。w2（ぼたん 92:00〜）はぼたん基準でおかゆ +0.32 秒・スバル -20.0 秒、ゲーム内時計の一致で別途確認済み。w1 はスバルとぼたんに共通の音が無い（7DTD の近接ボイスチャット）ため未同期。試作 `artifacts/clip-ed14-holo7dtd-day1-multicam-v1-001/final.mp4`（sha256 `07076787…`）。切替点は機械的な配置で、話の流れによる編集判断は入っていない。
-4. 本人: ED-14 試作を見て判定する（判断待ち ED-14-V）。Claude が `record-decision --kind editorial` で記録する。気づいた点: 左上の視点ラベルがゲームの参加者一覧に重なる。s04 はスバルの死亡・リスポーン画面。
+4. 済（12/19）: ED-14 試作の本人所見（上の回答済みを参照）。気づいた点: 左上の視点ラベルがゲームの参加者一覧に重なる。s04 はスバルの死亡・リスポーン画面。
 5. ED-14の判定後に話の流れで切替点を選ぶ版を検討。ED-15・16は提案のまま。
 6. 本人（任意）: 次 episode の source 選定、文字起こし精度の測り方（INT-05）。
 
@@ -86,8 +87,8 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 | 対象 | 所在 | 別端末で要る場面 |
 |---|---|---|
-| S2 v1-002 | Drive `video-generation/ClipPipeGen/clip-s2-subaru-evidence-linked-comparison-v1-002/` | 本人判定 S2-V |
-| ED-14 試作（同期結果・台帳を含む） | Drive `video-generation/ClipPipeGen/clip-ed14-holo7dtd-day1-multicam-v1-001/`（ZIP sha256 `bbfec5cb…`、`final.mp4` `07076787…`） | 本人判定 ED-14-V |
+| S2 v1-002 | Drive `video-generation/ClipPipeGen/clip-s2-subaru-evidence-linked-comparison-v1-002/` | S2-V 回答済み（参照だけ） |
+| ED-14 試作（同期結果・台帳を含む） | Drive `video-generation/ClipPipeGen/clip-ed14-holo7dtd-day1-multicam-v1-001/`（ZIP sha256 `bbfec5cb…`、`final.mp4` `07076787…`） | ED-14 の直し |
 | ED-14 の元素材 1.9GB、単位1の検証 Episode、JP pilot、OUT-13 | Planner007 の `episodes/` だけ | 切替点の作り直しなど。要るときに移すか再取得する |
 | OUT-13 全 6 cut の本番 render と受け入れ記録 | Planner007 の `episodes/eval_subtitle_render_20261209/out15_full_keep_monochrome/` だけ（12/15 に worktree から移し `verify-decision` で current） | 参照だけ |
 | whisper.cpp・rembg とモデル | Planner007 では Claude アプリの専用領域にあり、普通のターミナルからは見えない | 使う端末で README の表から入れる |
