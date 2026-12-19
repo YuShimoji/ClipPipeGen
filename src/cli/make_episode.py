@@ -31,6 +31,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from src.integrations.stt import whisper_assets
 from src.pipeline import episode_sync
 
 
@@ -59,8 +60,8 @@ def run(argv: list[str]) -> int:
     parser.add_argument("--section", help="part of the source to fetch, e.g. 1:23:00-1:26:30 (URL only)")
     parser.add_argument("--registered-by", required=True)
     parser.add_argument("--engine", choices=("whisper-cpp", "vosk", "fake"), default="whisper-cpp")
-    parser.add_argument("--model")
-    parser.add_argument("--vad-model")
+    parser.add_argument("--model", help="ggml model (default: the pinned large-v3-turbo, fetched once with SHA-256 check)")
+    parser.add_argument("--vad-model", help="silero VAD model (default: the pinned v6.2.0, fetched once)")
     parser.add_argument("--fixture-segments", help="fake engine only")
     parser.add_argument("--start", type=float, help="use range start on the fetched media (default: 0)")
     parser.add_argument("--end", type=float, help="use range end (default: the fetched media's duration)")
@@ -126,6 +127,13 @@ def run(argv: list[str]) -> int:
         if (ep_dir / "transcript.json").is_file():
             skip("transcribe-audio", "transcript.json exists")
         else:
+            if args.engine == "whisper-cpp" and not (args.model and args.vad_model):
+                try:
+                    assets = whisper_assets.ensure(model=args.model, vad_model=args.vad_model)
+                except (whisper_assets.AssetError, OSError) as exc:
+                    raise _Stop("fetch-whisper-assets", str(exc)) from exc
+                log["steps"].append({"step": "fetch-whisper-assets", "exit_code": 0, "output": assets})
+                args.model, args.vad_model = assets["model"], assets["vad_model"]
             tr = ["transcribe-audio", "--episode-id", args.episode_id, "--source-audio", material_path(audio_id), "--output", f"{epd}/transcript.json",
                   "--engine", args.engine, "--material-ledger", f"{epd}/material_ledger.json", "--material-id", audio_id, "--format", "json"]
             for flag, value in (("--model", args.model), ("--vad-model", args.vad_model), ("--fixture-segments", args.fixture_segments)):
