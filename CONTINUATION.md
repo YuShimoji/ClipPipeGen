@@ -3,7 +3,7 @@ id: continuation
 title: Continuation - ClipPipeGen
 type: resume_surface
 status: active
-last_touched: 2026-12-19
+last_touched: 2026-12-20
 current_slice: episode_revision_plan
 phase: stage_one_unit4_merged
 active_branch: main
@@ -68,6 +68,8 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 試しの一本の通し（12/20、端末 Thank）: 元配信スバル Kfu13pGNAms、`make-episode` 相当の通しが state=done（episode clip_snv1zrcha4o、全13工程 exit 0、whisper 資産は自動取得）。区間は 0:25:00-0:36:00、決め方は method=most_replayed（切り抜き音声の audio_match は found=false で、配信の「最も再生された場面」へ退いた。切り抜きの場面と一致する保証はない）。出力 episodes/clip_snv1zrcha4o/renders/full_20261219T164913Z/rendered_video.mp4（SHA-256 b20fe2ae…4994）。試写ページ entry_001（仮題「【試作】7DTDハード 賑やかな3人チームの戦闘」）を共有フォルダ shared/reviews/clip_snv1zrcha4o/entry_001 に書き出し済み。本人の採否は未。
 
 本人の方針（12/20）: まず速度重視で他端末と共有する。この通しの編集手法（最多再生による区間決定と一区間の切り出し）は大きくデグレしており採用しない。共有は済み（push-episode 21 file、試写ページ entry_001 も共有フォルダ）で、他端末は pull-episode で受け取れる。
+
+別の編集方法の一本（12/20、端末 U9）: Thank の素材を `pull-episode` で受け、同じ 11 分から文字起こしの筋（発端=洞窟で死亡、反応=全ロスで帰還・ガソリン奴隷を志願、返し=ワンパンの説明、余韻=手厚い支援・採掘へ・「1日外出券」「班長かよ」）で 6 区間を選び、間を `edit-episode-uses --op cut-gap` で切った（版 sel_0008、出力 `renders/beats_20261220/rendered_video.mp4`、326.9 秒、SHA-256 58b23bc2…eaf5e、字幕は前版と同じ diagnostic 焼込み）。試写ページ entry_002 を共有フォルダ `shared/reviews/clip_snv1zrcha4o/entry_002` に書き出し、判定依頼 rq_002（仮の判定 accept）を Drive の写しに結び、`push-episode` 済み。本人の採否は未。区間の出所は前版と同じ最多再生の 11 分で、切り抜きの場面と一致する保証はない。U9 では YouTube の動画・音声の取得が全形式で HTTP 403（yt-dlp 2026.12.06 と 2026.12.18 版で同じ）で、切り抜き音声の照合（audio_match）を試せていない。照合で区間を決め直すのは取得できる端末（Thank・J）で行う。U9 の準備: Python 3.11.0 の venv、`pytest -q` 972 passed、`npm run smoke`・`smoke:electron` OK、`npm start` で窓を確認。
 
 単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を main に実装（12/19、クラウドの生成素材で確認）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。
 
