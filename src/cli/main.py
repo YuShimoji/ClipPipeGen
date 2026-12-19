@@ -28,6 +28,7 @@ Subcommands:
     selection-status         Readback of adopted media, current output, review target and history.
     edit-episode-uses        Trim a use, cut or restore an interior gap (new selection version).
     use-timeline-status      Uses -> output timeline with subtitles mapped across cuts.
+    replay-selected-output   Render a bound output again from its saved recipe and compare.
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
     validate-edit-pack       Validate edit_pack.json against schema v1.
@@ -313,6 +314,7 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "selection-status": episode_selection.run_status,
     "edit-episode-uses": episode_selection.run_edit_uses,
     "use-timeline-status": episode_selection.run_timeline_status,
+    "replay-selected-output": episode_selection.run_replay,
 }
 
 def main(argv: list[str] | None = None) -> int:

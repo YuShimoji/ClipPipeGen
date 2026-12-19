@@ -196,3 +196,48 @@ def test_render_uses_concatenates_ranges_and_writes_mapped_srt(tmp_path: Path) -
     assert abs(receipt["probe"]["duration"] - 2.0) <= use_timeline_render.DURATION_TOLERANCE_SEC
     srt = (out / "subtitles.srt").read_text(encoding="utf-8")
     assert "00:00:00,500 --> 00:00:01,000" in srt and "00:00:01,000 --> 00:00:01,500" in srt
+
+
+@pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs FFmpeg")
+def test_replay_from_saved_recipe_reproduces_and_refuses_changed_inputs(tmp_path: Path) -> None:
+    from src.integrations.render import use_timeline_render as r
+
+    video, audio = tmp_path / "v.mp4", tmp_path / "a.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=30:duration=4", "-pix_fmt", "yuv420p", str(video)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=4", "-ar", "48000", str(audio)], check=True)
+    media = {
+        "video": {"material_id": "v", "sha256": r._sha256(video), "path": "v.mp4"},
+        "audio": {"material_id": "a", "sha256": r._sha256(audio), "path": "a.wav"},
+    }
+    uses = [{"use_id": "use_001", "source_range": [0.0, 1.0]}, {"use_id": "use_002", "source_range": [2.0, 3.5]}]
+    tl = ut.build_timeline(uses)
+    first = tmp_path / "renders" / "out_1"
+    first.mkdir(parents=True)
+    mapped = ut.map_subtitles(tl, [{"id": "s1", "start_seconds": 0.5, "end_seconds": 2.5, "text": "x"}])
+    assert r.render_uses(video_path=video, audio_path=audio, media=media, uses=uses, timeline=tl, subtitles=mapped, render_dir=first) == 0
+    receipt = json.loads((first / "render_receipt.json").read_text(encoding="utf-8"))
+    assert receipt["environment"]["ffmpeg"] and len(receipt["frame_signatures"]) == len(r.sample_times(tl))
+
+    again = r.replay(first / "recipe.json", base=tmp_path, out_dir=tmp_path / "replays" / "a", original_receipt=receipt)
+    assert again["verdict"] in ("identical_bytes", "same_picture"), again
+    assert again["srt_same"] and again["frames"]["same_picture"]
+
+    recipe = json.loads((first / "recipe.json").read_text(encoding="utf-8"))
+    recipe["uses"][1]["source_range"] = [2.0, 3.0]  # a silent change to the editor's decision
+    (first / "recipe.json").write_text(json.dumps(recipe), encoding="utf-8")
+    assert r.replay(first / "recipe.json", base=tmp_path, out_dir=tmp_path / "replays" / "b")["verdict"] == "cannot_replay"
+    recipe["uses"][1]["source_range"] = [2.0, 3.5]
+    (first / "recipe.json").write_text(json.dumps(recipe), encoding="utf-8")
+
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=30:duration=4", "-pix_fmt", "yuv420p", str(video)], check=True)
+    changed = r.replay(first / "recipe.json", base=tmp_path, out_dir=tmp_path / "replays" / "c")
+    assert changed["verdict"] == "cannot_replay" and "different bytes" in changed["reason"]
+
+
+def test_signature_compare_flags_a_different_picture() -> None:
+    from src.integrations.render import use_timeline_render as r
+
+    a = [{"time": 1.0, "gray_hex": (bytes([10]) * 16).hex()}]
+    b = [{"time": 1.0, "gray_hex": (bytes([60]) * 16).hex()}]
+    assert r.compare_signatures(a, a)["same_picture"] is True
+    assert r.compare_signatures(a, b)["same_picture"] is False

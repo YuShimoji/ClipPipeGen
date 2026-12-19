@@ -54,6 +54,8 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を作業ブランチ `claude/stage1-unit3a-use-ranges` に実装（12/19、クラウドの生成素材で確認、main 未統合）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。
 
+再現性（12/19、作業ブランチ `claude/reproducible-replay`）: `render-selected-output --mode uses` は出力の横に `recipe.json`（採用画音の SHA-256・使用区間・字幕区間）と、受領記録に環境（Python・FFmpeg）と抜き出しコマの指紋を残す。`replay-selected-output` が recipe から作り直して比べる（identical_bytes / same_picture / differs / cannot_replay）。残る崩れ: 素材の再取得で別物になりうる、診断・編集系の字幕フォントが黙って替わる、判定の記録経路がばらばら。
+
 単位1は済（12/15）。Episode内 `episode_selection.json` に採用版（映像・音声のSHA-256、使用ID）を追記し、出力は描画開始時の入力指紋に結ぶ。現行出力は指紋一致かつ再ハッシュ一致の一件だけで、判定・下書き・GUIの既定値もそれだけを指す（台帳順・更新日時の選択は廃止）。通常GUIで、A採用→描画中止（`renders/_interrupted/`へ隔離）→A描画→B登録のみでA維持→B採用でA出力が履歴へ→B描画→A再選択（sel_0001から分岐）でA出力が現行へ復帰→同サイズ改変で現行から外れ復元で戻る→再起動で同じ状態、を確認（検証Episode `episodes/unit1_gui_check_20261215`、画面 `D:\AI-Runs\ClipPipeGen\unit1_gui\`）。操作は画面上のボタンを DevTools 経由で押した（本人不在のため。人のマウス操作は未実施）。次の開発依頼では単位2（企画から実素材選定）と単位3（仮編集・基本字幕、使用IDに区間を付ける）を並行、単位4（入口付き全編試写）を準備。単位2の着手時の注意: GUI の文字起こしは vosk と fake だけで、CER の低い whisper.cpp は CLI からしか使えない（`gui/stage_actions.cjs`）。調査ブランチ `research/viewer-evidence`（公開指標と通し視聴で分かる範囲、9 行）は main に未反映。
 
 [判断地図](recordinator://task/5707f5be-de9b-5e3b-baa0-5ae82222646d)は[参考2作の通し視聴](recordinator://task/afa643d8-4117-553e-8cdc-eba741666a01)待ち。新たな画音同時・1倍・無停止の確認手段か試写者の直後所見が届くまで再調査しない。以下のS2・ED-14も独立した本人判定待ち。いずれも単位1を止めない。

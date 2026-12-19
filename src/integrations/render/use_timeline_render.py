@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import platform
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Callable
 
@@ -26,6 +28,70 @@ from . import render_core
 
 SETTINGS = render_core.EncodeSettings(preset="veryfast", crf=23, audio_sample_rate=48000, audio_channels=2)
 DURATION_TOLERANCE_SEC = 0.10
+RECIPE_FILENAME = "recipe.json"
+# Sampled frames are compared as 64x36 grayscale; mean absolute difference at
+# or below this counts as "the same picture" (encoder noise across builds).
+FRAME_SAME_MAX_DIFF = 2.0
+SIGNATURE_SIZE = (64, 36)
+
+
+def recipe_sha256(*, media: dict[str, Any], uses: list[dict[str, Any]], segments: list[dict[str, Any]], burn_in: str) -> str:
+    """Hash of everything the editor decided for this render, independent of paths and machine."""
+    body = {
+        "media": {role: media[role]["sha256"] for role in ("video", "audio")},
+        "uses": [{"use_id": u["use_id"], "source_range": u["source_range"]} for u in uses],
+        "subtitle_segments": [
+            {k: seg.get(k) for k in ("subtitle_id", "use_id", "output_start", "output_end", "text")} for seg in segments
+        ],
+        "burn_in": burn_in,
+        "encode": {"preset": SETTINGS.preset, "crf": SETTINGS.crf, "audio_sample_rate": SETTINGS.audio_sample_rate},
+    }
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def environment(ffmpeg: str, runner: Callable[..., Any]) -> dict[str, Any]:
+    """What machine-side tools produced the output (for explaining a difference on replay)."""
+    result = runner([ffmpeg, "-hide_banner", "-version"])
+    first = (getattr(result, "stdout", "") or "").splitlines()[:1]
+    return {"python": sys.version.split()[0], "platform": platform.platform(), "ffmpeg": first[0] if first else None}
+
+
+def frame_signatures(video: Path, times: list[float], *, ffmpeg: str, runner: Callable[..., Any]) -> list[dict[str, Any]]:
+    """Tiny grayscale fingerprints of the frames at ``times`` (hex of raw pixels)."""
+    w, h = SIGNATURE_SIZE
+    sigs = []
+    for t in times:
+        result = runner(
+            [ffmpeg, "-v", "error", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1",
+             "-vf", f"scale={w}:{h}:flags=area,format=gray", "-f", "rawvideo", "-"],
+            binary=True,
+        )
+        data = getattr(result, "stdout", b"") or b""
+        sigs.append({"time": round(t, 3), "gray_hex": data.hex() if len(data) == w * h else None})
+    return sigs
+
+
+def sample_times(timeline: dict[str, Any]) -> list[float]:
+    """Middle of every use plus just after every cut (where a wrong range shows first)."""
+    times = []
+    for row in timeline["uses"]:
+        times.append(row["output_start"] + row["length"] / 2)
+        if row["output_start"] > 0:
+            times.append(row["output_start"] + min(0.2, row["length"] / 4))
+    return sorted(round(t, 3) for t in times)
+
+
+def compare_signatures(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> dict[str, Any]:
+    rows = []
+    for x, y in zip(a, b):
+        if not x.get("gray_hex") or not y.get("gray_hex"):
+            rows.append({"time": x["time"], "mean_abs_diff": None})
+            continue
+        p, q = bytes.fromhex(x["gray_hex"]), bytes.fromhex(y["gray_hex"])
+        rows.append({"time": x["time"], "mean_abs_diff": round(sum(abs(i - j) for i, j in zip(p, q)) / len(p), 3)})
+    worst = max((r["mean_abs_diff"] for r in rows if r["mean_abs_diff"] is not None), default=None)
+    same = len(a) == len(b) and all(r["mean_abs_diff"] is not None and r["mean_abs_diff"] <= FRAME_SAME_MAX_DIFF for r in rows)
+    return {"frames": rows, "worst_mean_abs_diff": worst, "same_picture": same}
 
 
 def write_srt(segments: list[dict[str, Any]], path: Path) -> None:
@@ -70,7 +136,7 @@ def render_uses(
     run: Callable[..., Any] | None = None,
 ) -> int:
     """Render into ``render_dir``; returns 0 on success. Always writes a receipt."""
-    runner = run or (lambda cmd: subprocess.run(cmd, capture_output=True, text=True, errors="replace"))
+    runner = run or _default_runner
     ffmpeg = ffmpeg_path or shutil.which("ffmpeg") or "ffmpeg"
     ffprobe = ffprobe_path or shutil.which("ffprobe") or "ffprobe"
     srt = render_dir / "subtitles.srt"
@@ -101,8 +167,23 @@ def render_uses(
             problems.append(f"output duration {probe['duration']:.3f}s differs from the timeline {timeline['output_duration']:.3f}s")
         if not probe["has_video"] or not probe["has_audio"]:
             problems.append("output lacks a video or an audio stream")
+    segments = subtitles.get("segments") or []
+    recipe = {
+        "schema_version": "clippipegen.use_timeline_recipe.v1",
+        "recipe_sha256": recipe_sha256(media=media, uses=uses, segments=segments, burn_in=burn_in),
+        "media": {r: {k: media[r].get(k) for k in ("material_id", "sha256", "path")} for r in ("video", "audio")},
+        "uses": [{"use_id": u["use_id"], "source_range": u["source_range"]} for u in uses],
+        "subtitle_segments": segments,
+        "burn_in": burn_in,
+    }
+    (render_dir / RECIPE_FILENAME).write_text(json.dumps(recipe, ensure_ascii=False, indent=2), encoding="utf-8")
+    signatures = frame_signatures(video_out, sample_times(timeline), ffmpeg=ffmpeg, runner=runner) if not problems else []
     receipt = {
         "schema_version": "clippipegen.use_timeline_render.v1",
+        "recipe_sha256": recipe["recipe_sha256"],
+        "recipe_path": RECIPE_FILENAME,
+        "environment": environment(ffmpeg, runner),
+        "frame_signatures": signatures,
         "status": "failed" if problems else "succeeded",
         "problems": problems,
         "input": {
@@ -124,6 +205,12 @@ def render_uses(
     }
     (render_dir / "render_receipt.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding="utf-8")
     return 1 if problems else 0
+
+
+def _default_runner(cmd: list[str], binary: bool = False) -> Any:
+    if binary:
+        return subprocess.run(cmd, capture_output=True)
+    return subprocess.run(cmd, capture_output=True, text=True, errors="replace")
 
 
 def _probe(ffprobe: str, path: Path, runner: Callable[..., Any]) -> dict[str, Any] | None:
@@ -148,3 +235,61 @@ def _srt_time(value: float) -> str:
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def replay(recipe_path: Path, *, base: Path, out_dir: Path, original_receipt: dict[str, Any] | None = None,
+           ffmpeg_path: str | None = None, ffprobe_path: str | None = None, run: Callable[..., Any] | None = None) -> dict[str, Any]:
+    """Render a saved recipe again into ``out_dir`` and compare with the original output.
+
+    Verdicts: ``identical_bytes`` (same MP4 bytes), ``same_picture`` (sampled
+    frames, duration and subtitles match; bytes differ, e.g. another FFmpeg
+    build), ``differs``, or ``cannot_replay`` (recipe altered, media missing or
+    changed). Only reads the episode; writes nothing outside ``out_dir``.
+    """
+    runner = run or _default_runner
+    ffmpeg = ffmpeg_path or shutil.which("ffmpeg") or "ffmpeg"
+    recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
+    media = recipe["media"]
+    if recipe_sha256(media=media, uses=recipe["uses"], segments=recipe["subtitle_segments"], burn_in=recipe["burn_in"]) != recipe.get("recipe_sha256"):
+        return {"verdict": "cannot_replay", "reason": "recipe.json no longer matches its recipe_sha256"}
+    for role in ("video", "audio"):
+        path = Path(media[role]["path"])
+        path = path if path.is_absolute() else base / path
+        if not path.is_file():
+            return {"verdict": "cannot_replay", "reason": f"adopted {role} {media[role]['material_id']} is missing on this machine: {media[role]['path']}"}
+        if _sha256(path) != media[role]["sha256"]:
+            return {"verdict": "cannot_replay", "reason": f"adopted {role} {media[role]['material_id']} has different bytes on this machine"}
+    from src.pipeline import use_timeline
+
+    timeline = use_timeline.build_timeline(recipe["uses"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    code = render_uses(
+        video_path=_abs(media["video"]["path"], base), audio_path=_abs(media["audio"]["path"], base), media=media,
+        uses=recipe["uses"], timeline=timeline, subtitles={"segments": recipe["subtitle_segments"]},
+        render_dir=out_dir, burn_in=recipe["burn_in"], ffmpeg_path=ffmpeg, ffprobe_path=ffprobe_path, run=runner,
+    )
+    new = json.loads((out_dir / "render_receipt.json").read_text(encoding="utf-8"))
+    if code != 0:
+        return {"verdict": "differs", "reason": "replay render failed", "problems": new.get("problems")}
+    orig = original_receipt or {}
+    original_video = recipe_path.parent / "rendered_video.mp4"
+    result: dict[str, Any] = {
+        "recipe_sha256": recipe["recipe_sha256"],
+        "srt_same": (orig.get("subtitles") or {}).get("srt_sha256") == new["subtitles"]["srt_sha256"],
+        "duration": {"original": (orig.get("probe") or {}).get("duration"), "replay": new["probe"]["duration"]},
+        "environment": {"original": orig.get("environment"), "replay": new.get("environment")},
+        "frames": compare_signatures(orig.get("frame_signatures") or [], new.get("frame_signatures") or []),
+        "replay_dir": str(out_dir),
+    }
+    if original_video.is_file() and _sha256(original_video) == _sha256(out_dir / "rendered_video.mp4"):
+        result["verdict"] = "identical_bytes"
+    elif result["srt_same"] and result["frames"]["same_picture"] and result["duration"]["original"] is not None and abs(result["duration"]["original"] - result["duration"]["replay"]) <= DURATION_TOLERANCE_SEC:
+        result["verdict"] = "same_picture"
+    else:
+        result["verdict"] = "differs"
+    return result
+
+
+def _abs(value: str, base: Path) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else base / path

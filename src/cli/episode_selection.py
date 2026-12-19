@@ -257,3 +257,47 @@ def run_timeline_status(argv: list[str]) -> int:
     except SelectionError as exc:
         return _fail("use-timeline-status", exc)
     return 0
+
+
+def run_replay(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="replay-selected-output",
+        description=(
+            "Render a bound output again from the recipe saved beside it (adopted media SHA-256, "
+            "uses, subtitle segments) into replays/, and compare: identical_bytes / same_picture / "
+            "differs / cannot_replay. Changes no selection, output or decision."
+        ),
+    )
+    parser.add_argument("--episode-dir", required=True)
+    parser.add_argument("--output-id", required=True)
+    parser.add_argument("--base-dir", default=".")
+    args = parser.parse_args(argv)
+    from datetime import datetime, timezone
+
+    from src.integrations.render import use_timeline_render
+    from src.pipeline.episode_selection import load_selection
+
+    base = Path(args.base_dir).resolve()
+    ep_dir = Path(args.episode_dir)
+    ep_dir = ep_dir if ep_dir.is_absolute() else base / ep_dir
+    try:
+        doc = load_selection(ep_dir)
+    except SelectionError as exc:
+        return _fail("replay-selected-output", exc)
+    output = next((o for o in (doc or {}).get("outputs") or [] if o.get("output_id") == args.output_id), None)
+    if output is None:
+        return _fail("replay-selected-output", SelectionError("unknown_output", f"no bound output {args.output_id}"))
+    render_dir = (base / output["path"]).parent
+    recipe = render_dir / use_timeline_render.RECIPE_FILENAME
+    if not recipe.is_file():
+        _emit({"ok": False, "verdict": "cannot_replay", "reason": "this output has no recipe.json (rendered in tiny mode or before recipes were kept)"})
+        return 1
+    receipt_path = render_dir / "render_receipt.json"
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8")) if receipt_path.is_file() else None
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    out_dir = ep_dir / "replays" / f"{args.output_id}__{stamp}"
+    with contextlib.redirect_stdout(sys.stderr):
+        result = use_timeline_render.replay(recipe, base=base, out_dir=out_dir, original_receipt=receipt)
+    ok = result["verdict"] in ("identical_bytes", "same_picture")
+    _emit({"ok": ok, "output_id": args.output_id, **result})
+    return 0 if ok else 1
