@@ -41,3 +41,9 @@ def test_a_failing_step_stops_with_its_reason(tmp_path: Path, monkeypatch, capsy
     assert make_episode.run(["--episode-id", "ep_x", "--source-path", "missing.mp4", "--registered-by", "user:test", "--engine", "fake"]) == 1
     summary = json.loads(capsys.readouterr().out)
     assert summary["state"] == "stopped" and summary["stopped_at"] == "fetch-source-video"
+
+
+def test_judge_gets_the_stream_id_from_the_source_url() -> None:
+    argv = make_episode.judge_argv("episodes/e", "full_1", "episodes/_trace/C/decision.json", "https://www.youtube.com/watch?v=Kfu13pGNAms&t=5")
+    assert argv[-2:] == ["--source-video-id", "Kfu13pGNAms"]
+    assert "--source-video-id" not in make_episode.judge_argv("episodes/e", "full_1", None, None)

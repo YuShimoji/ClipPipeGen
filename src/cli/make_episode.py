@@ -26,6 +26,7 @@ import argparse
 import contextlib
 import io
 import json
+import re
 import shutil
 import sys
 from datetime import datetime, timezone
@@ -154,10 +155,7 @@ def run(argv: list[str]) -> int:
 
         provisional, provisional_reason = args.provisional, ""
         if provisional == "auto":
-            judge_argv = ["judge-output", "--episode-dir", epd, "--output-id", output_id]
-            if args.reference_decision:
-                judge_argv += ["--reference-decision", args.reference_decision]
-            judged = step("judge-output", judge_argv)
+            judged = step("judge-output", judge_argv(epd, output_id, args.reference_decision, args.source_url))
             provisional, provisional_reason = judged["verdict"], f"judge-output: {judged['reason']}"
             log["judgment"] = {"verdict": judged["verdict"], "reason": judged["reason"], "path": judged.get("path")}
         req = step("request-review", ["request-review", "--episode-dir", epd, "--subject", video_out, "--question", "全編を見て、このまま進めてよいか",
@@ -193,6 +191,20 @@ def run(argv: list[str]) -> int:
     summary["log"] = (runs / f"make_{stamp}.json").as_posix()
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if log["state"] == "done" else 1
+
+
+_VIDEO_ID = re.compile(r"(?:[?&]v=|youtu\.be/|/live/|/shorts/)([A-Za-z0-9_-]{11})")
+
+
+def judge_argv(epd: str, output_id: str, reference: str | None, source_url: str | None) -> list[str]:
+    """judge-output runs before this run's log is written, so the stream id is passed in, not read back from runs/."""
+    argv = ["judge-output", "--episode-dir", epd, "--output-id", output_id]
+    if reference:
+        argv += ["--reference-decision", reference]
+    m = _VIDEO_ID.search(source_url or "")
+    if m:
+        argv += ["--source-video-id", m.group(1)]
+    return argv
 
 
 class _Stop(Exception):
