@@ -26,6 +26,8 @@ Subcommands:
     reselect-episode-version Branch a new current selection version from an earlier one.
     render-selected-output   Render from the current adoption and bind the output to the pinned input.
     selection-status         Readback of adopted media, current output, review target and history.
+    edit-episode-uses        Trim a use, cut or restore an interior gap (new selection version).
+    use-timeline-status      Uses -> output timeline with subtitles mapped across cuts.
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
     validate-edit-pack       Validate edit_pack.json against schema v1.
@@ -309,6 +311,8 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "reselect-episode-version": episode_selection.run_reselect,
     "render-selected-output": episode_selection.run_render,
     "selection-status": episode_selection.run_status,
+    "edit-episode-uses": episode_selection.run_edit_uses,
+    "use-timeline-status": episode_selection.run_timeline_status,
 }
 
 def main(argv: list[str] | None = None) -> int:

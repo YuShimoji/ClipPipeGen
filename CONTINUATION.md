@@ -3,9 +3,9 @@ id: continuation
 title: Continuation - ClipPipeGen
 type: resume_surface
 status: active
-last_touched: 2026-12-15
+last_touched: 2026-12-19
 current_slice: episode_revision_plan
-phase: stage_one_unit1_done
+phase: stage_one_unit3a_on_branch
 active_branch: main
 active_artifact: clip-s2-subaru-evidence-linked-comparison-v1-002
 artifact_output_sha256: a959dc50a0b1b36d37644195fab9105403afdbc7e5f60dfc42ca90c70c72d00f
@@ -51,6 +51,8 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 - Thank の push（12/12）で、D4 で消した `origin/codex/s2-evidence-linked-comparison-v1` が `b30aadc`（旧基準 3b2f5c7 の上の D ドライブ保存の commit、main より 114 behind）で作り直された。`codex/wiki-*` 2 本も同種の commit で更新。Thank 側の作業なので統合も削除もしていない。
 
 ## 次の一手
+
+単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を作業ブランチ `claude/stage1-unit3a-use-ranges` に実装（12/19、クラウドの生成素材で確認、main 未統合）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。
 
 単位1は済（12/15）。Episode内 `episode_selection.json` に採用版（映像・音声のSHA-256、使用ID）を追記し、出力は描画開始時の入力指紋に結ぶ。現行出力は指紋一致かつ再ハッシュ一致の一件だけで、判定・下書き・GUIの既定値もそれだけを指す（台帳順・更新日時の選択は廃止）。通常GUIで、A採用→描画中止（`renders/_interrupted/`へ隔離）→A描画→B登録のみでA維持→B採用でA出力が履歴へ→B描画→A再選択（sel_0001から分岐）でA出力が現行へ復帰→同サイズ改変で現行から外れ復元で戻る→再起動で同じ状態、を確認（検証Episode `episodes/unit1_gui_check_20261215`、画面 `D:\AI-Runs\ClipPipeGen\unit1_gui\`）。操作は画面上のボタンを DevTools 経由で押した（本人不在のため。人のマウス操作は未実施）。次の開発依頼では単位2（企画から実素材選定）と単位3（仮編集・基本字幕、使用IDに区間を付ける）を並行、単位4（入口付き全編試写）を準備。単位2の着手時の注意: GUI の文字起こしは vosk と fake だけで、CER の低い whisper.cpp は CLI からしか使えない（`gui/stage_actions.cjs`）。調査ブランチ `research/viewer-evidence`（公開指標と通し視聴で分かる範囲、9 行）は main に未反映。
 

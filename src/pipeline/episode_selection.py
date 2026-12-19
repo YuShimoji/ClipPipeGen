@@ -31,6 +31,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from . import use_timeline
+
 SCHEMA_VERSION = "clippipegen.episode_selection.v1"
 FILENAME = "episode_selection.json"
 SELF_SHA_FIELD = "selection_self_sha256"
@@ -180,6 +182,10 @@ def _make_version(
         if branched_from is None and changed and item["source_range"] is not None:
             item["recheck"] = "media_changed"
         uses.append(item)
+    excluded = [dict(g) for g in (template or {}).get("excluded") or []]
+    if branched_from is None and changed:
+        for gap in excluded:
+            gap["recheck"] = "media_changed"
     return {
         "version_id": f"sel_{len(doc['versions']) + 1:04d}",
         "parent": parent["version_id"] if parent else None,
@@ -191,7 +197,81 @@ def _make_version(
         "media": media,
         "changed_roles": changed,
         "uses": uses,
+        "excluded": excluded,
     }
+
+
+def revise_uses(
+    *,
+    episode_dir: str | Path,
+    base_dir: str | Path,
+    edit: dict[str, Any],
+    edited_by: str,
+    reason: str = "",
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Apply one interval edit (set range / cut gap / restore gap) as a new current version.
+
+    The adopted media stay the same; only the uses change, so the input
+    fingerprint changes and the old output leaves "current" (it stays in
+    history and can be reopened by reselecting its version).
+    """
+    base = Path(base_dir).resolve()
+    ep_dir = _resolve(episode_dir, base)
+    if not edited_by.strip():
+        raise SelectionError("missing_actor", "edited_by is required")
+    doc = load_selection(ep_dir)
+    parent = current_version(doc)
+    if parent is None:
+        raise SelectionError("no_selection", "adopt a source video and audio before editing uses")
+    work = dict(parent)
+    work["issued_use_ids"] = sorted({u["use_id"] for v in doc["versions"] for u in v.get("uses") or []})
+    work["issued_gap_ids"] = sorted({g["gap_id"] for v in doc["versions"] for g in v.get("excluded") or []})
+    try:
+        uses, excluded, change = use_timeline.apply_edit(work, {**edit, "reason": reason})
+    except use_timeline.TimelineError as exc:
+        raise SelectionError(exc.code, str(exc)) from None
+    version = {
+        "version_id": f"sel_{len(doc['versions']) + 1:04d}",
+        "parent": parent["version_id"],
+        "branched_from": None,
+        "origin": "edit",
+        "created_at": _now(),
+        "created_by": edited_by.strip(),
+        "reason": reason,
+        "media": {role: dict(parent["media"][role]) for role, _ in ROLES},
+        "changed_roles": [],
+        "uses": uses,
+        "excluded": excluded,
+        "edit": change,
+    }
+    result = _apply(ep_dir, base, doc, version, dry_run)
+    result["timeline"] = use_timeline.build_timeline(uses)
+    return result
+
+
+def build_use_timeline_status(ep_dir: Path, base: Path) -> dict[str, Any]:
+    """Current uses → output timeline, with edit_pack subtitles mapped onto every use they touch."""
+    doc = load_selection(ep_dir)
+    version = current_version(doc)
+    if version is None:
+        return {"state": "unreconciled", "reason": "no adopted media yet"}
+    out: dict[str, Any] = {
+        "state": "ok",
+        "current_version_id": version["version_id"],
+        "uses": version.get("uses") or [],
+        "excluded": version.get("excluded") or [],
+    }
+    try:
+        timeline = use_timeline.build_timeline(version.get("uses") or [])
+    except use_timeline.TimelineError as exc:
+        out.update(state="range_unknown" if exc.code == "range_unknown" else "invalid", reason=str(exc))
+        return out
+    out["timeline"] = timeline
+    edit_pack = _load_json(ep_dir / "edit_pack.json")
+    subs = [s for s in edit_pack.get("subtitles") or [] if isinstance(s, dict) and "start_seconds" in s and "end_seconds" in s]
+    out["subtitles"] = use_timeline.map_subtitles(timeline, subs, version.get("excluded") or [])
+    return out
 
 
 def _apply(ep_dir: Path, base: Path, doc: dict[str, Any], version: dict[str, Any], dry_run: bool) -> dict[str, Any]:
@@ -477,6 +557,9 @@ def _version_summary(v: dict[str, Any]) -> dict[str, Any]:
         "created_by": v.get("created_by"),
         "reason": v.get("reason"),
         "media": {r: {"material_id": v["media"][r]["material_id"], "sha256": v["media"][r]["sha256"]} for r, _ in ROLES},
+        "uses": [{"use_id": u.get("use_id"), "source_range": u.get("source_range")} for u in v.get("uses") or []],
+        "excluded": [{"gap_id": g.get("gap_id"), "source_range": g.get("source_range")} for g in v.get("excluded") or []],
+        "edit": v.get("edit"),
     }
 
 

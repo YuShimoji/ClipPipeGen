@@ -1,4 +1,5 @@
-"""adopt-episode-media / reselect-episode-version / render-selected-output / selection-status."""
+"""adopt-episode-media / reselect-episode-version / render-selected-output / selection-status /
+edit-episode-uses / use-timeline-status."""
 
 from __future__ import annotations
 
@@ -13,8 +14,10 @@ from src.pipeline.episode_selection import (
     SelectionError,
     adopt_media,
     build_selection_status,
+    build_use_timeline_status,
     render_selected_output,
     reselect_version,
+    revise_uses,
 )
 
 
@@ -100,12 +103,27 @@ def run_render(argv: list[str]) -> int:
     parser.add_argument("--episode-dir", required=True)
     parser.add_argument("--output-id", required=True)
     parser.add_argument("--duration-sec", type=float, default=10.0)
-    parser.add_argument("--burn-in-subtitles", choices=("off", "diagnostic"), default="off")
+    parser.add_argument("--burn-in-subtitles", choices=("off", "diagnostic", "srt"), default="off")
+    parser.add_argument(
+        "--mode",
+        choices=("auto", "tiny", "uses"),
+        default="auto",
+        help=(
+            "uses: render every use's source range back to back (subtitles mapped across cuts). "
+            "tiny: the unit-1 diagnostic render from the start. auto: uses when every use has an "
+            "explicit range, tiny otherwise."
+        ),
+    )
     parser.add_argument("--base-dir", default=".")
     args = parser.parse_args(argv)
     ep_dir = Path(args.episode_dir)
+    base = Path(args.base_dir).resolve()
 
     def render(pinned: dict[str, Any], output_id: str) -> int:
+        explicit = all(u.get("source_range") is not None for u in pinned.get("uses") or [])
+        mode = args.mode if args.mode != "auto" else ("uses" if explicit else "tiny")
+        if mode == "uses":
+            return _render_uses(pinned, output_id)
         from . import render_tiny_proof
 
         # Keep stdout for this command's own JSON; the render log goes to stderr.
@@ -122,6 +140,35 @@ def run_render(argv: list[str]) -> int:
                     "--burn-in-subtitles", args.burn_in_subtitles,
                 ]
             )
+
+    def _render_uses(pinned: dict[str, Any], output_id: str) -> int:
+        from src.integrations.render import use_timeline_render
+        from src.pipeline import use_timeline
+
+        abs_ep = ep_dir if ep_dir.is_absolute() else base / ep_dir
+        render_dir = abs_ep / "renders" / output_id
+        try:
+            timeline = use_timeline.build_timeline(pinned["uses"])
+        except use_timeline.TimelineError as exc:
+            (render_dir / "render_receipt.json").write_text(
+                json.dumps({"status": "failed", "problems": [str(exc)]}), encoding="utf-8"
+            )
+            return 2
+        pack_path = abs_ep / "edit_pack.json"
+        pack = json.loads(pack_path.read_text(encoding="utf-8")) if pack_path.is_file() else {}
+        subs = [x for x in pack.get("subtitles") or [] if isinstance(x, dict) and "start_seconds" in x and "end_seconds" in x]
+        mapped = use_timeline.map_subtitles(timeline, subs, pinned.get("excluded") or [])
+        burn = "srt" if args.burn_in_subtitles in ("srt", "diagnostic") else "off"
+        return use_timeline_render.render_uses(
+            video_path=base / pinned["media"]["video"]["path"],
+            audio_path=base / pinned["media"]["audio"]["path"],
+            media=pinned["media"],
+            uses=pinned["uses"],
+            timeline=timeline,
+            subtitles=mapped,
+            render_dir=render_dir,
+            burn_in=burn,
+        )
 
     try:
         result = render_selected_output(
@@ -146,4 +193,67 @@ def run_status(argv: list[str]) -> int:
     ep_dir = Path(args.episode_dir)
     ep_dir = ep_dir if ep_dir.is_absolute() else base / ep_dir
     _emit(build_selection_status(ep_dir, base, deep=args.deep))
+    return 0
+
+
+def run_edit_uses(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="edit-episode-uses",
+        description=(
+            "Apply one interval edit to the current uses as a new selection version: set a use's "
+            "source range (trim / extend head or tail), cut an interior gap (splits the use; the "
+            "later part gets a new use id), or restore a cut gap. --dry-run prints the impact only."
+        ),
+    )
+    parser.add_argument("--episode-dir", required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--set-range", nargs=3, metavar=("USE_ID", "START", "END"))
+    group.add_argument("--cut-gap", nargs=3, metavar=("USE_ID", "START", "END"))
+    group.add_argument("--restore-gap", metavar="GAP_ID")
+    parser.add_argument("--edited-by", required=True)
+    parser.add_argument("--reason", default="")
+    parser.add_argument("--base-dir", default=".")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    if args.restore_gap:
+        edit: dict[str, Any] = {"op": "restore_gap", "gap_id": args.restore_gap}
+    else:
+        op, (use_id, start, end) = ("set_range", args.set_range) if args.set_range else ("cut_gap", args.cut_gap)
+        try:
+            edit = {"op": op, "use_id": use_id, "start": float(start), "end": float(end)}
+        except ValueError:
+            parser.error("START and END must be seconds on the source timeline")
+    try:
+        result = revise_uses(
+            episode_dir=args.episode_dir,
+            base_dir=args.base_dir,
+            edit=edit,
+            edited_by=args.edited_by,
+            reason=args.reason,
+            dry_run=args.dry_run,
+        )
+    except SelectionError as exc:
+        return _fail("edit-episode-uses", exc)
+    _emit({"ok": True, "state": "dry_run" if args.dry_run else "edited", **result})
+    return 0
+
+
+def run_timeline_status(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="use-timeline-status",
+        description=(
+            "Current uses -> output timeline, excluded gaps, and edit_pack subtitles placed on every "
+            "use they touch (split / partially excluded / excluded), with cues near a cut to listen to."
+        ),
+    )
+    parser.add_argument("--episode-dir", required=True)
+    parser.add_argument("--base-dir", default=".")
+    args = parser.parse_args(argv)
+    base = Path(args.base_dir).resolve()
+    ep_dir = Path(args.episode_dir)
+    ep_dir = ep_dir if ep_dir.is_absolute() else base / ep_dir
+    try:
+        _emit(build_use_timeline_status(ep_dir, base))
+    except SelectionError as exc:
+        return _fail("use-timeline-status", exc)
     return 0
