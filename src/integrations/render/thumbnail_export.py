@@ -1,6 +1,6 @@
 """TH-02: YMM4 から書き出したサムネ画像を YouTube 要件へ整え、readback を残す。
 
-YMM4 は外部ツールで Python から操作しない。本人が YMM4 で書き出した静止画
+YMM4 は外部ツールで Python から操作しない。担当が YMM4 を画面操作で開いて書き出した静止画
 （PNG/JPEG）を受け取り、要件検査 → 必要なら ffmpeg で 1280x720 へ整形 →
 thumbnail_export.json に sha256 / 寸法 / 容量 / 元 .ymmp の sha256 を残す。
 

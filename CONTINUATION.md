@@ -90,9 +90,9 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 5. ED-14の判定後に話の流れで切替点を選ぶ版を検討。ED-15・16は提案のまま。
 6. 本人（任意）: 次 episode の source 選定、文字起こし精度の測り方（INT-05）。
 
-- 保留（作品の accept まで）: 本人の (1) YMM4 サムネ base テンプレ（NLMYTGen の場所は解決済み）、(2) OAuth クライアント作成と `youtube-auth`、(3) rights acceptance（scope=private_upload）、(4) private upload の指示。技術側の PB-01〜04・INT-01・CR-02 は fixture の dry-run まで main に入っている。
+- 保留（作品の accept まで）: 担当の (1) YMM4 サムネ base テンプレ（担当が YMM4 を画面操作で作り、本人は出来上がりの採否だけ。NLMYTGen の場所は解決済み）。本人の (2) OAuth クライアント作成と `youtube-auth`、(3) rights acceptance（scope=private_upload）、(4) private upload の指示。技術側の PB-01〜04・INT-01・CR-02 は fixture の dry-run まで main に入っている。
 - 決定（12/09 本人）: 本番字幕の絵文字は strip。OUT-13 全 6 cut の本番 render（mp4 sha256 0153c725…）を kind=production_render で受け入れ記録済み（技術品質の受け入れで、中身の受理ではない）。
-- 保留（proposed のまま）: OUT-03 visibility 更新（完成条件外）、OUT-04 完全自動サムネ合成・OUT-05 .ymmp ゼロ生成（YMM4 手動書き出し＋TH-02 で足りるため保留を推奨）。
+- 保留（proposed のまま）: OUT-03 visibility 更新（完成条件外）、OUT-04 完全自動サムネ合成・OUT-05 .ymmp ゼロ生成（担当が画面操作で行う YMM4 の書き出し＋TH-02 で足りるため保留を推奨）。
 
 ## ブロッカー
 
