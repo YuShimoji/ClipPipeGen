@@ -13,7 +13,7 @@ rights_approval: not_granted
 production_acceptance: false
 public_use: false
 upload_attempted: false
-next_action: make_episode_on_u9_or_j
+next_action: trace_make_snv1zrcha4o_v2_on_j
 ---
 
 # CONTINUATION — ClipPipeGen
@@ -23,7 +23,9 @@ next_action: make_episode_on_u9_or_j
 ## 進め方の決まり（本人 2026-12-19）
 
 - 素材不足を理由に止めない。素材は U9・J 端末で取得から始める（`make-episode` で取得→文字起こし→字幕→全編描画→判定依頼→共有フォルダまで一回で通す）。Planner007 にしか無い素材を待たない。
-- 元配信・区間・モデルは道具が決める（12/20、本人「区間設定など没頭化が見られる」への対処）。`trace-clip-source --make` が説明欄の時刻→切り抜き音声の照合→よく再生された所→切り抜きそのもの、の順で区間を決めて記録し、モデルは固定 URL から取得する。本人に聞くのは出来上がった試写の採否だけ。区間の詰めや編集機能の追加は、試写の所見が出るまでしない。
+- 元配信・区間・モデルは道具が決める（12/20、本人「区間設定など没頭化が見られる」への対処）。`trace-clip-source --make` が説明欄の時刻→切り抜き字幕の照合（12/20 追加、動画を取得しない）→切り抜き音声の照合→よく再生された所→切り抜きそのもの、の順で区間を決めて記録し、モデルは固定 URL から取得する。
+- 採否は測れる基準で自動判定する（本人 12/20「採否は測れる基準で自動判定し、本人の採否を次へ進む条件にしないでください」）。`make-episode` は描画後に `judge-output`（技術・切り抜き場面との一致 ≥0.5・発話の占める割合 ≥0.6・尺）を走らせ、その判定を仮の判定として判定依頼に付け、それで次へ進む。本人の判定は後から来れば覆りとして扱う。
+- 取得の不調（U9 の YouTube 403 など）を止まる理由にしない（本人 12/20）。動画を取らずに済む工程は先に進め、取得は通る端末へ回す。
 - 何日にもわたる引き延ばしはしない。判定依頼は仮の判定を付けて出し、1日答えが無ければ打ち切って仮の判定で進む（`review-requests-status` の `expired`）。後から本人の判定が来れば覆りとして扱う。
 - 試しの一本（12/19 仮の候補、変えたいときだけ差し替え）: 切り抜き「【ホロ7DTDハード】銃ししろんの強さを間近で見て驚愕のスバルおかゆ」（https://www.youtube.com/watch?v=SNv1zRChA4o）から `trace-clip-source --make` で元配信の区間を取り、全編まで通す。ED-14 と同じ 3 人チームの場面。
 - 基準の端末は U9（夜間ループ・試験）と J 端末（GPU を使う文字起こし・重い描画）。素材と途中の成果は Drive の共有フォルダで受け渡す。
@@ -69,7 +71,9 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 本人の方針（12/20）: まず速度重視で他端末と共有する。この通しの編集手法（最多再生による区間決定と一区間の切り出し）は大きくデグレしており採用しない。共有は済み（push-episode 21 file、試写ページ entry_001 も共有フォルダ）で、他端末は pull-episode で受け取れる。
 
-別の編集方法の一本（12/20、端末 U9）: Thank の素材を `pull-episode` で受け、同じ 11 分から文字起こしの筋（発端=洞窟で死亡、反応=全ロスで帰還・ガソリン奴隷を志願、返し=ワンパンの説明、余韻=手厚い支援・採掘へ・「1日外出券」「班長かよ」）で 6 区間を選び、間を `edit-episode-uses --op cut-gap` で切った（版 sel_0008、出力 `renders/beats_20261220/rendered_video.mp4`、326.9 秒、SHA-256 58b23bc2…eaf5e、字幕は前版と同じ diagnostic 焼込み）。試写ページ entry_002 を共有フォルダ `shared/reviews/clip_snv1zrcha4o/entry_002` に書き出し、判定依頼 rq_002（仮の判定 accept）を Drive の写しに結び、`push-episode` 済み。本人の採否は未。区間の出所は前版と同じ最多再生の 11 分で、切り抜きの場面と一致する保証はない。U9 では YouTube の動画・音声の取得が全形式で HTTP 403（yt-dlp 2026.12.06 と 2026.12.18 版で同じ）で、切り抜き音声の照合（audio_match）を試せていない。照合で区間を決め直すのは取得できる端末（Thank・J）で行う。U9 の準備: Python 3.11.0 の venv、`pytest -q` 972 passed、`npm run smoke`・`smoke:electron` OK、`npm start` で窓を確認。
+別の編集方法の一本（12/20、端末 U9）: Thank の素材を `pull-episode` で受け、同じ 11 分から文字起こしの筋（発端=洞窟で死亡、反応=全ロスで帰還・ガソリン奴隷を志願、返し=ワンパンの説明、余韻=手厚い支援・採掘へ・「1日外出券」「班長かよ」）で 6 区間を選び、間を `edit-episode-uses --op cut-gap` で切った（版 sel_0008、出力 `renders/beats_20261220/rendered_video.mp4`、326.9 秒、SHA-256 58b23bc2…eaf5e、字幕は前版と同じ diagnostic 焼込み）。試写ページ entry_002 を共有フォルダ `shared/reviews/clip_snv1zrcha4o/entry_002` に書き出し、判定依頼 rq_002（仮の判定 accept）を Drive の写しに結び、`push-episode` 済み。本人の採否は未。区間の出所は前版と同じ最多再生の 11 分で、切り抜きの場面と一致する保証はない。U9 では YouTube の動画・音声の取得が全形式で HTTP 403（yt-dlp 2026.12.06 と 2026.12.18 版で同じ）で、切り抜き音声の照合（audio_match）を試せていない。U9 の準備: Python 3.11.0 の venv、`pytest -q` 972 passed、`npm run smoke`・`smoke:electron` OK、`npm start` で窓を確認。
+
+区間の決め直し（12/20、U9）: U9 は動画・音声が 403 でも字幕（JSON3）は取れるため、`trace-clip-source` に字幕の照合（`locate_clip_text`、3 文字の並びが稀なものの一致で 20 秒窓ごとに配信内の位置を投票）を足した。SNv1zRChA4o の 47 窓のうち 81% がスバル配信 Kfu13pGNAms の 2:01〜3:10 に一致（ぼたん配信は 79%）し、切り抜きは 18 場面の寄せ集めと分かった。前の区間 0:25〜0:36 は切り抜きと無関係で、`judge-output` は前版・試作2 とも clip_alignment 0.0 で reject（本人の不採用と一致）。新しい決定は source=Kfu13pGNAms、section=2:00:30〜2:10:30、method=caption_match（`episodes/_trace/SNv1zRChA4o/decision.json`、`scenes` に 18 場面の対応）。次: 取得できる端末（J・Thank）で `python -m src.cli.main trace-clip-source --clip-url https://www.youtube.com/watch?v=SNv1zRChA4o --make --registered-by agent:<端末>` を実行すると、同じ決定から取得・全編・自動判定・共有まで通る（episode-id は既存と重なるので `--episode-id clip_snv1zrcha4o_v2` を付ける）。U9 からは J 端末に指示を出す経路が無い。
 
 単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を main に実装（12/19、クラウドの生成素材で確認）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。
 

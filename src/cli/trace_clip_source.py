@@ -10,6 +10,8 @@ With ``--make`` (or ``--decide`` to stop before fetching the section) it never
 stops to ask: the section is chosen by the first rule that works and the rule
 is logged --
   1. a timestamp in the description,
+  1b. the clip's captions found inside the stream's captions (``locate_clip_text``;
+     no media download, so it works where media formats answer 403),
   2. the clip's audio found inside the linked stream (``locate_clip``),
   3. the stream's most-replayed peak (YouTube heatmap),
   4. the clip itself as the source,
@@ -30,7 +32,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from src.integrations.asset_fetch import locate_clip
+from src.integrations.asset_fetch import locate_clip, locate_clip_text
 from src.integrations.asset_fetch.yt_dlp_video import discover_yt_dlp
 
 _LINK = re.compile(
@@ -114,7 +116,9 @@ def heatmap_peak(info: dict[str, Any]) -> float | None:
 
 def decide(info: dict[str, Any], found: list[dict[str, Any]], *, prefer: str | None, before: float, after: float, cap: float,
            clip_audio: Callable[[], Path], source_audio: Callable[[str], Path], source_info: Callable[[str], dict[str, Any]],
-           locate: Callable[[Path, Path], dict[str, Any]]) -> dict[str, Any]:
+           locate: Callable[[Path, Path], dict[str, Any]],
+           clip_captions: Callable[[], Path] | None = None, source_captions: Callable[[str], Path] | None = None,
+           locate_text: Callable[[Path, Path], dict[str, Any]] | None = None) -> dict[str, Any]:
     """Pick source and section without asking. Each rule tried is recorded in ``tried``."""
     tried: list[dict[str, Any]] = []
     pool = list(found)
@@ -127,6 +131,25 @@ def decide(info: dict[str, Any], found: list[dict[str, Any]], *, prefer: str | N
         if c["times"]:
             return {"source_url": c["url"], "section": propose_section(c["times"][0], dur, before=before, after=after, cap=cap),
                     "method": "description_time", "evidence": {"time": c["times"][0]}, "tried": tried}
+    if clip_captions and source_captions and locate_text:
+        best: tuple[float, dict[str, Any], dict[str, Any], str] | None = None
+        for c in pool[:3]:
+            try:
+                match = locate_text(clip_captions(), source_captions(c["video_id"]))
+            except Exception as exc:  # noqa: BLE001 - recorded, next rule
+                tried.append({"rule": "caption_match", "video_id": c["video_id"], "error": str(exc)[:300]})
+                continue
+            sec = section_from_match(match, before=before, after=after, cap=cap)
+            score = sum(w["score"] for w in match.get("windows", []) if w["found"])
+            tried.append({"rule": "caption_match", "video_id": c["video_id"], "found": bool(sec), "found_share": match.get("found_share"),
+                          "score": round(score, 1), "windows": match.get("windows", [])})
+            if sec and (best is None or score > best[0]):
+                best = (score, c, match, sec)
+        if best:
+            _, c, match, sec = best
+            return {"source_url": c["url"], "section": sec, "method": "caption_match",
+                    "evidence": {"video_id": c["video_id"], "found_share": match.get("found_share"), "score": round(best[0], 1)},
+                    "scenes": locate_clip_text.scenes(match), "tried": tried}
     for c in pool[:3]:
         try:
             match = locate(clip_audio(), source_audio(c["video_id"]))
@@ -177,6 +200,21 @@ def _ytdlp_audio(ytdlp: str, url: str, cache: Path, name: str) -> Path:
     return have[0]
 
 
+def _ytdlp_captions(ytdlp: str, url: str, cache: Path, name: str, lang: str = "ja") -> Path:
+    """Auto (or uploaded) captions as JSON3, no media: served even where media formats answer 403."""
+    cache.mkdir(parents=True, exist_ok=True)
+    have = sorted(cache.glob(f"{name}.{lang}*.json3"))
+    if have:
+        return have[0]
+    proc = subprocess.run([ytdlp, "--skip-download", "--write-subs", "--write-auto-subs", "--sub-langs", f"{lang},{lang}-orig",
+                           "--sub-format", "json3", "--no-playlist", "-o", str(cache / f"{name}.%(ext)s"), url],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    have = sorted(cache.glob(f"{name}.{lang}*.json3"))
+    if not have:
+        raise RuntimeError(f"no {lang} captions for {url}: {proc.stderr[-300:]}")
+    return have[0]
+
+
 def run(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="trace-clip-source", description=__doc__.split("\n\n")[0])
     src = parser.add_mutually_exclusive_group(required=True)
@@ -193,6 +231,7 @@ def run(argv: list[str]) -> int:
     parser.add_argument("--clip-audio", help="local audio of the clip (skips its download)")
     parser.add_argument("--source-audio", help="local audio of the original stream (skips its download)")
     parser.add_argument("--source-info-json", help="saved yt-dlp -J of the original stream (heatmap)")
+    parser.add_argument("--no-captions", action="store_true", help="skip matching the clip's captions against the stream's")
     parser.add_argument("--episode-id", help="with --make (default: clip_<clip id>)")
     parser.add_argument("--registered-by", help="with --make")
     args, rest = parser.parse_known_args(argv)
@@ -242,6 +281,9 @@ def run(argv: list[str]) -> int:
         source_audio=lambda vid: Path(args.source_audio) if args.source_audio else _ytdlp_audio(need_ytdlp(), f"https://www.youtube.com/watch?v={vid}", cache, f"source_{vid}"),
         source_info=lambda vid: json.loads(Path(args.source_info_json).read_text(encoding="utf-8")) if args.source_info_json else _ytdlp_json(need_ytdlp(), f"https://www.youtube.com/watch?v={vid}"),
         locate=locate_clip.locate_files,
+        clip_captions=None if args.no_captions else (lambda: _ytdlp_captions(need_ytdlp(), clip_url, cache, "clip")),
+        source_captions=None if args.no_captions else (lambda vid: _ytdlp_captions(need_ytdlp(), f"https://www.youtube.com/watch?v={vid}", cache, f"source_{vid}")),
+        locate_text=locate_clip_text.locate_files,
     )
     result["decision"] = decision
     cache.mkdir(parents=True, exist_ok=True)
@@ -253,4 +295,5 @@ def run(argv: list[str]) -> int:
 
     episode_id = args.episode_id or f"clip_{info.get('id')}".lower().replace("-", "_")
     section = ["--section", decision["section"]] if decision["section"] else []
-    return make_episode.run(["--episode-id", episode_id, "--source-url", decision["source_url"], *section, "--registered-by", args.registered_by, *rest])
+    return make_episode.run(["--episode-id", episode_id, "--source-url", decision["source_url"], *section, "--registered-by", args.registered_by,
+                             "--reference-decision", (cache / "decision.json").as_posix(), *rest])

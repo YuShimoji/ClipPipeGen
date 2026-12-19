@@ -93,7 +93,7 @@ python -m src.cli.main make-episode --episode-id <ID> --source-url <配信URL> -
 python -m src.cli.main trace-clip-source --clip-url <切り抜きのURL> --make --registered-by user:<名前> [--source-url <元配信を決めてあるとき>]
 ```
 
-区間は次の順で最初に決まったものを使い、どの決め方だったかを `episodes/_trace/<切り抜きID>/decision.json` に残す: (1) 説明欄の時刻、(2) 切り抜きの音声を元配信の音声から探す（音声だけを取得して照合。説明欄に時刻が無くても決まる）、(3) 元配信のよく再生された所（YouTube のヒートマップ）、(4) 切り抜きそのもの。whisper.cpp のモデル（`--model`・`--vad-model`）を省くと、README 下表の固定 URL から一度だけ取得し SHA-256 を確かめて `%LOCALAPPDATA%\ClipPipeGen\models` に置く。Windows で whisper-cli が無ければ同じく固定の ZIP から入れる。人が決めるのは出来上がった試写の採否だけ。
+区間は次の順で最初に決まったものを使い、どの決め方だったかを `episodes/_trace/<切り抜きID>/decision.json` に残す: (1) 説明欄の時刻、(1b) 切り抜きの字幕を元配信の字幕から探す（動画を取得しない。動画が 403 の端末でも決まる）、(2) 切り抜きの音声を元配信の音声から探す（音声だけを取得して照合。説明欄に時刻が無くても決まる）、(3) 元配信のよく再生された所（YouTube のヒートマップ）、(4) 切り抜きそのもの。whisper.cpp のモデル（`--model`・`--vad-model`）を省くと、README 下表の固定 URL から一度だけ取得し SHA-256 を確かめて `%LOCALAPPDATA%\ClipPipeGen\models` に置く。Windows で whisper-cli が無ければ同じく固定の ZIP から入れる。採否は描画後に `judge-output` が測れる基準（技術・切り抜き場面との一致・発話の割合・尺）で決め、その判定で次へ進む（本人 2026-12-20）。
 
 区間の取得→音声の切り出し→採用→文字起こし（whisper.cpp）→字幕案→全編の描画（元動画の音声、字幕焼込み）→仮の判定つき判定依頼→共有フォルダ（`CLIPPIPEGEN_SHARED_ROOT` があれば判定用の写しと Episode を送る）まで進める。途中で止まった工程と理由は `episodes/<ID>/runs/make_*.json` に残り、もう一度実行すると済んだ工程を飛ばして続きから進む。GUI では Source media の「Make full episode (one run)」。
 

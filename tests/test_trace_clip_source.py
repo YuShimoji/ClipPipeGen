@@ -114,3 +114,52 @@ def test_windows_from_far_apart_places_keep_the_largest_group() -> None:
     match = {"windows": [{"stream_start": s, "length": 30, "found": True} for s in (100, 130, 160, 9000)]}
     assert tc.section_from_match(match, before=60, after=60, cap=600) == "0:00:40-0:04:10"
     assert locate_clip.MIN_Z > 0
+
+
+# ---------- caption matching (no media download) ----------
+
+from src.integrations.asset_fetch import locate_clip_text
+
+
+def _json3(lines: list[tuple[float, str]]) -> dict:
+    return {"events": [{"tStartMs": int(t * 1000), "segs": [{"utf8": s}]} for t, s in lines]}
+
+
+_TALK = [
+    "ガソリン奴隷です よろしくお願いします", "渡辺の正面でえいえいってやってたら急にバーンって死ぬ", "手厚いサポート助かる",
+    "紫つぶつぶがオイルシェールだ", "一日外出券って言われてる", "ペリカで草 班長かよ", "銃ししろん強すぎる間近で見ると",
+    "フレンドリーファイヤを防ぐにはどうしたらいい", "おかゆの家に帰ってきた感じするわ", "ヘビめっちゃいるポルカへのお土産",
+]
+
+
+def test_captions_place_clip_windows_in_the_stream() -> None:
+    filler = [f"雑談{i}番目のなにか{i * 7 % 13}の話{i % 5}" for i in range(400)]
+    stream = [(i * 5.0, filler[i]) for i in range(400)]
+    stream[200:210] = [(1000.0 + k * 5.0, _TALK[k]) for k in range(10)]  # the moment at 1000 s
+    clip = [(k * 5.0, _TALK[k]) for k in range(10)]
+    match = locate_clip_text.locate(locate_clip_text.chars(_json3(clip)), locate_clip_text.chars(_json3(stream)))
+    assert match["found"]
+    assert all(990 <= w["stream_start"] <= 1050 for w in match["windows"] if w["found"])
+    scenes = locate_clip_text.scenes(match)
+    assert scenes and scenes[0]["clip_start"] == 0.0
+
+
+def test_decide_prefers_captions_over_audio_and_picks_the_better_stream(tmp_path: Path) -> None:
+    info = {"id": "CLIPCLIPCLI", "duration": 50, "description": "https://youtu.be/AAAAAAAAAAA https://youtu.be/BBBBBBBBBBB"}
+    found = tc.candidates(info)
+    weak = {"windows": [{"clip_start": 0.0, "stream_start": 100.0, "length": 20.0, "score": 12.0, "second": 1.0, "found": True}], "found": True, "found_share": 0.5}
+    strong = {"windows": [{"clip_start": 0.0, "stream_start": 900.0, "length": 20.0, "score": 40.0, "second": 1.0, "found": True},
+                          {"clip_start": 20.0, "stream_start": 920.0, "length": 20.0, "score": 30.0, "second": 1.0, "found": True}],
+              "found": True, "found_share": 1.0}
+
+    def no_audio(*_a):
+        raise AssertionError("audio must not be fetched when captions decide")
+
+    decision = tc.decide(info, found, prefer=None, before=60, after=60, cap=600,
+                         clip_audio=no_audio, source_audio=no_audio, source_info=no_audio, locate=no_audio,
+                         clip_captions=lambda: tmp_path / "clip", source_captions=lambda vid: tmp_path / vid,
+                         locate_text=lambda _c, s: weak if s.name == "AAAAAAAAAAA" else strong)
+    assert decision["method"] == "caption_match"
+    assert decision["source_url"].endswith("BBBBBBBBBBB")
+    assert decision["section"] == "0:14:00-0:16:40"
+    assert decision["scenes"] == [{"clip_start": 0.0, "clip_end": 40.0, "stream_start": 900.0, "stream_end": 940.0}]

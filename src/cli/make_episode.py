@@ -10,7 +10,8 @@ Runs, in order, the same commands a person would run in the GUI:
   generate-subtitles   (edit_pack.subtitles[] drafts)
   edit-episode-uses    (use_001 = the whole fetched range unless --start/--end)
   render-selected-output --mode uses (subtitles burned in, video's own audio)
-  request-review       (provisional verdict, so nothing waits on it)
+  judge-output         (measured criteria give the verdict the work proceeds on)
+  request-review       (that verdict as provisional, so nothing waits on the person)
   push-episode + review copy on the shared folder (when a shared root is set)
 
 Each step's exit code and output land in ``episodes/<id>/runs/make_<stamp>.json``.
@@ -67,7 +68,8 @@ def run(argv: list[str]) -> int:
     parser.add_argument("--end", type=float, help="use range end (default: the fetched media's duration)")
     parser.add_argument("--output-id", default=None)
     parser.add_argument("--burn-in-subtitles", choices=("diagnostic", "off"), default="diagnostic")
-    parser.add_argument("--provisional", default="accept", help="verdict the work proceeds on until the person answers")
+    parser.add_argument("--provisional", default="auto", help="verdict the work proceeds on; auto = judge-output by measured criteria (person 2026-12-20: the person's verdict is not a condition to proceed)")
+    parser.add_argument("--reference-decision", help="trace-clip-source decision.json whose scenes judge-output measures the render against")
     parser.add_argument("--shared-root", help="shared (Drive) folder; default CLIPPIPEGEN_SHARED_ROOT; skipped when neither is set")
     args = parser.parse_args(argv)
 
@@ -150,8 +152,16 @@ def run(argv: list[str]) -> int:
                                                    "--burn-in-subtitles", args.burn_in_subtitles])
         video_out = rendered["output"]["path"]
 
+        provisional, provisional_reason = args.provisional, ""
+        if provisional == "auto":
+            judge_argv = ["judge-output", "--episode-dir", epd, "--output-id", output_id]
+            if args.reference_decision:
+                judge_argv += ["--reference-decision", args.reference_decision]
+            judged = step("judge-output", judge_argv)
+            provisional, provisional_reason = judged["verdict"], f"judge-output: {judged['reason']}"
+            log["judgment"] = {"verdict": judged["verdict"], "reason": judged["reason"], "path": judged.get("path")}
         req = step("request-review", ["request-review", "--episode-dir", epd, "--subject", video_out, "--question", "全編を見て、このまま進めてよいか",
-                                      "--kind", "production_render", "--options", "accept,reject", "--provisional", args.provisional,
+                                      "--kind", "production_render", "--options", "accept,reject", "--provisional", provisional, "--provisional-reason", provisional_reason,
                                       "--blocks", "次の改稿", "--opened-by", args.registered_by])
         shared = args.shared_root or episode_sync.os.environ.get(episode_sync.ENV_ROOT)
         if shared:
@@ -178,7 +188,7 @@ def run(argv: list[str]) -> int:
     runs = ep_dir / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     (runs / f"make_{stamp}.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
-    summary = {k: log.get(k) for k in ("state", "episode_id", "output", "stopped_at", "reason")}
+    summary = {k: log.get(k) for k in ("state", "episode_id", "output", "judgment", "stopped_at", "reason")}
     summary["steps"] = [{"step": s["step"], **({"skipped": s["skipped"]} if "skipped" in s else {"exit_code": s["exit_code"]})} for s in log["steps"]]
     summary["log"] = (runs / f"make_{stamp}.json").as_posix()
     print(json.dumps(summary, ensure_ascii=False, indent=2))
