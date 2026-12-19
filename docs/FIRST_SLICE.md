@@ -173,7 +173,7 @@ Slice 1 の中心 CLI。流れ：
 }
 ```
 
-`config/nlmytgen_path.json.example` をリポにコミットし、ユーザーがコピーして自環境に合わせる。
+`config/nlmytgen_path.json.example` をリポにコミットし、担当がコピーして端末の実パスに合わせる（本人には回さない）。
 
 ### subprocess 呼び出し
 
