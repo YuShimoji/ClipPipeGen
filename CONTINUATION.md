@@ -5,7 +5,7 @@ type: resume_surface
 status: active
 last_touched: 2026-12-19
 current_slice: episode_revision_plan
-phase: stage_one_unit3a_merged
+phase: stage_one_unit4_merged
 active_branch: main
 active_artifact: none
 human_review_pending: false
@@ -65,6 +65,8 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を main に実装（12/19、クラウドの生成素材で確認）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。
 
 再現性（12/19、main）: `render-selected-output --mode uses` は出力の横に `recipe.json`（採用画音の SHA-256・使用区間・字幕区間）と、受領記録に環境（Python・FFmpeg）と抜き出しコマの指紋を残す。`replay-selected-output` が recipe から作り直して比べる（identical_bytes / same_picture / differs / cannot_replay）。残る崩れ: 素材の再取得で別物になりうる、診断・編集系の字幕フォントが黙って替わる、判定の記録経路がばらばら。
+
+単位4（12/19、main）: `make-preview-entry` が現行出力の実コマからサムネを切り、題名つきの視聴ページを作る（出力は変えない）。`export-preview-entry` で共有フォルダへ写し、スマホで見て記録した気づきを `import-viewing-notes` で使用ID・元動画の時刻に直して `review/findings.json` に残す。クラウドの生成素材で確認。実素材の一本（試しの一本）で entry を作り、本人か初見の人に通しで見てもらうのが次。
 
 判定で止まらない仕組み（12/19、main）: `request-review` で判定依頼を対象ファイルの SHA-256 に結ぶ。`attach-review-copy` が Drive 同期フォルダ内の同じバイトを確かめるまでは依頼は無効（本人に出さない）。仮の判定（`--provisional`）があれば工程はそれで進め、本人の `record-decision` が違えば `review-requests-status` が覆った依頼とやり直す工程を出す。対象が作り直されたら依頼は自動で無効。必須の依頼は期限後にリマインド対象。S2-V・ED-14-V は 12/19 に本人が回答済み。
 

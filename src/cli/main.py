@@ -39,6 +39,9 @@ Subcommands:
     list-shared-episodes     Episodes on the shared folder and who pushed last.
     make-episode             Source URL or file -> fetch, transcribe, subtitles, full render, review request in one run.
     trace-clip-source        Clip URL -> original stream link and section (with --make: straight into make-episode).
+    make-preview-entry       Title + real-frame thumbnail for the current output, with a viewing page.
+    import-viewing-notes     Viewing-page notes -> findings mapped to use id and source time.
+    export-preview-entry     Copy an entry's page, thumbnail and render to a shareable folder.
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
     validate-edit-pack       Validate edit_pack.json against schema v1.
@@ -124,7 +127,7 @@ from __future__ import annotations
 import sys
 from typing import Callable
 
-from . import episode_pack, episode_selection, episode_sync, make_episode, record_decision, review_requests, trace_clip_source
+from . import episode_pack, episode_selection, episode_sync, make_episode, preview_entry, record_decision, review_requests, trace_clip_source
 from . import render_production
 from . import sync_multicam
 from . import verify_production_render
@@ -335,6 +338,9 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "list-shared-episodes": episode_sync.run_list,
     "make-episode": make_episode.run,
     "trace-clip-source": trace_clip_source.run,
+    "make-preview-entry": preview_entry.run_make,
+    "import-viewing-notes": preview_entry.run_import,
+    "export-preview-entry": preview_entry.run_export,
 }
 
 def main(argv: list[str] | None = None) -> int:

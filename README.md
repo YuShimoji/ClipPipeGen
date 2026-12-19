@@ -95,6 +95,18 @@ python -m src.cli.main trace-clip-source --clip-url <切り抜きのURL> --make 
 
 区間の取得→音声の切り出し→採用→文字起こし（whisper.cpp）→字幕案→全編の描画（元動画の音声、字幕焼込み）→仮の判定つき判定依頼→共有フォルダ（`CLIPPIPEGEN_SHARED_ROOT` があれば判定用の写しと Episode を送る）まで進める。途中で止まった工程と理由は `episodes/<ID>/runs/make_*.json` に残り、もう一度実行すると済んだ工程を飛ばして続きから進む。GUI では Source media の「Make full episode (one run)」。
 
+### 題名とサムネを付けて全編を試写する（単位4）
+
+```powershell
+python -m src.cli.main make-preview-entry --episode-dir episodes\<ID> --title "<仮題>" --made-by user:<名前> [--frame-time 12.5]
+python -m src.cli.main export-preview-entry --episode-dir episodes\<ID> --entry-id entry_001 --dest-dir "$env:CLIPPIPEGEN_SHARED_ROOT\reviews\<ID>\entry_001"
+python -m src.cli.main import-viewing-notes --episode-dir episodes\<ID> --notes <保存したJSON> --viewer user:<名前> --setting "スマホ横・音あり・1倍"
+```
+
+- 現行出力の実際のコマから 1280x720 のサムネを切り出し、題名と並べた視聴ページ（`review/entries/<entry>/index.html`）を作る。出力そのものは変えない。題名やコマを変えるたびに新しい entry になり、どれも同じ出力の SHA-256 を指す。
+- `export-preview-entry` はページ・サムネ・動画を一つのフォルダへ写す（Drive の共有フォルダに置けばスマホで開ける）。写した動画の SHA-256 を確かめる。
+- ページではサムネと題名を先に見せ、再生後は「いまの位置に記録」で気づきを時刻つきで残し、見終わった直後の第一声と一緒に JSON で保存する。`import-viewing-notes` がその時刻を使用IDと元動画の時刻に直して `review/findings.json` に残す。GUI では Thumbnail の「Make preview entry」「Import viewing notes」。
+
 ### 端末をまたいで Episode を続ける（Drive の共有フォルダ）
 
 素材・編集・出力は Git に入らない。Planner007・J 端末・U9 のどれでも続けられるよう、Google Drive for desktop で全端末から見えるフォルダを共有フォルダにする。
