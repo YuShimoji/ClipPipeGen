@@ -87,6 +87,12 @@ python -m src.cli.main make-episode --episode-id <ID> --source-url <配信URL> -
   --registered-by user:<名前> --model <ggml-large-v3-turbo-q5_0.bin のパス> --vad-model <silero のパス>
 ```
 
+切り抜き動画から始めるとき（説明欄の元配信リンクと時刻から区間を決めて、そのまま make-episode へ進む）:
+
+```powershell
+python -m src.cli.main trace-clip-source --clip-url <切り抜きのURL> --make --registered-by user:<名前> --model <.bin> --vad-model <.bin>
+```
+
 区間の取得→音声の切り出し→採用→文字起こし（whisper.cpp）→字幕案→全編の描画（元動画の音声、字幕焼込み）→仮の判定つき判定依頼→共有フォルダ（`CLIPPIPEGEN_SHARED_ROOT` があれば判定用の写しと Episode を送る）まで進める。途中で止まった工程と理由は `episodes/<ID>/runs/make_*.json` に残り、もう一度実行すると済んだ工程を飛ばして続きから進む。GUI では Source media の「Make full episode (one run)」。
 
 ### 端末をまたいで Episode を続ける（Drive の共有フォルダ）

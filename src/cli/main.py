@@ -38,6 +38,7 @@ Subcommands:
     episode-sync-status      in_sync / push_needed / pull_needed / both_changed.
     list-shared-episodes     Episodes on the shared folder and who pushed last.
     make-episode             Source URL or file -> fetch, transcribe, subtitles, full render, review request in one run.
+    trace-clip-source        Clip URL -> original stream link and section (with --make: straight into make-episode).
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
     validate-edit-pack       Validate edit_pack.json against schema v1.
@@ -123,7 +124,7 @@ from __future__ import annotations
 import sys
 from typing import Callable
 
-from . import episode_pack, episode_selection, episode_sync, make_episode, record_decision, review_requests
+from . import episode_pack, episode_selection, episode_sync, make_episode, record_decision, review_requests, trace_clip_source
 from . import render_production
 from . import sync_multicam
 from . import verify_production_render
@@ -333,6 +334,7 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "episode-sync-status": episode_sync.run_status,
     "list-shared-episodes": episode_sync.run_list,
     "make-episode": make_episode.run,
+    "trace-clip-source": trace_clip_source.run,
 }
 
 def main(argv: list[str] | None = None) -> int:
