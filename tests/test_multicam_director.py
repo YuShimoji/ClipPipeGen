@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from src.integrations.render import multicam_director as md
+from src.integrations.render.multicam_judgment import judge_multicam
 from src.pipeline import multicam_sync as ms
 from src.pipeline.editorial_decision import editorial_subjects
 from tests.test_multicam_sync import _bursts, _Track
@@ -115,6 +116,11 @@ def test_sync_then_render_binds_editorial_subjects(recordings):
     assert {"artifact", "manifest", "timeline"} <= roles
     assert subjects["expected_sha256"]["artifact"] == built["final_video_sha256"]
     assert not (root / "candidate.staging").exists()
+
+    judgment = judge_multicam(out)
+    assert judgment["criteria"]["technical"]["result"] == "pass", judgment
+    assert judgment["criteria"]["sync"]["result"] == "pass", judgment
+    assert judgment["verdict"] == "reject"  # The real builder's 9-second fixture is too short.
 
 
 def test_existing_outputs_are_never_overwritten(recordings):

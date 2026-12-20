@@ -5,7 +5,7 @@ Person's instruction (2026-12-20): 「採否は測れる基準で自動判定し
 person's ``record-decision`` that differs is handled as an overturn
 (``review-requests-status``).
 
-Criteria (each ``pass`` / ``fail`` / ``not_measured``; accept = no ``fail`` and
+Episode criteria (each ``pass`` / ``fail`` / ``not_measured``; accept = no ``fail`` and
 ``technical`` and ``clip_alignment`` measured):
 
   technical       render receipt succeeded, video and audio present, probed
@@ -17,6 +17,9 @@ Criteria (each ``pass`` / ``fail`` / ``not_measured``; accept = no ``fail`` and
   speech_density  share of output seconds covered by transcript segments, >= 0.6
                   (dead air is what a viewer drops on)
   length          60 s <= output <= 1.5 x the reference clip's duration
+
+Multicam artifacts use the ED-14 criteria: technical, sync, audio continuity
+and length. Clip alignment and speech density do not apply to this mode.
 """
 
 from __future__ import annotations
@@ -28,6 +31,8 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from src.integrations.render.multicam_judgment import judge_multicam
 
 PAD = 30.0
 MIN_ALIGNMENT = 0.5
@@ -129,12 +134,23 @@ def judge(ep: Path, output_id: str, reference: dict[str, Any] | None, *, source_
 
 def run(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="judge-output", description=__doc__.split("\n\n")[0])
-    parser.add_argument("--episode-dir", required=True)
-    parser.add_argument("--output-id", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--episode-dir", type=Path)
+    mode.add_argument("--multicam-artifact", type=Path, help="ED-14 build-multicam-director output folder")
+    parser.add_argument("--output-id")
     parser.add_argument("--reference-decision", help="episodes/_trace/<clip>/decision.json from trace-clip-source (default: the one naming this episode's stream)")
     parser.add_argument("--source-video-id")
     args = parser.parse_args(argv)
-    ep = Path(args.episode_dir)
+    if args.multicam_artifact is not None:
+        if any(value is not None for value in (args.output_id, args.reference_decision, args.source_video_id)):
+            parser.error("--output-id, --reference-decision and --source-video-id require --episode-dir")
+        if not args.multicam_artifact.is_dir():
+            parser.error("--multicam-artifact must name an existing directory")
+        result = judge_multicam(args.multicam_artifact)
+        return _write_judgment(args.multicam_artifact, result)
+    if args.output_id is None:
+        parser.error("--output-id is required with --episode-dir")
+    ep = args.episode_dir
     ref_path = Path(args.reference_decision) if args.reference_decision else None
     if ref_path is None:
         vid = args.source_video_id or _source_video_id(ep)
@@ -143,7 +159,11 @@ def run(argv: list[str]) -> int:
                 ref_path = Path(cand)
     result = judge(ep, args.output_id, _load(ref_path) if ref_path and ref_path.is_file() else None, source_video_id=args.source_video_id)
     result["reference_decision"] = ref_path.as_posix() if ref_path else None
-    out = ep / "renders" / args.output_id / "judgment.json"
+    return _write_judgment(ep / "renders" / args.output_id, result)
+
+
+def _write_judgment(folder: Path, result: dict[str, Any]) -> int:
+    out = folder / "judgment.json"
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     result["path"] = out.as_posix()
     print(json.dumps(result, ensure_ascii=False, indent=2))

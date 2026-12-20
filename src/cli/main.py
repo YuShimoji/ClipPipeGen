@@ -39,7 +39,7 @@ Subcommands:
     list-shared-episodes     Episodes on the shared folder and who pushed last.
     make-episode             Source URL or file -> fetch, transcribe, subtitles, full render, review request in one run.
     trace-clip-source        Clip URL -> original stream link and section (with --make: straight into make-episode).
-    judge-output             Accept or reject a render by measured criteria (clip alignment, speech, length, technical).
+    judge-output             Accept or reject an Episode render or an ED-14 multicam artifact by measured criteria.
     make-preview-entry       Title + real-frame thumbnail for the current output, with a viewing page.
     import-viewing-notes     Viewing-page notes -> findings mapped to use id and source time.
     export-preview-entry     Copy an entry's page, thumbnail and render to a shareable folder.
