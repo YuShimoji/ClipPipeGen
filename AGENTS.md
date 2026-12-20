@@ -16,7 +16,7 @@
 4. [docs/AUTOMATION_BOUNDARY.md](docs/AUTOMATION_BOUNDARY.md) — integration マップ・実装済／未実装の区分
 
 - 共通の開発思想は `~/.claude/docs/ops/principles.md`（正本は Recordinator の `docs/PRINCIPLES.md`）。
-- Task・進捗・問い・提案・返却は、Recordinator の Task に書く（principles の「Task」、手順は `recordinator-forms`）。Project ID: p6313bfe824。
+- 作業はかんばん（[board/README.md](board/README.md)）のカードを1枚ずつ取って進める（2026-12-20 本人）。Recordinator の Task への書き込みは 2026-12-19 に止めた。本人の判断待ちだけ Recordinator の問いにする（Project ID: p6313bfe824）。
 
 これで足りない時のみ、必要な該当節だけ追加で読む：
 
