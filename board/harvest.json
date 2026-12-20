@@ -1,0 +1,10 @@
+{
+ "prefix": "CPG",
+ "projects": [
+  "ClipPipeGen"
+ ],
+ "quality_boards": [],
+ "quality_prefix": "CPGQ",
+ "junit": [],
+ "questions_since": "2026-12-20T00:00:00Z"
+}
