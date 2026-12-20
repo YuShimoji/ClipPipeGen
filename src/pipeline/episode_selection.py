@@ -274,6 +274,45 @@ def build_use_timeline_status(ep_dir: Path, base: Path) -> dict[str, Any]:
     return out
 
 
+def summarize_use_timeline(ep_dir: Path, base: Path) -> dict[str, Any]:
+    """Compact readback of use-timeline-status for the GUI: output ranges, cut gaps, subtitle states.
+
+    The full per-subtitle mapping stays in ``use-timeline-status``; this keeps status-episode small.
+    """
+    try:
+        full = build_use_timeline_status(ep_dir, base)
+    except (OSError, ValueError) as exc:  # SelectionError is a ValueError
+        return {"state": "blocked", "reason": str(exc)}
+    summary: dict[str, Any] = {
+        "state": full["state"],
+        "reason": full.get("reason", ""),
+        "current_version_id": full.get("current_version_id"),
+        "excluded": [
+            {"gap_id": g.get("gap_id"), "source_range": g.get("source_range"), "between": g.get("between"), "reason": g.get("reason", "")}
+            for g in full.get("excluded") or []
+        ],
+    }
+    timeline = full.get("timeline")
+    if timeline:
+        summary["uses"] = timeline.get("uses") or []
+        summary["output_duration"] = timeline.get("output_duration")
+    subtitles = full.get("subtitles")
+    if subtitles:
+        checks = subtitles.get("checks") or {}
+        summary["subtitles"] = {
+            "state_counts": checks.get("state_counts") or {},
+            "output_overlap_count": checks.get("output_overlap_count", 0),
+            "zero_length_count": checks.get("zero_length_count", 0),
+            "boundary_listen": subtitles.get("boundary_listen") or [],
+            "partially_excluded": [
+                {"subtitle_id": c.get("subtitle_id"), "source_range": c.get("source_range"), "gaps": c.get("gaps")}
+                for c in subtitles.get("cues") or []
+                if c.get("state") == "partially_excluded"
+            ],
+        }
+    return summary
+
+
 def _apply(ep_dir: Path, base: Path, doc: dict[str, Any], version: dict[str, Any], dry_run: bool) -> dict[str, Any]:
     before = build_selection_status(ep_dir, base)
     after_doc = json.loads(json.dumps(doc))

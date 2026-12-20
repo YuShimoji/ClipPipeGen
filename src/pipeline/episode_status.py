@@ -25,7 +25,7 @@ from .thumbnail_patch import (
 )
 from .edit_pack import load_edit_pack, validate_edit_pack
 from .episode_pipeline import build_pipeline_status
-from .episode_selection import build_selection_status
+from .episode_selection import build_selection_status, summarize_use_timeline
 from .review_surface import LEGACY_SURFACE_NAME, discover_review_surfaces, resolve_review_surface
 from .transcript import (
     count_segment_review_statuses,
@@ -96,6 +96,7 @@ def build_episode_status(
     status["operator_review"] = _operator_review_status(ep_dir, base, status)
     status["final_cut_decision"] = _final_cut_decision_status(ep_dir, base)
     status["selection"] = build_selection_status(ep_dir, base)
+    status["use_timeline"] = summarize_use_timeline(ep_dir, base)
     status["pipeline"] = build_pipeline_status(ep_dir, base, status)
     status["decisions"] = _annotate_decision_targets(_decision_receipts_status(ep_dir, base), status["selection"], base)
     if include_pack:

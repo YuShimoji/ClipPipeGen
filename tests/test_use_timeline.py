@@ -16,6 +16,7 @@ from src.pipeline.episode_selection import (
     build_use_timeline_status,
     reselect_version,
     revise_uses,
+    summarize_use_timeline,
 )
 from tests.test_episode_selection import EP, _adopt, _register, _render, base  # noqa: F401  (fixture)
 
@@ -165,6 +166,19 @@ def test_use_timeline_status_maps_edit_pack_subtitles(base: Path) -> None:  # no
     cue = status["subtitles"]["cues"][0]
     assert cue["state"] == "partially_excluded" and cue["gaps"] == ["gap_001"]
     assert [(s["use_id"], s["output_start"], s["output_end"]) for s in cue["segments"]] == [("use_001", 9.5, 10.0), ("use_002", 10.0, 11.0)]
+
+    # the compact form status-episode carries for the GUI Episode tab
+    summary = summarize_use_timeline(base / EP, base)
+    assert summary["state"] == "ok" and summary["output_duration"] == 26.0
+    assert [(u["use_id"], u["output_start"], u["output_end"]) for u in summary["uses"]] == [("use_001", 0.0, 10.0), ("use_002", 10.0, 26.0)]
+    assert [g["gap_id"] for g in summary["excluded"]] == ["gap_001"]
+    assert summary["subtitles"]["state_counts"] == {"partially_excluded": 1}
+    assert summary["subtitles"]["partially_excluded"] == [{"subtitle_id": "s1", "source_range": [9.5, 15.0], "gaps": ["gap_001"]}]
+    assert "cues" not in summary["subtitles"]
+
+
+def test_use_timeline_summary_reports_missing_adoption(base: Path) -> None:  # noqa: F811
+    assert summarize_use_timeline(base / EP, base)["state"] == "unreconciled"
 
 
 def test_adopting_new_media_marks_explicit_uses_and_gaps_for_recheck(base: Path) -> None:  # noqa: F811

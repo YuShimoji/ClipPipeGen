@@ -885,8 +885,67 @@ document.querySelector("#selection-render").addEventListener("click", () => {
   if (spec) openStageAction(spec);
 });
 
+// Unit 3a readback: uses on the output timeline, cut gaps, and how subtitles fall across them.
+// Editing stays in the CLI (edit-episode-uses); this only shows the current version.
+function clockLabel(seconds) {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds)) return "?";
+  const whole = Math.floor(seconds);
+  const m = Math.floor(whole / 60);
+  const s = String(whole % 60).padStart(2, "0");
+  const frac = (seconds - whole).toFixed(1).slice(1);
+  return `${m}:${s}${frac === ".0" ? "" : frac}`;
+}
+
+function rangeLabel(range) {
+  return Array.isArray(range) && range.length === 2 ? `${clockLabel(range[0])}–${clockLabel(range[1])}` : "whole range";
+}
+
+function renderUseTimeline(timeline) {
+  const box = document.querySelector("#selection-timeline");
+  box.replaceChildren();
+  const tl = timeline || { state: "missing" };
+  const head = document.createElement("h4");
+  head.textContent = `Uses and subtitles (${tl.current_version_id || "no version"} · ${tl.state})`;
+  box.append(head);
+  if (tl.state !== "ok") {
+    box.append(selectionLine("state", tl.reason || tl.state));
+    return;
+  }
+  (tl.uses || []).forEach((u) => {
+    box.append(
+      selectionLine(
+        u.use_id,
+        `source ${clockLabel(u.source_start)}–${clockLabel(u.source_end)} → output ${clockLabel(u.output_start)}–${clockLabel(u.output_end)} (${clockLabel(u.length)})`,
+      ),
+    );
+  });
+  (tl.excluded || []).forEach((g) => {
+    box.append(selectionLine(`cut ${g.gap_id}`, `${rangeLabel(g.source_range)} between ${(g.between || []).join(" / ")}${g.reason ? ` · ${g.reason}` : ""}`));
+  });
+  if (typeof tl.output_duration === "number") box.append(selectionLine("output length", clockLabel(tl.output_duration)));
+  const subs = tl.subtitles;
+  if (!subs) {
+    box.append(selectionLine("subtitles", "none in edit_pack"));
+    return;
+  }
+  const counts = subs.state_counts || {};
+  box.append(
+    selectionLine(
+      "subtitles",
+      `whole ${counts.whole || 0} · partially cut ${counts.partially_excluded || 0} · cut ${counts.excluded || 0} · overlaps ${subs.output_overlap_count || 0} · zero length ${subs.zero_length_count || 0}`,
+    ),
+  );
+  (subs.partially_excluded || []).forEach((c) => {
+    box.append(selectionLine("partially cut", `${c.subtitle_id} · ${rangeLabel(c.source_range)} · gap ${(c.gaps || []).join(", ")}`));
+  });
+  (subs.boundary_listen || []).forEach((b) => {
+    box.append(selectionLine("listen at cut", `output ${clockLabel(b.output_time)} after ${b.after_use_id} · ${(b.subtitle_ids || []).join(", ")}`));
+  });
+}
+
 function renderEpisode(status) {
   renderSelection(status.selection);
+  renderUseTimeline(status.use_timeline);
   renderPipeline(status.pipeline);
   renderPackAndDecisions(status);
   const grid = document.querySelector("#status-grid");

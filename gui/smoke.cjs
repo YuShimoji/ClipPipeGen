@@ -109,6 +109,13 @@ for (const marker of [
       throw new Error(`pipeline stage ${stage.id} uses unknown state ${stage.state}`);
     }
   }
+  // Unit 3a readback shown in the Episode tab (#selection-timeline).
+  if (!status.use_timeline || typeof status.use_timeline.state !== "string") {
+    throw new Error("status-episode must carry use_timeline.state for the Episode tab");
+  }
+}
+if (!html.includes('id="selection-timeline"') || !fs.readFileSync(path.join(__dirname, "renderer.js"), "utf8").includes("renderUseTimeline(status.use_timeline)")) {
+  throw new Error("Episode tab must render the use timeline (#selection-timeline)");
 }
 
 // SH-03d stage actions and SH-11 decision form: whitelisted commands only.
