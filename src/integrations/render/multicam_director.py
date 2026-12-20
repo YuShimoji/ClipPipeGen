@@ -50,6 +50,11 @@ OUTPUT_FPS = 30
 MIN_SEGMENT_SECONDS = 1.0
 DURATION_TOLERANCE_SECONDS = 0.35
 DEFAULT_LABEL_FONT = "Yu Gothic UI"
+DEFAULT_LABEL_FONT_SIZE = 46
+DEFAULT_LABEL_ALIGNMENT = 7
+DEFAULT_LABEL_MARGIN_L = 40
+DEFAULT_LABEL_MARGIN_R = 40
+DEFAULT_LABEL_MARGIN_V = 36
 FINAL_VIDEO = "final.mp4"
 ENCODE_SETTINGS = render_core.EncodeSettings(
     preset="fast",
@@ -208,6 +213,35 @@ def sync_multicam(
 # ---------------------------------------------------------------- plan
 
 
+def parse_label_style(plan: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate optional ``label_style`` fields from a multicam plan."""
+
+    raw = plan.get("label_style")
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, Mapping):
+        raise MulticamDirectorError("plan", "label_style must be a JSON object")
+
+    font_family = str(raw.get("font_family") or plan.get("label_font_family") or DEFAULT_LABEL_FONT).strip()
+    if not font_family:
+        raise MulticamDirectorError("plan", "label_style.font_family must not be empty")
+
+    def _int_field(name: str, default: int, minimum: int, maximum: int) -> int:
+        value = raw.get(name, default)
+        if isinstance(value, bool) or not isinstance(value, int) or not (minimum <= value <= maximum):
+            raise MulticamDirectorError("plan", f"label_style.{name} must be an integer in {minimum}..{maximum}")
+        return value
+
+    return {
+        "font_family": font_family,
+        "font_size": _int_field("font_size", DEFAULT_LABEL_FONT_SIZE, 12, 160),
+        "alignment": _int_field("alignment", DEFAULT_LABEL_ALIGNMENT, 1, 9),
+        "margin_l": _int_field("margin_l", DEFAULT_LABEL_MARGIN_L, 0, OUTPUT_WIDTH),
+        "margin_r": _int_field("margin_r", DEFAULT_LABEL_MARGIN_R, 0, OUTPUT_WIDTH),
+        "margin_v": _int_field("margin_v", DEFAULT_LABEL_MARGIN_V, 0, OUTPUT_HEIGHT),
+    }
+
+
 def validate_plan(plan: dict[str, Any], sync: dict[str, Any]) -> list[dict[str, Any]]:
     """Check the plan against the sync result; return segments with file times."""
 
@@ -216,6 +250,7 @@ def validate_plan(plan: dict[str, Any], sync: dict[str, Any]) -> list[dict[str, 
     artifact_id = str(plan.get("artifact_id", ""))
     if not ARTIFACT_ID_RE.match(artifact_id):
         raise MulticamDirectorError("plan", f"artifact_id {artifact_id!r} must look like clip-<name>-v1-001")
+    parse_label_style(plan)
     if sync.get("schema_version") != multicam_sync.SCHEMA_VERSION:
         raise MulticamDirectorError("sync", "sync file has an unknown schema_version")
     sources = {str(s["source_id"]): s for s in sync.get("sources", [])}
@@ -296,7 +331,16 @@ def _ass_time(seconds: float) -> str:
     return f"{hours}:{minutes:02d}:{secs:02d}.{cs:02d}"
 
 
-def render_label_ass(segments: list[dict[str, Any]], font_family: str) -> str:
+def render_label_ass(
+    segments: list[dict[str, Any]],
+    font_family: str,
+    *,
+    font_size: int = DEFAULT_LABEL_FONT_SIZE,
+    alignment: int = DEFAULT_LABEL_ALIGNMENT,
+    margin_l: int = DEFAULT_LABEL_MARGIN_L,
+    margin_r: int = DEFAULT_LABEL_MARGIN_R,
+    margin_v: int = DEFAULT_LABEL_MARGIN_V,
+) -> str:
     lines = [
         "[Script Info]",
         "ScriptType: v4.00+",
@@ -307,8 +351,8 @@ def render_label_ass(segments: list[dict[str, Any]], font_family: str) -> str:
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
         "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: PovLabel,{font_family},46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,"
-        "-1,0,0,0,100,100,0,0,3,2,0,7,40,40,36,1",
+        f"Style: PovLabel,{font_family},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,"
+        f"-1,0,0,0,100,100,0,0,3,2,0,{alignment},{margin_l},{margin_r},{margin_v},1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -401,8 +445,17 @@ def build_multicam_director(
     staging.mkdir(parents=True)
     try:
         input_index = {source_id: index for index, source_id in enumerate(used)}
+        label_style = parse_label_style(plan)
         (staging / "labels.ass").write_text(
-            render_label_ass(segments, str(plan.get("label_font_family") or DEFAULT_LABEL_FONT)),
+            render_label_ass(
+                segments,
+                label_style["font_family"],
+                font_size=label_style["font_size"],
+                alignment=label_style["alignment"],
+                margin_l=label_style["margin_l"],
+                margin_r=label_style["margin_r"],
+                margin_v=label_style["margin_v"],
+            ),
             encoding="utf-8",
         )
         filter_script = staging / "filter_graph.txt"

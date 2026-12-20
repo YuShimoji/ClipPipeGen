@@ -139,6 +139,82 @@ def export_entry(*, episode_dir: str | Path, base_dir: str | Path, entry_id: str
     return {"entry_id": entry_id, "dest": str(dest), "video": str(video), "video_sha256": entry["output_sha256"]}
 
 
+def export_multicam_entry(
+    *,
+    artifact_dir: str | Path,
+    dest_dir: str | Path,
+    cut_still: CutStill,
+    probe_duration: Probe,
+    title: str | None = None,
+    frame_time: float | None = None,
+) -> dict[str, Any]:
+    """Export an ED-14 multicam artifact as a standalone viewing page, thumbnail and video."""
+    folder = Path(artifact_dir).resolve()
+    manifest_path = folder / "run_manifest.json"
+    if not manifest_path.is_file():
+        raise EntryError("missing_manifest", f"run_manifest.json not found in {folder}")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise EntryError("invalid_manifest", f"run_manifest.json is not valid JSON: {exc}") from None
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != "clippipegen.ed14.multicam_manifest.v1":
+        raise EntryError("invalid_manifest", "expected clippipegen.ed14.multicam_manifest.v1")
+    artifact_id = str(manifest.get("artifact_id") or "").strip()
+    final_video = manifest.get("final_video") if isinstance(manifest.get("final_video"), dict) else {}
+    video_rel = str(final_video.get("path") or "")
+    expected_sha = str(final_video.get("sha256") or "")
+    if not artifact_id or not video_rel or not expected_sha:
+        raise EntryError("invalid_manifest", "manifest must name artifact_id, final_video.path and final_video.sha256")
+    source_video = folder / video_rel
+    if not source_video.is_file():
+        raise EntryError("missing_video", f"final video not found at {source_video}")
+    if _sha256(source_video) != expected_sha:
+        raise EntryError("output_changed", "final video SHA-256 does not match run_manifest.json")
+
+    resolved_title = (title if title is not None else str(manifest.get("title") or artifact_id)).strip()
+    if not resolved_title:
+        raise EntryError("invalid_input", "title must not be empty")
+    duration = (manifest.get("media_readback") or {}).get("duration_seconds")
+    if duration is None:
+        duration = probe_duration(source_video)
+    if frame_time is None:
+        frame_time = round(float(duration) / 3, 3) if duration else 1.0
+    if duration is not None and not (0 <= frame_time < float(duration)):
+        raise EntryError("bad_frame_time", f"frame time must be within 0..{duration}")
+
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    thumb = dest / "thumbnail.jpg"
+    if not cut_still(source_video, frame_time, thumb):
+        raise EntryError("frame_failed", f"could not cut a frame at {frame_time}s from {source_video.name}")
+    dest_video = dest / "video.mp4"
+    shutil.copyfile(source_video, dest_video)
+    if _sha256(dest_video) != expected_sha:
+        raise EntryError("copy_mismatch", "the copied render does not match the manifest SHA-256")
+
+    copied_judgment: str | None = None
+    judgment_src = folder / "judgment.json"
+    if judgment_src.is_file():
+        judgment_dst = dest / "judgment.json"
+        shutil.copyfile(judgment_src, judgment_dst)
+        copied_judgment = str(judgment_dst)
+
+    entry_meta = {"entry_id": artifact_id, "title": resolved_title, "output_sha256": expected_sha}
+    page = dest / "index.html"
+    page.write_text(_page(entry_meta, "video.mp4"), encoding="utf-8")
+    return {
+        "artifact_id": artifact_id,
+        "title": resolved_title,
+        "dest": str(dest),
+        "page": str(page),
+        "thumbnail": str(thumb),
+        "frame_output_time": frame_time,
+        "video": str(dest_video),
+        "video_sha256": expected_sha,
+        "judgment": copied_judgment,
+    }
+
+
 # ---------- internals ----------
 
 

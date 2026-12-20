@@ -42,7 +42,7 @@ Subcommands:
     judge-output             Accept or reject an Episode render or an ED-14 multicam artifact by measured criteria.
     make-preview-entry       Title + real-frame thumbnail for the current output, with a viewing page.
     import-viewing-notes     Viewing-page notes -> findings mapped to use id and source time.
-    export-preview-entry     Copy an entry's page, thumbnail and render to a shareable folder.
+    export-preview-entry     Copy an episode entry or ED-14 multicam artifact preview to a shareable folder.
     measure-subtitle-width   ED-05: measure subtitle text in EAW units (optional wrap).
     init-edit-pack           Create an edit_pack skeleton for the Editing lane.
     validate-edit-pack       Validate edit_pack.json against schema v1.

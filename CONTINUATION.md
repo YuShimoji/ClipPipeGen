@@ -97,6 +97,7 @@ U9 の取得の解消と同じ流れの通し（12/20、U9、main 53b7041）: 40
 2. 本人: review 画面（`serve_review --port 8083`、`review/index.html`）で全編を見て、4 観点（同時二画面・引用と根拠・音声の切替・一つの理解更新）を pass / needs_repair / fail で判定する。Claude が `record-evidence-linked-comparison-decision` で exact artifact に記録する。
 3. 済（12/12）: ED-14 の実素材試作。ホロ7DTDハード DAY1 の 3 視点 × 2 区間（各 600 秒、1080p60）を取得し、`episodes/ed14_holo7dtd_hard_day1_20250717/multicam/` で同期した。w2（ぼたん 92:00〜）はぼたん基準でおかゆ +0.32 秒・スバル -20.0 秒、ゲーム内時計の一致で別途確認済み。w1 はスバルとぼたんに共通の音が無い（7DTD の近接ボイスチャット）ため未同期。試作 `artifacts/clip-ed14-holo7dtd-day1-multicam-v1-001/final.mp4`（sha256 `07076787…`）。切替点は機械的な配置で、話の流れによる編集判断は入っていない。
 4. 済（12/19）: ED-14 試作の本人所見（上の回答済みを参照）。気づいた点: 左上の視点ラベルがゲームの参加者一覧に重なる。s04 はスバルの死亡・リスポーン画面。
+   直し版（12/20、U9、CPG-006）: w2 の 3 視点（format 18 / 360p）を U9 で再取得・同期（`w2_sync_u9_spread030.json`、botan 基準で okayu +0.39s・subaru -20.0s、全 aligned）し、全編 178 秒の `audio` を `botan` に固定・ラベルを `label_style`（`margin_l=360, margin_v=14, font_size=38`）で参加者一覧の右横へ移して `clip-ed14-holo7dtd-day1-multicam-v1-002`（`final.mp4` SHA-256 `9381e0e9…6a2c`）を描画。`judge-output --multicam-artifact` は accept（technical・sync・audio_continuity 178s・length 178s すべて pass）、試写ページを `shared/reviews/clip-ed14-holo7dtd-day1-multicam-v1-002/` へ書き出し済み（3 視点＋インベントリ画面でラベル非重なりを目視確認。画質は U9 取得の 360p 由来のため 1080p 版が必要なら J/Thank で再取得）。
 5. ED-14の判定後に話の流れで切替点を選ぶ版を検討。ED-15・16は提案のまま。
 6. 本人（任意）: 次 episode の source 選定、文字起こし精度の測り方（INT-05）。
 

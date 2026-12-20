@@ -179,3 +179,33 @@ def test_label_ass_escapes_override_braces():
         [{"label": "{\\b1}X視点", "output_in_seconds": 0.0, "output_out_seconds": 61.5}], "Yu Gothic UI"
     )
     assert "Dialogue: 0,0:00:00.00,0:01:01.50,PovLabel,,0,0,0,,(\\b1)X視点" in text
+
+
+def test_label_style_applies_margins_alignment_and_rejects_bad_values():
+    style = md.parse_label_style(
+        {"label_style": {"font_family": "Meiryo", "font_size": 38, "alignment": 7, "margin_l": 360, "margin_r": 40, "margin_v": 14}}
+    )
+    assert style == {
+        "font_family": "Meiryo",
+        "font_size": 38,
+        "alignment": 7,
+        "margin_l": 360,
+        "margin_r": 40,
+        "margin_v": 14,
+    }
+    text = md.render_label_ass(
+        [{"label": "大空スバル視点", "output_in_seconds": 0.0, "output_out_seconds": 5.0}],
+        style["font_family"],
+        font_size=style["font_size"],
+        alignment=style["alignment"],
+        margin_l=style["margin_l"],
+        margin_r=style["margin_r"],
+        margin_v=style["margin_v"],
+    )
+    assert "Style: PovLabel,Meiryo,38," in text
+    assert ",7,360,40,14,1" in text
+
+    with pytest.raises(md.MulticamDirectorError, match="label_style.alignment"):
+        md.parse_label_style({"label_style": {"alignment": 0}})
+    with pytest.raises(md.MulticamDirectorError, match="label_style.margin_l"):
+        md.parse_label_style({"label_style": {"margin_l": -1}})

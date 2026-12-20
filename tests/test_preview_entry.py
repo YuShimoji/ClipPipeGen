@@ -88,3 +88,47 @@ def test_no_entry_before_a_render(tmp_path: Path, monkeypatch, capsys) -> None:
     (tmp_path / "episodes/ep_empty").mkdir(parents=True)
     rc = preview_entry.run_make(["--episode-dir", "episodes/ep_empty", "--title", "x", "--made-by", "user:test"])
     assert rc == 2
+
+
+def test_export_multicam_artifact_writes_standalone_preview_and_copies_judgment(tmp_path: Path, capsys) -> None:
+    artifact = tmp_path / "clip-ed14-sample-v1-002"
+    artifact.mkdir()
+    video = artifact / "final.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=6",
+            "-f", "lavfi", "-i", "sine=duration=6", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(video),
+        ],
+        check=True,
+    )
+    video_sha = _sha(video)
+    (artifact / "run_manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "clippipegen.ed14.multicam_manifest.v1",
+                "artifact_id": "clip-ed14-sample-v1-002",
+                "title": "多視点テスト",
+                "final_video": {"path": "final.mp4", "sha256": video_sha},
+                "media_readback": {"duration_seconds": 6.0},
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (artifact / "judgment.json").write_text(json.dumps({"verdict": "accept"}), encoding="utf-8")
+
+    dest = tmp_path / "shared/reviews/clip-ed14-sample-v1-002"
+    assert preview_entry.run_export(["--multicam-artifact", str(artifact), "--dest-dir", str(dest)]) == 0
+    exported = json.loads(capsys.readouterr().out)["export"]
+    assert exported["artifact_id"] == "clip-ed14-sample-v1-002"
+    assert exported["video_sha256"] == video_sha
+    assert _sha(dest / "video.mp4") == video_sha
+    assert (dest / "thumbnail.jpg").read_bytes()[:2] == b"\xff\xd8"
+    assert json.loads((dest / "judgment.json").read_text(encoding="utf-8"))["verdict"] == "accept"
+    page_text = (dest / "index.html").read_text(encoding="utf-8")
+    assert "多視点テスト" in page_text and 'src="video.mp4"' in page_text
+
+    # Tampering with final.mp4 must be rejected by SHA-256 verification.
+    video.write_bytes(video.read_bytes() + b"\x00")
+    assert preview_entry.run_export(["--multicam-artifact", str(artifact), "--dest-dir", str(tmp_path / "bad")]) == 2
+    assert json.loads(capsys.readouterr().out)["code"] == "output_changed"
