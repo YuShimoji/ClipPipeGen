@@ -21,10 +21,12 @@ import platform
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
 
 from . import render_core
+from .ffmpeg_tiny import LIBASS_FONTSELECT_PATTERN
 
 SETTINGS = render_core.EncodeSettings(preset="veryfast", crf=23, audio_sample_rate=48000, audio_channels=2)
 DURATION_TOLERANCE_SEC = 0.10
@@ -35,8 +37,9 @@ FRAME_SAME_MAX_DIFF = 2.0
 SIGNATURE_SIZE = (64, 36)
 
 
-def recipe_sha256(*, media: dict[str, Any], uses: list[dict[str, Any]], segments: list[dict[str, Any]], burn_in: str, audio_from: str = "adopted") -> str:
-    """Hash of everything the editor decided for this render, independent of paths and machine."""
+def recipe_sha256(*, media: dict[str, Any], uses: list[dict[str, Any]], segments: list[dict[str, Any]],
+                  burn_in: str, audio_from: str = "adopted", subtitle_fonts: list[dict[str, Any]] | None = None) -> str:
+    """Bind the render choices and any observed font identities, excluding local paths."""
     body = {
         "media": {role: media[role]["sha256"] for role in ("video", "audio")},
         "uses": [{"use_id": u["use_id"], "source_range": u["source_range"]} for u in uses],
@@ -47,7 +50,43 @@ def recipe_sha256(*, media: dict[str, Any], uses: list[dict[str, Any]], segments
         "audio_from": audio_from,
         "encode": {"preset": SETTINGS.preset, "crf": SETTINGS.crf, "audio_sample_rate": SETTINGS.audio_sample_rate},
     }
+    if subtitle_fonts is not None:
+        body["subtitle_fonts"] = subtitle_fonts
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _subtitle_fonts(stderr: str) -> list[dict[str, Any]]:
+    """Read every selected face, including those used for glyph fallback."""
+    if "fontselect: failed to find" in stderr:
+        return []
+    selections = {}
+    for match in LIBASS_FONTSELECT_PATTERN.finditer(stderr):
+        selected = match["resolved"].strip()
+        path = Path(selected)
+        face = match["postscript"].strip()
+        if not selected or not face or selected == "(null)" or face == "(null)":
+            return []
+        identity: dict[str, Any] = {
+            "requested_family": match["requested"].strip(),
+            "weight": int(match["weight"]),
+            "italic": bool(int(match["italic"])),
+            "postscript_name": face,
+            "face_index": int(match["index"]),
+        }
+        if path.is_absolute():
+            try:
+                identity["file_sha256"] = _sha256(path)
+            except OSError:
+                return []
+        else:
+            # DirectWrite reports a face name instead of a filesystem path.
+            identity["resolved_name"] = selected
+        selections[json.dumps(identity, sort_keys=True)] = identity
+    return [selections[key] for key in sorted(selections)]
+
+
+def _burns_text(burn_in: str, segments: list[dict[str, Any]]) -> bool:
+    return burn_in == "srt" and any(str(segment.get("text") or "").strip() for segment in segments)
 
 
 def environment(ffmpeg: str, runner: Callable[..., Any]) -> dict[str, Any]:
@@ -136,31 +175,56 @@ def render_uses(
     ffmpeg_path: str | None = None,
     ffprobe_path: str | None = None,
     run: Callable[..., Any] | None = None,
+    expected_subtitle_fonts: list[dict[str, Any]] | None = None,
 ) -> int:
     """Render into ``render_dir``; returns 0 on success. Always writes a receipt."""
     runner = run or _default_runner
     ffmpeg = ffmpeg_path or shutil.which("ffmpeg") or "ffmpeg"
     ffprobe = ffprobe_path or shutil.which("ffprobe") or "ffprobe"
+    segments = subtitles.get("segments") or []
+    burns_text = _burns_text(burn_in, segments)
     srt = render_dir / "subtitles.srt"
-    write_srt(subtitles.get("segments") or [], srt)
+    write_srt(segments, srt)
     script = render_dir / "filter_complex.txt"
-    script.write_text(build_filters(timeline, srt_path=srt if burn_in == "srt" else None, audio_input=0 if audio_from == "video" else 1), encoding="utf-8")
+    script.write_text(build_filters(timeline, srt_path=srt if burns_text else None, audio_input=0 if audio_from == "video" else 1), encoding="utf-8")
     video_out = render_dir / "rendered_video.mp4"
+    encode_out = render_dir / "replay_candidate.mp4" if expected_subtitle_fonts is not None else video_out
+    settings = replace(SETTINGS, leading=(*SETTINGS.leading, "-loglevel", "verbose", "-nostats")) if burns_text else SETTINGS
+    subtitle_fonts = [] if burns_text else None
 
     def command(codec: str) -> list[str]:
         return render_core.encode_command(
             ffmpeg_path=ffmpeg,
             inputs=[video_path, audio_path],
             filter_script=script,
-            output_path=video_out,
-            settings=SETTINGS,
+            output_path=encode_out,
+            settings=settings,
             video_codec=codec,
         )
 
-    codec, attempts = render_core.encode_with_fallback(build_command=command, video_path=video_out, run=runner)
-    probe = _probe(ffprobe, video_out, runner) if codec else None
+    def encode(cmd: list[str]) -> Any:
+        nonlocal subtitle_fonts
+        result = runner(cmd)
+        if burns_text and result.returncode == 0:
+            subtitle_fonts = _subtitle_fonts(result.stderr or "")
+        return result
+
+    codec, attempts = render_core.encode_with_fallback(build_command=command, video_path=encode_out, run=encode)
+    font_problem = None
+    if codec and expected_subtitle_fonts is not None:
+        if not subtitle_fonts:
+            font_problem = "subtitle font selection is missing or could not be verified on this machine"
+        elif subtitle_fonts != expected_subtitle_fonts:
+            font_problem = "subtitle font selection differs from the recipe (a recorded face changed or was replaced)"
+        if font_problem:
+            encode_out.unlink()
+        else:
+            encode_out.replace(video_out)
+    probe = _probe(ffprobe, video_out, runner) if codec and not font_problem else None
     problems = []
-    if codec is None:
+    if font_problem:
+        problems.append(font_problem)
+    elif codec is None:
         problems.append("encode failed with every H.264 encoder")
     elif probe is None:
         problems.append("ffprobe could not read the output")
@@ -169,18 +233,31 @@ def render_uses(
             problems.append(f"output duration {probe['duration']:.3f}s differs from the timeline {timeline['output_duration']:.3f}s")
         if not probe["has_video"] or not probe["has_audio"]:
             problems.append("output lacks a video or an audio stream")
-    segments = subtitles.get("segments") or []
     recipe = {
         "schema_version": "clippipegen.use_timeline_recipe.v1",
-        "recipe_sha256": recipe_sha256(media=media, uses=uses, segments=segments, burn_in=burn_in, audio_from=audio_from),
+        "recipe_sha256": recipe_sha256(media=media, uses=uses, segments=segments, burn_in=burn_in,
+                                       audio_from=audio_from, subtitle_fonts=subtitle_fonts),
         "audio_from": audio_from,
         "media": {r: {k: media[r].get(k) for k in ("material_id", "sha256", "path")} for r in ("video", "audio")},
         "uses": [{"use_id": u["use_id"], "source_range": u["source_range"]} for u in uses],
         "subtitle_segments": segments,
         "burn_in": burn_in,
     }
+    if subtitle_fonts is not None:
+        recipe["subtitle_fonts"] = subtitle_fonts
     (render_dir / RECIPE_FILENAME).write_text(json.dumps(recipe, ensure_ascii=False, indent=2), encoding="utf-8")
     signatures = frame_signatures(video_out, sample_times(timeline), ffmpeg=ffmpeg, runner=runner) if not problems else []
+    subtitle_receipt = {
+        "burn_in": burn_in,
+        "srt_path": srt.name,
+        "srt_sha256": _sha256(srt),
+        "checks": subtitles.get("checks"),
+        "boundary_listen": subtitles.get("boundary_listen"),
+    }
+    if subtitle_fonts is not None:
+        subtitle_receipt["font_selections"] = subtitle_fonts
+    if font_problem:
+        subtitle_receipt["font_replay_error"] = font_problem
     receipt = {
         "schema_version": "clippipegen.use_timeline_render.v1",
         "recipe_sha256": recipe["recipe_sha256"],
@@ -195,13 +272,7 @@ def render_uses(
         },
         "uses": [{"use_id": u["use_id"], "source_range": u["source_range"]} for u in uses],
         "timeline": timeline,
-        "subtitles": {
-            "burn_in": burn_in,
-            "srt_path": srt.name,
-            "srt_sha256": _sha256(srt),
-            "checks": subtitles.get("checks"),
-            "boundary_listen": subtitles.get("boundary_listen"),
-        },
+        "subtitles": subtitle_receipt,
         "encode": {"codec": codec, "attempts": attempts, "filter_script_sha256": _sha256(script)},
         "probe": probe,
         "readback_only": "no editorial, rights, production or publishing approval is implied",
@@ -247,15 +318,20 @@ def replay(recipe_path: Path, *, base: Path, out_dir: Path, original_receipt: di
     Verdicts: ``identical_bytes`` (same MP4 bytes), ``same_picture`` (sampled
     frames, duration and subtitles match; bytes differ, e.g. another FFmpeg
     build), ``differs``, or ``cannot_replay`` (recipe altered, media missing or
-    changed). Only reads the episode; writes nothing outside ``out_dir``.
+    changed, or subtitle font identity unverified). Only reads the episode;
+    writes nothing outside ``out_dir``.
     """
     runner = run or _default_runner
     ffmpeg = ffmpeg_path or shutil.which("ffmpeg") or "ffmpeg"
     recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
     media = recipe["media"]
     audio_from = recipe.get("audio_from", "adopted")
-    if recipe_sha256(media=media, uses=recipe["uses"], segments=recipe["subtitle_segments"], burn_in=recipe["burn_in"], audio_from=audio_from) != recipe.get("recipe_sha256"):
+    expected_fonts = recipe.get("subtitle_fonts")
+    if recipe_sha256(media=media, uses=recipe["uses"], segments=recipe["subtitle_segments"], burn_in=recipe["burn_in"],
+                     audio_from=audio_from, subtitle_fonts=expected_fonts) != recipe.get("recipe_sha256"):
         return {"verdict": "cannot_replay", "reason": "recipe.json no longer matches its recipe_sha256"}
+    if _burns_text(recipe["burn_in"], recipe["subtitle_segments"]) and not expected_fonts:
+        return {"verdict": "cannot_replay", "reason": "recipe has no verified subtitle font identity; render the original selection again to capture it"}
     for role in ("video", "audio"):
         path = Path(media[role]["path"])
         path = path if path.is_absolute() else base / path
@@ -266,13 +342,18 @@ def replay(recipe_path: Path, *, base: Path, out_dir: Path, original_receipt: di
     from src.pipeline import use_timeline
 
     timeline = use_timeline.build_timeline(recipe["uses"])
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True)
     code = render_uses(
         video_path=_abs(media["video"]["path"], base), audio_path=_abs(media["audio"]["path"], base), media=media,
         uses=recipe["uses"], timeline=timeline, subtitles={"segments": recipe["subtitle_segments"]},
-        render_dir=out_dir, burn_in=recipe["burn_in"], audio_from=audio_from, ffmpeg_path=ffmpeg, ffprobe_path=ffprobe_path, run=runner,
+        render_dir=out_dir, burn_in=recipe["burn_in"], audio_from=audio_from, ffmpeg_path=ffmpeg, ffprobe_path=ffprobe_path,
+        run=runner, expected_subtitle_fonts=expected_fonts,
     )
     new = json.loads((out_dir / "render_receipt.json").read_text(encoding="utf-8"))
+    font_problem = new["subtitles"].get("font_replay_error")
+    if font_problem:
+        return {"verdict": "cannot_replay", "reason": font_problem,
+                "expected_subtitle_fonts": expected_fonts, "observed_subtitle_fonts": new["subtitles"]["font_selections"]}
     if code != 0:
         return {"verdict": "differs", "reason": "replay render failed", "problems": new.get("problems")}
     orig = original_receipt or {}

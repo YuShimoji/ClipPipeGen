@@ -257,6 +257,108 @@ def test_signature_compare_flags_a_different_picture() -> None:
     assert r.compare_signatures(a, b)["same_picture"] is False
 
 
+@pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs FFmpeg")
+def test_selected_output_cli_checks_burned_subtitle_fonts(tmp_path: Path, monkeypatch, capsys) -> None:
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+    from src.cli.main import main
+    from src.integrations.render import use_timeline_render as r
+
+    video, audio = tmp_path / "video.mp4", tmp_path / "audio.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=320x180:d=3", str(video)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=3", str(audio)], check=True)
+    _register(tmp_path, "vid", "source_video", video.read_bytes())
+    _register(tmp_path, "aud", "source_audio", audio.read_bytes())
+    pack = tmp_path / EP / "edit_pack.json"
+    pack.write_text(json.dumps({"subtitles": [{"id": "s1", "start_seconds": 0, "end_seconds": 3, "text": "AAA"}]}), encoding="utf-8")
+    _adopt(tmp_path, "vid", "aud")
+    _edit(tmp_path, op="set_range", use_id="use_001", start=0, end=3)
+    _edit(tmp_path, op="cut_gap", use_id="use_001", start=1, end=2)
+
+    # Generate original fixture fonts. FFmpeg loads them per invocation.
+    fonts_dir = tmp_path / "fonts"
+    fonts_dir.mkdir()
+    for family, width in (("CPGFixtureA", 550), ("CPGFixtureB", 300)):
+        pen = TTGlyphPen(None)
+        pen.moveTo((50, 0))
+        pen.lineTo((width, 0))
+        pen.lineTo((width, 700))
+        pen.closePath()
+        font = FontBuilder(1000, isTTF=True)
+        font.setupGlyphOrder([".notdef", "A"])
+        font.setupCharacterMap({65: "A"})
+        font.setupGlyf({".notdef": TTGlyphPen(None).glyph(), "A": pen.glyph()})
+        font.setupHorizontalMetrics({".notdef": (600, 0), "A": (600, 50)})
+        font.setupHorizontalHeader(ascent=800, descent=-200)
+        font.setupNameTable({"familyName": family, "styleName": "Regular", "psName": family})
+        font.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+        font.setupPost()
+        font.save(fonts_dir / f"{family}.ttf")
+
+    family = "CPGFixtureA"
+    build_filters = r.build_filters
+    escaped = fonts_dir.as_posix().replace(":", r"\:")
+
+    def fixture_filters(*args, **kwargs):
+        filters = build_filters(*args, **kwargs)
+        if kwargs["srt_path"] is None:
+            return filters
+        return filters.replace(
+            ",format=yuv420p[vout]", f":fontsdir='{escaped}':force_style='FontName={family}',format=yuv420p[vout]"
+        )
+
+    monkeypatch.setattr(r, "build_filters", fixture_filters)
+    common = ["--episode-dir", EP, "--base-dir", str(tmp_path)]
+    render = ["render-selected-output", *common, "--mode", "uses", "--audio-from", "adopted", "--burn-in-subtitles", "srt"]
+    bound = ["replay-selected-output", *common, "--output-id", "with_text"]
+    assert main([*render, "--output-id", "with_text"]) == 0, capsys.readouterr()
+    capsys.readouterr()
+    recipe_path = tmp_path / EP / "renders" / "with_text" / "recipe.json"
+    recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
+    assert [face["postscript_name"] for face in recipe["subtitle_fonts"]] == ["CPGFixtureA"]
+    original = recipe_path.with_name("rendered_video.mp4").read_bytes()
+    assert main(bound) == 0
+    assert json.loads(capsys.readouterr().out)["verdict"] == "identical_bytes"
+
+    family = "CPGFixtureB"
+    assert main(bound) == 1
+    changed = json.loads(capsys.readouterr().out)
+    assert changed["verdict"] == "cannot_replay" and "differs" in changed["reason"]
+    assert [face["postscript_name"] for face in changed["observed_subtitle_fonts"]] == ["CPGFixtureB"]
+
+    family = "CPGFixtureA"
+    (fonts_dir / "CPGFixtureA.ttf").unlink()
+    assert main(bound) == 1
+    missing = json.loads(capsys.readouterr().out)
+    assert missing["verdict"] == "cannot_replay" and "replaced" in missing["reason"]
+    assert recipe_path.with_name("rendered_video.mp4").read_bytes() == original
+    assert len(list((tmp_path / EP / "replays").glob("*/rendered_video.mp4"))) == 1
+
+    recipe["subtitle_fonts"][0]["postscript_name"] = "Altered"
+    recipe_path.write_text(json.dumps(recipe), encoding="utf-8")
+    assert main(bound) == 1
+    assert "recipe_sha256" in json.loads(capsys.readouterr().out)["reason"]
+
+    recipe.pop("subtitle_fonts")
+    recipe["recipe_sha256"] = r.recipe_sha256(
+        media=recipe["media"], uses=recipe["uses"], segments=recipe["subtitle_segments"],
+        burn_in=recipe["burn_in"], audio_from=recipe["audio_from"],
+    )
+    recipe_path.write_text(json.dumps(recipe), encoding="utf-8")
+    assert main(bound) == 1
+    legacy = json.loads(capsys.readouterr().out)
+    assert legacy["verdict"] == "cannot_replay" and "no verified subtitle font identity" in legacy["reason"]
+
+    pack.write_text("{}", encoding="utf-8")
+    assert main([*render, "--output-id", "without_text"]) == 0, capsys.readouterr()
+    capsys.readouterr()
+    no_text = tmp_path / EP / "renders" / "without_text" / "recipe.json"
+    assert "subtitle_fonts" not in json.loads(no_text.read_text(encoding="utf-8"))
+    assert main(["replay-selected-output", *common, "--output-id", "without_text"]) == 0
+    assert json.loads(capsys.readouterr().out)["verdict"] == "identical_bytes"
+
+
 def test_edit_cli_accepts_single_value_flags_used_by_the_gui(base: Path, capsys) -> None:  # noqa: F811
     from src.cli.episode_selection import run_edit_uses
 

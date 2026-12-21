@@ -292,7 +292,7 @@ def run_replay(argv: list[str]) -> int:
         prog="replay-selected-output",
         description=(
             "Render a bound output again from the recipe saved beside it (adopted media SHA-256, "
-            "uses, subtitle segments) into replays/, and compare: identical_bytes / same_picture / "
+            "uses, subtitle segments and burn-in font identities) into replays/, and compare: identical_bytes / same_picture / "
             "differs / cannot_replay. Changes no selection, output or decision."
         ),
     )
@@ -322,7 +322,7 @@ def run_replay(argv: list[str]) -> int:
         return 1
     receipt_path = render_dir / "render_receipt.json"
     receipt = json.loads(receipt_path.read_text(encoding="utf-8")) if receipt_path.is_file() else None
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
     out_dir = ep_dir / "replays" / f"{args.output_id}__{stamp}"
     with contextlib.redirect_stdout(sys.stderr):
         result = use_timeline_render.replay(recipe, base=base, out_dir=out_dir, original_receipt=receipt)
