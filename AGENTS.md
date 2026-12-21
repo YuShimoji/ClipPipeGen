@@ -17,6 +17,8 @@
 
 - 共通の開発思想は `~/.claude/docs/ops/principles.md`（正本は Recordinator の `docs/PRINCIPLES.md`）。
 - 作業はかんばん（[board/README.md](board/README.md)）のカードを1枚ずつ取って進める（2026-12-20 本人）。Recordinator の Task への書き込みは 2026-12-19 に止めた。本人の判断待ちだけ Recordinator の問いにする（Project ID: p6313bfe824）。
+- 新しい作業は自分で始めず、`recordinator board add --kind <research|prep|implement|test|fetch|judge|design|accept>` でカードにしてから `board next` で振り分ける（2026-12-21 本人）。
+- Claude向けは判断・設計・検収（`judge`・`design`・`accept`）だけ。手順の決まった作業（調べもの・下準備・実装・試験の追加・取得や配置）はCodex・Antigravity・Haiku向けにする。
 
 これで足りない時のみ、必要な該当節だけ追加で読む：
 
