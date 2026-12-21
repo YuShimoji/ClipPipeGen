@@ -1,0 +1,14 @@
+#!/bin/sh
+# Block commits on this public repository when author or committer email is not a GitHub noreply address.
+for ident_var in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  ident=$(git var "$ident_var" 2>/dev/null) || continue
+  email=$(printf '%s\n' "$ident" | sed -n 's/.*<\([^>]*\)>.*/\1/p')
+  case "$email" in
+    *@users.noreply.github.com) ;;
+    *)
+      echo "pre-commit blocked: $ident_var must use a @users.noreply.github.com address on this public repo." >&2
+      echo "Run: git config user.name YuShimoji && git config user.email 160492991+YuShimoji@users.noreply.github.com" >&2
+      exit 1
+      ;;
+  esac
+done

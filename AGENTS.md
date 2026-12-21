@@ -37,6 +37,7 @@
 
 - 通常の commit / push は、スライス区切り・論理的にまとまった変更ごとに assistant 判断で実行してよい。
 - main 直 push は許容する。ただし force push、履歴改変、他リポへの push は事前確認を取る。
+- 公開リポジトリのため、作業 clone では `git config user.name YuShimoji`、`git config user.email 160492991+YuShimoji@users.noreply.github.com`、`git config core.hooksPath .githooks` を設定し、個人のアドレスで commit しない。
 - テストは過剰に増やさず、実装リスクに対して必要な最小 smoke / critical negative を優先する。
 
 ## Worktree cleanup

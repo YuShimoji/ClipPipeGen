@@ -60,6 +60,9 @@ winget install --id yt-dlp.yt-dlp -e
 ```powershell
 git clone https://github.com/YuShimoji/ClipPipeGen.git
 cd ClipPipeGen
+git config user.name YuShimoji
+git config user.email "160492991+YuShimoji@users.noreply.github.com"
+git config core.hooksPath .githooks
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 npm.cmd ci
