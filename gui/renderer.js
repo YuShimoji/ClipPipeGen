@@ -553,6 +553,14 @@ async function runActiveAction() {
   const runId = `run_${Date.now()}`;
   if (activeAction.type === "stage") {
     const { spec, ctx } = activeAction;
+    if (ctx.epDir !== episodeContext().epDir) {
+      return showLocalError("Episode changed. Reopen the action for the selected episode.");
+    }
+    if (spec.id === "edit-episode-uses" && values.op === "cut-gap") {
+      if (!values.start || !values.end || !(Number(values.start) < Number(values.end))) {
+        return showLocalError("bad_range: Enter source seconds with start < end.");
+      }
+    }
     const fixedValues = Object.fromEntries(spec.fixed.map(([flag, tpl]) => [flag, expandTemplate(tpl, ctx)]));
     const missing = spec.fields.filter((f) => f.required && f.type !== "checkbox" && !values[f.name]).map((f) => f.name);
     if (missing.length > 0) return showLocalError(`missing required fields: ${missing.join(", ")}`);
@@ -595,7 +603,20 @@ async function runActiveAction() {
   if (activeAction.type === "stage" && activeAction.spec.previewFlag) {
     const { spec, ctx } = activeAction;
     const fixedValues = Object.fromEntries(spec.fixed.map(([flag, tpl]) => [flag, expandTemplate(tpl, ctx)]));
-    const preview = await window.clipPipe.runStageAction({ runId: `${runId}_preview`, actionId: spec.id, values, fixedValues, preview: true });
+    const pending = activeAction;
+    stageActionLog.hidden = true;
+    stageActionLog.textContent = "";
+    stageActionRun.disabled = true;
+    let preview;
+    try {
+      preview = await window.clipPipe.runStageAction({ runId: `${runId}_preview`, actionId: spec.id, values, fixedValues, preview: true });
+    } finally {
+      stageActionRun.disabled = false;
+    }
+    if (pending !== activeAction || ctx.epDir !== episodeContext().epDir) return;
+    if (JSON.stringify(values) !== JSON.stringify(collectFormValues())) {
+      return showLocalError("Fields changed during preview. Run again to check the new values.");
+    }
     let data = null;
     try {
       data = JSON.parse(preview.stdout || "");
@@ -603,7 +624,8 @@ async function runActiveAction() {
       data = null;
     }
     if (!preview.ok || !data || data.ok === false) {
-      return showLocalError(`Preview failed, nothing was changed: ${(data && data.error) || preview.error || preview.stderr || "unknown error"}`);
+      const code = data?.code ? `${data.code}: ` : "";
+      return showLocalError(`Preview failed, nothing was changed: ${code}${data?.error || preview.error || preview.stderr || "unknown error"}`);
     }
     impactText = describeImpact(data);
   }
@@ -839,6 +861,7 @@ function renderSelection(selection) {
   history.replaceChildren();
   const versions = sel.history?.versions || [];
   const outputs = sel.history?.outputs || [];
+  renderPlayback([sel.current_output, ...outputs].filter(Boolean));
   const interrupted = sel.interrupted || [];
   if (versions.length || outputs.length || interrupted.length) {
     const head = document.createElement("h4");
@@ -885,8 +908,46 @@ document.querySelector("#selection-render").addEventListener("click", () => {
   if (spec) openStageAction(spec);
 });
 
-// Unit 3a readback: uses on the output timeline, cut gaps, and how subtitles fall across them.
-// Editing stays in the CLI (edit-episode-uses); this only shows the current version.
+function renderPlayback(outputs) {
+  const choice = document.querySelector("#output-choice");
+  const video = document.querySelector("#output-video");
+  const error = document.querySelector("#output-error");
+  document.querySelector("#selection-playback").hidden = !outputs.length;
+  choice.replaceChildren(...outputs.map((o) => new Option(
+    `${o.selection_version} · ${o.output_id} · ${o.why_not_current || "current"}`, o.path,
+  )));
+  choice.onchange = async () => {
+    const option = choice.selectedOptions[0];
+    video.removeAttribute("src");
+    video.load();
+    error.hidden = true;
+    if (!option) return;
+    try {
+      const url = await window.clipPipe.outputUrl(option.value);
+      if (option === choice.selectedOptions[0]) video.src = url;
+    } catch {
+      if (option === choice.selectedOptions[0]) error.hidden = false;
+    }
+  };
+  video.onerror = () => { error.hidden = false; };
+  choice.onchange();
+}
+
+function addIntervalAction(row, label, defaults) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn-small";
+  button.textContent = label;
+  button.onclick = () => {
+    const spec = state.actionSpecs.find((s) => s.id === "edit-episode-uses");
+    openStageAction(spec);
+    for (const [key, value] of Object.entries(defaults)) {
+      stageActionForm.querySelector(`[data-field="${key}"]`).value = value;
+    }
+  };
+  row.querySelector("strong").append(button);
+}
+
 function clockLabel(seconds) {
   if (typeof seconds !== "number" || !Number.isFinite(seconds)) return "?";
   const whole = Math.floor(seconds);
@@ -918,9 +979,11 @@ function renderUseTimeline(timeline) {
         `source ${clockLabel(u.source_start)}–${clockLabel(u.source_end)} → output ${clockLabel(u.output_start)}–${clockLabel(u.output_end)} (${clockLabel(u.length)})`,
       ),
     );
+    addIntervalAction(box.lastElementChild, "Cut gap…", { op: "cut-gap", use_id: u.use_id });
   });
   (tl.excluded || []).forEach((g) => {
     box.append(selectionLine(`cut ${g.gap_id}`, `${rangeLabel(g.source_range)} between ${(g.between || []).join(" / ")}${g.reason ? ` · ${g.reason}` : ""}`));
+    addIntervalAction(box.lastElementChild, "Restore gap…", { op: "restore-gap", gap_id: g.gap_id, use_id: "" });
   });
   if (typeof tl.output_duration === "number") box.append(selectionLine("output length", clockLabel(tl.output_duration)));
   const subs = tl.subtitles;

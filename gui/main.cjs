@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { spawn } = require("node:child_process");
 const argsBuilders = require("./args.cjs");
 const stageActions = require("./stage_actions.cjs");
@@ -45,6 +46,18 @@ ipcMain.handle("workspace:info", async () => ({
 }));
 
 ipcMain.handle("episodes:list", async () => listEpisodes());
+
+ipcMain.handle("episode:outputUrl", (_event, relativePath) => {
+  // Resolve symlinks before checking containment. Never pass a ledger URL through.
+  const root = fs.realpathSync(workspaceRoot);
+  const file = fs.realpathSync(path.resolve(root, relativePath));
+  const relative = path.relative(root, file);
+  if (path.isAbsolute(relative) || relative.startsWith(".." + path.sep) ||
+      path.extname(file).toLowerCase() !== ".mp4" || !fs.statSync(file).isFile()) {
+    throw new Error("Expected a workspace MP4");
+  }
+  return pathToFileURL(file).href;
+});
 
 // ---------- SH-03d stage actions / SH-11 decision form ----------
 

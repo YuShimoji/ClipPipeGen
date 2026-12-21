@@ -3,7 +3,7 @@ id: continuation
 title: Continuation - ClipPipeGen
 type: resume_surface
 status: active
-last_touched: 2026-12-20
+last_touched: 2026-12-22
 current_slice: episode_revision_plan
 phase: stage_one_unit4_merged
 active_branch: main
@@ -84,7 +84,7 @@ U9 の取得の解消と同じ流れの通し（12/20、U9、main 53b7041）: 40
 - `WrLXHQDFJ_4`（`clip_wrlxhqdfj_4`）は `runs/make_20261220T141538Z.json` が `done`、`accept`。技術 pass（映像・音声あり、実測 600.011 秒／予定 600.012 秒）、場面一致 0.717（下限 0.5）、発話比率 0.832（下限 0.6）、尺 600.0 秒（60.0〜865.5 秒）で pass。
 - `Zvr8Ltv8UCo`（`clip_zvr8ltv8uco`、配信の 0:26:20〜0:36:10）は `runs/make_20261220T143501Z.json` が `done`、`accept`。技術 pass（映像・音声あり、実測／予定 590.0 秒）、場面一致 0.797（下限 0.5）、発話比率 0.985（下限 0.6）、尺 590.0 秒（60.0〜874.5 秒）で pass。
 
-単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を main に実装（12/19、クラウドの生成素材で確認）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す（12/20 済、CPG-002 `a182e32`: status-episode の `use_timeline` を「Adopted media & output」の `#selection-timeline` に表示。編集操作は CLI のまま）。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。(1) は済（12/20、U9、CPG-001）: 実素材 `clip_snv1zrcha4o_v2_360p` で `edit-episode-uses --cut-gap use_001 355 415`（切り抜きの場面と重ならない配信 7585〜7645 秒）で 2 区間（sel_0003、540.0 秒）にし、`render-selected-output --mode uses` の出力 `renders/uses_cut_20261220/rendered_video.mp4`（SHA-256 85b43e78…6a88、recipe.json あり）を `replay-selected-output` が identical_bytes。`judge-output` は accept（clip_alignment 0.759＝前後 30 秒の余白で切った部分も一致に数えていたため 0.767 から微減、speech_density 0.972）。`push-episode` 済み。
+単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を main に実装（12/19、クラウドの生成素材で確認）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す（12/20 済、CPG-002 `a182e32`: status-episode の `use_timeline` を「Adopted media & output」の `#selection-timeline` に表示。12/22 CPG-015 で現行・履歴出力の再生と区間ごとのカット・復元を既存フォームに接続。合成場面で再起動・再出力・字幕境界を確認、独立検収待ち）。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。(1) は済（12/20、U9、CPG-001）: 実素材 `clip_snv1zrcha4o_v2_360p` で `edit-episode-uses --cut-gap use_001 355 415`（切り抜きの場面と重ならない配信 7585〜7645 秒）で 2 区間（sel_0003、540.0 秒）にし、`render-selected-output --mode uses` の出力 `renders/uses_cut_20261220/rendered_video.mp4`（SHA-256 85b43e78…6a88、recipe.json あり）を `replay-selected-output` が identical_bytes。`judge-output` は accept（clip_alignment 0.759＝前後 30 秒の余白で切った部分も一致に数えていたため 0.767 から微減、speech_density 0.972）。`push-episode` 済み。
 
 再現性（12/19、main）: `render-selected-output --mode uses` は出力の横に `recipe.json`（採用画音の SHA-256・使用区間・字幕区間）と、受領記録に環境（Python・FFmpeg）と抜き出しコマの指紋を残す。`replay-selected-output` が recipe から作り直して比べる（identical_bytes / same_picture / differs / cannot_replay）。CPG-014（12/21、cf1a641）で区間連結の SRT 焼き込みは使用フォントを記録し、変更・欠落・識別情報のない旧字幕付き recipe は理由付き cannot_replay。字幕なしは従来どおり。DirectWrite が名前しか返さない場合の同名差し替え、別の描画経路、素材再取得の差と判定記録の分散は残る。
 

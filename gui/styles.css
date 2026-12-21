@@ -694,6 +694,18 @@ h2 {
   white-space: pre-line;
 }
 
+#output-video {
+  display: block;
+  width: 100%;
+  max-height: 36vh;
+  background: #111;
+  margin-top: 6px;
+}
+
+#output-choice {
+  max-width: 100%;
+}
+
 .selection-block h4 {
   margin: 12px 0 4px;
   font-size: 13px;
