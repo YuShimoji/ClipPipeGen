@@ -39,7 +39,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 - main（P0 完了）: `origin/main`（11/10 の文書整理）、S1・S2・decision recorder・状態文書の移行、SH-10 private artifact transfer を統合ブランチ `integrate/single-baseline-20261205` で 1 本にまとめ、main へ fast-forward した。main への直接反映は本人判断（2026-12-05）で `~/.codex/policies/repository-workflow.yaml` の例外に登録済み。
 - P0 で直したこと: 状態文書を本書 1 本にした（`CURRENT_HANDOFF`・`SUPERVISOR_STATUS_REPORT`・dashboard は削除）。[docs/FEATURE_REGISTRY.md](docs/FEATURE_REGISTRY.md) の文字化け（2026-06-25 の `c18281b` 由来、117 行）を壊れる前の版から復元した。未統合ブランチの ID 重複は ED-17・ED-18 の `hold` 行として登録した。
-- S2: コード・試験は揃っている。exact review package（MP4 SHA `a959dc50…c72d00f`）は 12/12 にこの端末へ復元・検証済みで、本人の判定待ち。
+- S2: コード・試験は揃っている。exact review package（MP4 SHA `a959dc50…c72d00f`）は 12/19 の本人回答で差し戻しとなり、工程を終了。
 - 権限: rights / production / public / monetized / upload はすべて未承認。OUT-13 Candidate 005 は M6 deny の読み取り専用 archive。
 - 完成の定義（本人回答 2026-12-09、計画時の問い）: 元動画→素材→rights 記録→編集→字幕→render→サムネ→YouTube **private** upload と receipt が 1 episode で通る状態。proposed 機能は計画提示後に本人が承認した分だけ approved にして実装する。12/09 の計画はこれを D5「公開を目指す」の回答として扱ったが誤りで、D5 の本人回答は 12/12 の「制作形式の検証を続ける」。
 - 中身の到達度（2026-12-12 調査、本人所見「本当に公開を目指すことを提案するほど中身が良くなったか再調査」への答え）: 本人の編集判定が accept で、upload 候補になれる作品は 0 本。OUT-13 Candidate 005 は内部 accept 後に M6 で public・収益化とも deny、S2 v1-002 は判定未記録、ED-18 は reject、ED-14〜16 は未試行。12/09 の本番 render 受け入れは OUT-13 の 6 cut（deny 済みの中身）で、字幕・render の技術品質の確認にとどまる。投稿は fixture の dry-run だけ。第 2 周で投稿一式を中身の受理より先に作ったのは、品質の根拠ではなく完成の定義（通しで動くこと）に基づく工程順だった。
@@ -58,7 +58,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 回答済み（2026-12-19、出典: Claude Duet のメッセージ `cmsg_01WbdVeMAsMNkYAHpXETZx32BMyGHfrhjEDCv6fN59VeeA`）:
 - S2-V（`clip-s2-subaru-evidence-linked-comparison-v1-002`、MP4 `a959dc50…c72d00f`）: 差し戻しでクローズ。理由は S2 の形式がレガシー化したため（本人）。S2 の工程は閉じ、作り直さない。
 - ED-14-V（`clip-ed14-holo7dtd-day1-multicam-v1-001`、`final.mp4` `07076787…`）: 直す点あり。本人所見「スバルとおかゆの繋げ方でスバルの声がチャタリングして不自然。ぼたんのほうは自然。全くズレがない」。繋げ方は「特徴的な場面を他視点でも繰り返し見せて反応を載せる」案も挙がったが、プロジェクトの推奨で進める（本人）。推奨: 試作の直しは、場面ごとに音声の持ち主を一人に固定して映像だけ切り替える（plan の `audio` 欄で指定できる）。`judge-output --multicam-artifact <フォルダ>` で確認できる（CPG-011。合成プランの30秒交替は reject、固定は accept）。繰り返し見せる形は ED-15 の候補として残し、第1段階（一主視点）を優先する。
-- exact bytes への `record-decision` は、Drive の写しがある端末で上の SHA-256 に対して記録する（クラウドに実体が無いため未記録）。
+- 12/22（U9、CPG-019）: Drive から復元した両 MP4 の SHA-256 を各 run_manifest と照合し、S2-V は `reject`、ED-14-V は `bounded_repair` として record-decision で記録。各 Episode の `artifacts/decisions/editorial_<artifact id>.json`（Git 対象外）で verify-decision が両方 current。回答時刻は不明のため reviewed_at は回答記録 288572e の著者日時。
 
 回答済み（2026-12-12、Recordinator `01M9AJ341FCCTZ8Y638J4R3W89`）: D1=A（Thank から transfer。12/12 受領）、D4=A（削除。12/12 実施）、D5=制作形式の検証を続ける。ED-14-DL=取得する（12/12 チャット）。
 - Thank の push（12/12）で、D4 で消した `origin/codex/s2-evidence-linked-comparison-v1` が `b30aadc`（旧基準 3b2f5c7 の上の D ドライブ保存の commit、main より 114 behind）で作り直された。`codex/wiki-*` 2 本も同種の commit で更新。Thank 側の作業なので統合も削除もしていない。
