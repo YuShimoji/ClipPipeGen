@@ -193,7 +193,8 @@ def frame_snapped_range(cut: Mapping[str, Any], frame_rate: str) -> tuple[float,
 
 
 def build_filter_complex(
-    cuts: list[Mapping[str, Any]], *, ass_path: Path, fonts_dir: Path, frame_rate: str = "30/1"
+    cuts: list[Mapping[str, Any]], *, ass_path: Path, fonts_dir: Path, frame_rate: str = "30/1",
+    separate_audio: bool = False,
 ) -> str:
     filters: list[str] = []
     labels: list[str] = []
@@ -207,6 +208,8 @@ def build_filter_complex(
                 label=str(index),
             )
         )
+        if separate_audio:
+            filters[-1] = filters[-1].replace("[0:a:0]", "[1:a:0]", 1)
         labels.append(str(index))
     filters.append(render_core.concat_filter(labels))
     filters.append(
@@ -231,10 +234,11 @@ def build_encode_command(
     filter_script: Path,
     output_path: Path,
     frame_rate: str,
+    audio_path: Path | None = None,
 ) -> list[str]:
     return render_core.encode_command(
         ffmpeg_path=ffmpeg_path,
-        inputs=[source_path],
+        inputs=[source_path, audio_path] if audio_path else [source_path],
         filter_script=filter_script,
         output_path=output_path,
         settings=encode_settings(frame_rate),
@@ -277,6 +281,57 @@ def encode_settings(frame_rate: str) -> render_core.EncodeSettings:
 # --------------------------------------------------------------------------- run
 
 
+def render_selected_uses(
+    *, root: Path, render_dir: Path, media: dict[str, Any], timeline: dict[str, Any],
+    mapped: dict[str, Any], audio_from: str,
+) -> int:
+    """Translate the pinned edit once, retaining the subtitle-to-use mapping."""
+    cuts = [
+        {
+            "cut_id": row["use_id"], "duration_seconds": row["length"],
+            "source_in_seconds": row["source_start"], "source_out_seconds": row["source_end"],
+            "output_in_seconds": row["output_start"], "output_out_seconds": row["output_end"],
+        }
+        for row in timeline["uses"]
+    ]
+    items = [
+        {
+            "caption_id": f"cue_{index:06d}", "cut_id": seg["use_id"],
+            "subtitle_id": seg["subtitle_id"], "text": seg["text"],
+            "output_start_seconds": seg["output_start"], "output_end_seconds": seg["output_end"],
+        }
+        for index, seg in enumerate(mapped["segments"], 1)
+    ]
+    timeline_path = render_dir / "timeline_ir.json"
+    caption_path = render_dir / "caption_readback.json"
+    _write_json(timeline_path, {
+        "cuts": cuts, "cut_count": len(cuts), "output_duration_seconds": timeline["output_duration"],
+    })
+    _write_json(caption_path, {"items": items, "checks": mapped["checks"], "cues": mapped["cues"]})
+    video, audio = media["video"], media["audio"]
+    result = render_production(
+        source_path=root / video["path"], expected_source_sha256=video["sha256"],
+        adopted_audio=(root / audio["path"], audio["sha256"]) if audio_from == "adopted" else None,
+        timeline_path=timeline_path, caption_path=caption_path, output_dir=render_dir,
+        root=root, selected_output=True,
+    )
+    if result["validation_status"] != "passed":
+        raise ProductionRenderError(f"failed checks: {result['failed_checks']}", stage="validation")
+    # The selection contract and OUT-15 use different names for the same bytes.
+    target = render_dir / "rendered_video.mp4"
+    try:
+        target.hardlink_to(result["final_video"])
+    except OSError:
+        shutil.copyfile(result["final_video"], target)
+    _write_json(render_dir / "render_receipt.json", {
+        "status": "succeeded", "production_render_receipt": "production_render_receipt.json",
+        "production_render_receipt_sha256": _sha256(Path(result["receipt"])),
+        "audio_from": audio_from, "timeline": timeline,
+        "input": {"source_video": video, "source_audio": audio},
+    })
+    return 0
+
+
 def render_production(
     *,
     source_path: Path,
@@ -285,6 +340,8 @@ def render_production(
     output_dir: Path,
     root: Path,
     expected_source_sha256: str | None = None,
+    adopted_audio: tuple[Path, str] | None = None,
+    selected_output: bool = False,
     cut_ids: list[str] | None = None,
     subtitle_profile_path: Path | None = None,
     emoji_policy: str | None = None,
@@ -300,7 +357,11 @@ def render_production(
     started = time.monotonic()
     stage_name = "inputs"
     output = output_dir.resolve()
-    if output.exists() and not force:
+    if selected_output:
+        # Selection owns the staging directory and quarantines it on failure.
+        if force or not (output / ".render_in_progress.json").is_file() or (output / "final_video.mp4").exists():
+            raise ProductionRenderError("expected a fresh selected output", stage=stage_name)
+    elif output.exists() and not force:
         raise ProductionRenderError(
             f"output directory already exists (use --force): {output}", stage=stage_name
         )
@@ -318,15 +379,26 @@ def render_production(
     timeline = _read_json(timeline_path)
     cues = load_cues(caption_path)
     timeline, cues = select_cuts(timeline, cues, cut_ids)
-    source_probe = out12.probe_media_detail(source_path, ffprobe_path=ffprobe, runner=run)
+    if adopted_audio:
+        audio_path, audio_sha = adopted_audio
+        if _sha256(audio_path) != audio_sha:
+            raise ProductionRenderError("adopted audio sha256 differs", stage=stage_name)
+        source_probe = ffmpeg_tiny.probe_media(input_path=source_path, ffprobe_path=ffprobe, runner=run).metadata
+        audio_probe = ffmpeg_tiny.probe_media(input_path=audio_path, ffprobe_path=ffprobe, runner=run).metadata
+        if not audio_probe.get("audio_codec") or not audio_probe.get("duration_seconds"):
+            raise ProductionRenderError("invalid adopted audio", stage=stage_name)
+        _validate_timeline_against_source(timeline, audio_probe)
+    else:
+        source_probe = out12.probe_media_detail(source_path, ffprobe_path=ffprobe, runner=run)
     _validate_timeline_against_source(timeline, source_probe)
 
     profile = production_subtitles.with_emoji_policy(
         production_subtitles.load_profile(subtitle_profile_path), emoji_policy
     )
     output.parent.mkdir(parents=True, exist_ok=True)
-    stage = output.parent / f".{output.name}.staging-{uuid.uuid4().hex}"
-    stage.mkdir()
+    stage = output if selected_output else output.parent / f".{output.name}.staging-{uuid.uuid4().hex}"
+    if not selected_output:
+        stage.mkdir()
     try:
         stage_name = "subtitles"
         ass_path = stage / "production_subtitles.ass"
@@ -340,6 +412,11 @@ def render_production(
         )
         subtitle_readback["ass_path"] = "production_subtitles.ass"
         _write_json(stage / "subtitle_readback.json", subtitle_readback)
+        if selected_output:
+            expected = [cue["cue_id"] for cue in cues]
+            rendered = [item["cue_id"] for item in subtitle_readback["items"]]
+            if not expected or rendered != expected:
+                raise ProductionRenderError("selected subtitle coverage mismatch", stage=stage_name)
         if subtitle_readback["status"] != "passed":
             raise ProductionRenderError(
                 f"subtitle profile violations: {subtitle_readback['violations'][:5]}",
@@ -355,6 +432,7 @@ def render_production(
                 timeline["cuts"],
                 ass_path=ass_path,
                 fonts_dir=Path(subtitle_readback["font"]["directory"]),
+                separate_audio=adopted_audio is not None,
                 frame_rate=str(source_probe.get("frame_rate") or "30/1"),
             ),
             encoding="utf-8",
@@ -366,6 +444,7 @@ def render_production(
             source_path=source_path,
             filter_script=filter_script,
             output_path=final_video,
+            audio_path=adopted_audio[0] if adopted_audio else None,
             frame_rate=str(source_probe.get("frame_rate") or "30/1"),
         )
         result = run(command, capture_output=True, text=True, timeout=COMMAND_TIMEOUT_SECONDS)
@@ -434,12 +513,15 @@ def render_production(
             root=root,
             elapsed=time.monotonic() - started,
         )
+        if adopted_audio:
+            receipt["inputs"].update(audio_path=_display(audio_path, root), audio_sha256=audio_sha)
         _write_json(stage / "production_render_receipt.json", receipt)
-        if output.exists():
-            shutil.rmtree(output)
-        stage.rename(output)
+        if not selected_output:
+            if output.exists():
+                shutil.rmtree(output)
+            stage.rename(output)
     except Exception:
-        if stage.exists():
+        if not selected_output and stage.exists():
             failed = output.parent / f".{output.name}.failed-{uuid.uuid4().hex[:8]}"
             stage.rename(failed)
         raise

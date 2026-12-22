@@ -95,7 +95,7 @@ def run_render(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="render-selected-output",
         description=(
-            "Render a diagnostic video from the current adoption (render-tiny-proof) and bind it "
+            "Render a diagnostic or production video from the current adoption and bind it "
             "to the pinned input. Cancelled or failed renders are quarantined under "
             "renders/_interrupted and never become the current output."
         ),
@@ -106,10 +106,11 @@ def run_render(argv: list[str]) -> int:
     parser.add_argument("--burn-in-subtitles", choices=("off", "diagnostic", "srt"), default="off")
     parser.add_argument(
         "--mode",
-        choices=("auto", "tiny", "uses"),
+        choices=("auto", "tiny", "uses", "production"),
         default="auto",
         help=(
             "uses: render every use's source range back to back (subtitles mapped across cuts). "
+            "production: render all explicit uses with production_subtitle_v1 and OUT-15 encoding. "
             "tiny: the unit-1 diagnostic render from the start. auto: uses when every use has an "
             "explicit range, tiny otherwise."
         ),
@@ -119,7 +120,7 @@ def run_render(argv: list[str]) -> int:
         choices=("auto", "adopted", "video"),
         default="auto",
         help=(
-            "uses mode only. video: the source video's own audio track (full quality). adopted: the adopted "
+            "uses and production modes. video: the source video's own audio track (full quality). adopted: the adopted "
             "source audio (often a 16 kHz recognition WAV). auto: video when it has an audio track."
         ),
     )
@@ -131,6 +132,17 @@ def run_render(argv: list[str]) -> int:
     def render(pinned: dict[str, Any], output_id: str) -> int:
         explicit = all(u.get("source_range") is not None for u in pinned.get("uses") or [])
         mode = args.mode if args.mode != "auto" else ("uses" if explicit else "tiny")
+        if mode == "production":
+            try:
+                return _render_uses(pinned, output_id)
+            except (Exception, KeyboardInterrupt) as exc:
+                # Return control to render_selected_output for immediate quarantine.
+                problem = f"{type(exc).__name__}: {exc}"
+                print(problem, file=sys.stderr)
+                (base / ep_dir / "renders" / output_id / "render_receipt.json").write_text(
+                    json.dumps({"status": "failed", "problems": [problem]}), encoding="utf-8"
+                )
+                return 1
         if mode == "uses":
             return _render_uses(pinned, output_id)
         from . import render_tiny_proof
@@ -166,12 +178,21 @@ def run_render(argv: list[str]) -> int:
         pack_path = abs_ep / "edit_pack.json"
         pack = json.loads(pack_path.read_text(encoding="utf-8")) if pack_path.is_file() else {}
         subs = [x for x in pack.get("subtitles") or [] if isinstance(x, dict) and "start_seconds" in x and "end_seconds" in x]
+        if args.mode == "production" and len(subs) != len(pack.get("subtitles") or []):
+            raise ValueError("edit_pack contains subtitles without timing")
         mapped = use_timeline.map_subtitles(timeline, subs, pinned.get("excluded") or [])
         burn = "srt" if args.burn_in_subtitles in ("srt", "diagnostic") else "off"
         video_path = base / pinned["media"]["video"]["path"]
         audio_from = args.audio_from
         if audio_from == "auto":
             audio_from = "video" if use_timeline_render.video_has_audio(video_path) else "adopted"
+        if args.mode == "production":
+            from src.integrations.render import production_render
+
+            return production_render.render_selected_uses(
+                root=base, render_dir=render_dir, media=pinned["media"], timeline=timeline,
+                mapped=mapped, audio_from=audio_from,
+            )
         return use_timeline_render.render_uses(
             audio_from=audio_from,
             video_path=base / pinned["media"]["video"]["path"],
