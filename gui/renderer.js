@@ -170,7 +170,7 @@ function renderEpisodeList() {
   if (state.episodes.length === 0) {
     const empty = document.createElement("p");
     empty.className = "muted small";
-    empty.textContent = "No episodes/ directory under the workspace root yet. Run init-episode first.";
+    empty.textContent = "Episode がなくても元配信を検索できます。";
     container.append(empty);
     return;
   }
@@ -294,9 +294,16 @@ window.clipPipe.onActionOutput(({ runId, stream, chunk }) => {
   stageActionLog.scrollTop = stageActionLog.scrollHeight;
 });
 
+const streamResults = document.querySelector("#stream-results");
+const searchButton = document.querySelector("#search-streams");
 async function loadActionSpecs() {
   try {
     state.actionSpecs = await window.clipPipe.stageActionSpecs();
+    const search = state.actionSpecs.find((spec) => spec.id === "search-streams");
+    if (search) {
+      searchButton.disabled = false;
+      searchButton.onclick = () => openStageAction(search);
+    }
   } catch (_error) {
     state.actionSpecs = [];
   }
@@ -404,7 +411,7 @@ function fieldControl(field, value) {
     control.value = value || "";
   } else {
     control = document.createElement("input");
-    control.type = field.type === "number" ? "number" : "text";
+    control.type = ["number", "date"].includes(field.type) ? field.type : "text";
     if (field.type === "number") control.step = "any";
     control.spellcheck = false;
     control.value = value ?? "";
@@ -430,11 +437,14 @@ function fieldRow(field, control) {
     req.textContent = " (required)";
     label.append(req);
   }
+  control.id = `stage-field-${field.name}`;
+  label.htmlFor = control.id;
   wrap.append(label, control);
   return wrap;
 }
 
 function showActionPanel(title, reason) {
+  streamResults.replaceChildren();
   document.querySelector("#stage-action-title").textContent = title;
   document.querySelector("#stage-action-reason").textContent = reason;
   stageActionLog.hidden = true;
@@ -460,7 +470,7 @@ function openStageAction(spec, overrides = {}) {
       [...spec.fixed.map(([flag, tpl]) => `${flag} ${expandTemplate(tpl, ctx)}`), ...(spec.fixedFlags || [])].join("  ");
     stageActionForm.append(fixed);
   }
-  stageActionRun.textContent = `Run ${spec.command}`;
+  stageActionRun.textContent = spec.id === "search-streams" ? "配信を検索" : `Run ${spec.command}`;
   showActionPanel(spec.label, `${spec.reason} Network: ${spec.network}.`);
 }
 
@@ -542,9 +552,57 @@ function collectDecisionValues() {
   return collectFormValues();
 }
 
+function renderStreamResults(report) {
+  streamResults.replaceChildren();
+  function line(text, parent = streamResults) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    parent.append(p);
+  }
+  const labels = { found: "候補あり", empty: "調べた範囲に該当なし", failed: "取得失敗", partial: "一部取得失敗" };
+  line(`${labels[report.status]} · 候補 ${report.candidates.length}件 · 除外 ${report.excluded.length}件`);
+  for (const scope of report.scopes) {
+    const range = scope.status === "searched" ? `${scope.count}件（上限${scope.limit}件）` :
+      scope.status === "failed" ? "取得失敗" : "未検索";
+    line(`${scope.target} — ${range}`);
+  }
+  for (const failure of report.failures) line(failure);
+  line(`条件・結果・除外理由の保存先　${report.path}`);
+  for (const item of report.candidates) {
+    const row = document.createElement("article");
+    row.className = "selection-block";
+    line(item.title, row);
+    line(`${item.channel} · ${item.datetime.slice(0, 19).replace("T", " ")} JST · ${item.video_id}`, row);
+    line(`${item.reason}　${item.url}`, row);
+    const pick = document.createElement("button");
+    pick.type = "button";
+    pick.className = "btn-action";
+    pick.textContent = "この配信を取得フォームへ";
+    pick.onclick = () => {
+      if (activeRunId) return;
+      if (!episodeDirInput.value.trim() || /^(samples\/)|preview_manifest\.json$/i.test(episodeContext().epDir)) {
+        episodeDirInput.value = `episodes/stream_${item.video_id}`;
+      }
+      openStageAction(state.actionSpecs.find((spec) => spec.id === "fetch-source-video"));
+      stageActionForm.querySelector('[data-field="mode"]').value = "yt-dlp-video";
+      stageActionForm.querySelector('[data-field="source_url"]').value = item.url;
+    };
+    row.append(pick);
+    streamResults.append(row);
+  }
+  streamResults.scrollIntoView({ block: "start" });
+}
+
+stageActionForm.addEventListener("input", () => streamResults.replaceChildren());
+
 async function runActiveAction() {
   if (!activeAction || activeRunId) return;
+  const pendingAction = activeAction;
+  const searching = activeAction.spec?.id === "search-streams";
   const values = collectFormValues();
+  if (searching && !values.topic && !(values.start && values.end)) {
+    return showLocalError("話題または開始日・終了日を入力してください。");
+  }
   let summaryLines;
   let invoke;
   let title;
@@ -641,6 +699,7 @@ async function runActiveAction() {
   if (!ok) return;
 
   activeRunId = runId;
+  streamResults.replaceChildren();
   stageActionRun.disabled = true;
   stageActionCancel.hidden = false;
   stageActionLog.hidden = false;
@@ -648,6 +707,18 @@ async function runActiveAction() {
   stageActionLog.textContent = "";
   try {
     const result = await invoke();
+    if (searching) {
+      if (activeAction !== pendingAction) return;
+      stageActionLog.hidden = true;
+      if (JSON.stringify(values) !== JSON.stringify(collectFormValues())) {
+        return showLocalError("検索条件が変わりました。もう一度検索してください。");
+      }
+      let report;
+      try { report = JSON.parse(result.stdout); } catch { /* cancellation or process error */ }
+      if (!report?.scopes) return showLocalError(report?.error || result.error || result.stderr || "取得失敗・中断");
+      renderStreamResults(report);
+      return;
+    }
     const lines = [
       `$ ${(result.command || []).join(" ")}`,
       `exit: ${result.code === null || result.code === undefined ? "(not started)" : result.code}`,
@@ -665,7 +736,7 @@ async function runActiveAction() {
     activeRunId = null;
     stageActionRun.disabled = false;
     stageActionCancel.hidden = true;
-    await Promise.all([loadEpisodeList(), refreshStatus()]);
+    if (!searching) await Promise.all([loadEpisodeList(), refreshStatus()]);
   }
 }
 

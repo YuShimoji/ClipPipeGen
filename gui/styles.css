@@ -524,6 +524,29 @@ h2 {
   top: 0;
 }
 
+#stream-results:not(:empty) {
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 16px;
+  line-height: 1.55;
+}
+#stream-results > p:not(:first-child) {
+  color: var(--muted);
+  font-size: 13px;
+}
+#stream-results article {
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--surface-2);
+  border-radius: 6px;
+}
+#stream-results p:first-child {
+  font-weight: 600;
+}
+#stream-results button {
+  margin-top: 8px;
+}
+
 .episode-list {
   display: grid;
   gap: 4px;

@@ -37,6 +37,21 @@ const STAGE_ACTIONS = [
     fields: [],
   },
   {
+    id: "search-streams",
+    stage: "discovery",
+    label: "元配信を探す",
+    command: "search-streams",
+    network: "YouTube 公開メタデータのみ",
+    reason: "出演者と、話題または期間を指定します。検索上位10件と、配信者名が一致した最初のチャンネルの配信一覧10件まで。結果は episodes/_search に保存します。",
+    fixed: [],
+    fields: [
+      { name: "performer", flag: "--performer", type: "text", label: "出演者（配信者名または題名の一部）", required: true },
+      { name: "topic", flag: "--topic", type: "text", label: "話題（題名の一部）" },
+      { name: "start", flag: "--start", type: "date", label: "開始日（日本時間）" },
+      { name: "end", flag: "--end", type: "date", label: "終了日（当日を含む）" },
+    ],
+  },
+  {
     id: "fetch-source-video",
     stage: "source_media",
     label: "Fetch source video",
