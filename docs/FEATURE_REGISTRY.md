@@ -73,6 +73,7 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 |---|---|---|---|
 | ED-05b | text_measure bridge migration | proposed | NLMYTGen 側で `measure-text` standalone CLI が採用された段階で ClipPipeGen 側の `text_measure.py` を bridge に縮約する。詳細: `docs/proposals/0002` |
 | ED-21 | 本番字幕スタイル profile v1 | in_progress | 追跡 JSON 1 件（family・期待 font sha256・サイズ/縁/影の比率・位置・最大行数・safe-area）を ASS writer が読む。テキスト正規化（絵文字・「、 」の空白）。libass readback で期待 family 以外なら render 失敗。絵文字の扱いと見た目確認は本人。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `b6ebf5d`）、残: 本人の見た目確認と受け入れ記録 |
+| ED-22 | 一場面の編集案（作成・一括適用・判定） | approved | 文字起こしから発端・反応・返し・余韻の区間と除外理由を持つ編集案を作り、一つの選択版として適用し、`judge-output` の `edit_verdict` で測る。受入: 実素材3本で旧新の出力と判定が残り、作品固有の時刻・台詞をコードに持たない。設計: [GUI_MVP_SCOPE](GUI_MVP_SCOPE.md) の単位3b。根拠: 本人の計画承認 2026-12-23 |
 
 ### Thumbnail
 
@@ -97,6 +98,7 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 | INT-02i | `fetch-source-subtitles`（yt-dlp の更新を含む） | done | yt-dlp -J で手動/自動字幕を判定し json3 を `materials/<id>/` へ取得、receipt・sidecar・ledger kind=subtitle_track。`import-subtitle-track` が台帳から caption_kind を読む。JP pilot（手動）と配信アーカイブ（自動）で取得→取込→validate OK→字幕案>0・重なり 0。yt-dlp 2026.03.17 は長尺アーカイブで 403 のため更新を含む。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `d87d86d`）。実測（12/09、yt-dlp 2026.12.06）: 長尺アーカイブの 403 解消、1h45m 音声全編 30 秒・1080p60 映像 2 分区間 83 秒 |
 | INT-04 | bg_removal API 呼び出し | done | INT-03 の能動版。provider / 入出力 / receipt を integration として実装。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `4fa6a1a`・`2dce9db`）。実測（12/09、rembg 2.0.90＋isnet-anime）: 1080p フレーム 77 秒 |
 | INT-05 | whisper.cpp STT adapter | in_progress | Vosk 以外の STT engine 接続。`src/integrations/stt/` に adapter。根拠: 本人回答 2026-12-09。実装済み（commit `7373402`・`2dce9db`・`0bf53e1`）。実測（12/09、b5907＋large-v3-turbo-q5_0＋Silero VAD）: JP pilot の CER 0.483（Vosk 0.762、目標 0.25 未達。正解の手動字幕が逐語でないため測り方を本人判断）、長尺 52 分で 1453 segment。残: CER の測り方の決定、render 系 REAL_TRANSCRIPT_SOURCES への追加（subtitle-render） |
+| INT-06 | 条件からの配信検索 | approved | 出演者＋期間または話題から元配信の候補を探し、一致理由・検索範囲・該当なし・失敗を分けて返す。メタデータだけを取り、動画は取得しない。受入: GUI から候補を選んで取得へ進める。根拠: 本人の計画承認 2026-12-23（[GUI_MVP_SCOPE](GUI_MVP_SCOPE.md) の単位2の不足分） |
 
 ### Output / Render
 
@@ -293,3 +295,4 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 - 2026-12-09: 本人が proposed を承認（本人回答 2026-12-09）。`approved`: CR-02・CR-03・MS-01b・ED-09b・ED-19・ED-20・ED-21・PB-01〜04・INT-01・INT-02i・INT-02j・INT-03・INT-04・INT-05・EWS-06・OUT-15・OUT-16・SH-02・SH-03d・SH-07b・SH-11・SH-12・SH-13。`in_progress`: TH-02。`proposed` のまま: OUT-03（完成条件外）・OUT-04・OUT-05・ED-14〜16・ED-05b
 - 2026-12-09: 第 2 周の実装が main da6ea64 に入った。`done`: SH-11・SH-02・SH-07b・ED-19・ED-20・EWS-06・INT-03・INT-02j・MS-01b・ED-09b・SH-12。`in_progress`（本人の実運用確認が残る）: PB-01〜04・INT-01・CR-03・INT-02i・INT-05・INT-04・ED-21・OUT-15・OUT-16・SH-03d・TH-02。`in_progress`（実装一部）: SH-13（overlay 旧 profile 分岐が残る）
 - 2026-12-12: `ED-14` を `proposed` → `approved`。根拠: 本人回答 2026-12-12（D5=制作形式の検証、チャットで「承認して着手」）
+- 2026-12-23: `ED-22`・`INT-06` を `approved` で起票。根拠: 本人の計画承認 2026-12-23（最終目標から逆算した工程。カードは `board/cards/`）
