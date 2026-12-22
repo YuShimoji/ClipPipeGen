@@ -370,3 +370,112 @@ def test_edit_cli_accepts_single_value_flags_used_by_the_gui(base: Path, capsys)
     capsys.readouterr()
     with pytest.raises(SystemExit):
         run_edit_uses(["--op", "cut-gap", "--use-id", "use_001", *common])
+
+
+def _plan(version):
+    return {
+        "schema_version": "clippipegen.edit_plan.v1",
+        "base_version_id": version["version_id"],
+        "media_sha256": {k: v["sha256"] for k, v in version["media"].items()},
+        "event": "test exchange", "made_by": "test", "rule_version": "1",
+        "segments": [
+            {"role": role, "source_range": [i, i + 0.5], "subtitle_ids": [str(i)], "reason": role}
+            for i, role in enumerate(("setup", "reaction", "reply"))
+        ],
+        "excluded": [{"source_range": [0.5, 1], "reason": "aside", "subtitle_ids": []}],
+        "missing_roles": ["afterglow"],
+    }
+
+
+@pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs FFmpeg")
+def test_apply_plan_cli_and_reselect(tmp_path: Path, capsys):
+    from src.cli.episode_selection import run_edit_uses
+
+    for role, source, name in (("video", "color=s=160x90:d=4", "v.mp4"), ("audio", "sine=d=3", "a.wav")):
+        path = tmp_path / name
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, str(path)], check=True)
+        _register(tmp_path, role, "source_" + role, path.read_bytes())
+    original = _adopt(tmp_path, "video", "audio")["version"]
+    selection = tmp_path / EP / "episode_selection.json"
+    before = selection.read_bytes()
+    plan = _plan(original)
+    path = tmp_path / EP / "edit_plans" / "test.json"
+    path.parent.mkdir()
+    args = ["--episode-dir", EP, "--base-dir", str(tmp_path), "--edited-by", "test",
+            "--apply-plan", str(path.relative_to(tmp_path))]
+    plan["segments"][-1]["source_range"][1] = 3.5  # fits the video but exceeds audio
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    assert run_edit_uses(args) == 2
+    assert json.loads(capsys.readouterr().out)["code"] == "bad_range"
+    path.write_text(json.dumps(_plan(original)), encoding="utf-8")
+    assert run_edit_uses([*args, "--dry-run"]) == 0
+    preview = json.loads(capsys.readouterr().out)
+    assert not preview["written"] and selection.read_bytes() == before
+    assert run_edit_uses(args) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["timeline"] == preview["timeline"]
+    assert result["timeline"]["output_duration"] == 1.5
+    first, applied = json.loads(selection.read_bytes())["versions"]
+    assert first == original and applied["parent"] == first["version_id"]
+    assert applied["excluded"][0]["reason"] == "aside"
+    assert len(applied["uses"]) == 3
+    opts = dict(episode_dir=EP, base_dir=tmp_path, selected_by="test")
+    back = reselect_version(**opts, version_id=first["version_id"])["version"]
+    assert back["uses"] == original["uses"] and not back["excluded"]
+    again = reselect_version(**opts, version_id=applied["version_id"])["version"]
+    assert again["uses"] == applied["uses"] and again["uses"][1]["split_from"] == again["uses"][0]["use_id"]
+    reverse = again
+    for gap in reversed(again["excluded"]):
+        uses, gaps, _ = ut.apply_edit(reverse, {"op": "restore_gap", "gap_id": gap["gap_id"]})
+        reverse = {"uses": uses, "excluded": gaps}
+    assert not gaps and [u["source_range"] for u in uses] == [[0, 2.5]]
+    for gap in again["excluded"]:
+        restored = _edit(tmp_path, op="restore_gap", gap_id=gap["gap_id"])["version"]
+    assert not restored["excluded"] and [u["source_range"] for u in restored["uses"]] == [[0, 2.5]]
+    new = _edit(tmp_path, op="cut_gap", use_id=restored["uses"][0]["use_id"], start=1, end=2)["version"]
+    assert new["uses"][1]["use_id"] == "use_005" and new["excluded"][0]["gap_id"] == "gap_003"
+
+
+def test_invalid_plan_never_changes_selection(base: Path):
+    _adopt(base, "vid_a", "aud_a")
+    parent = _edit(base, op="set_range", use_id="use_001", start=0, end=3)["version"]
+    selection = base / EP / "episode_selection.json"
+    before = selection.read_bytes()
+
+    def rejected(plan, code):
+        with pytest.raises(SelectionError) as exc:
+            revise_uses(episode_dir=EP, base_dir=base, edited_by="test", probe_duration=lambda _: 10,
+                        edit={"op": "apply_plan", "plan": plan})
+        assert exc.value.code == code
+        assert selection.read_bytes() == before
+
+    for pair in ([2, 4], [1.4, 2.5], [0, 0.25], [2.5, 2], [2, 2], [2, float("nan")], [-1, 0]):
+        plan = _plan(parent)
+        plan["segments"][-1]["source_range"] = pair
+        rejected(plan, "bad_range")
+    rejected({**_plan(parent), "base_version_id": "sel_0001"}, "stale_plan")
+    rejected({**_plan(parent), "schema_version": "other"}, "schema")
+    for role in ("video", "audio"):
+        plan = _plan(parent)
+        plan["media_sha256"][role] = "0" * 64
+        rejected(plan, "media_changed")
+    media = base / parent["media"]["audio"]["path"]
+    media.write_bytes(b"x" * media.stat().st_size)
+    rejected(_plan(parent), "media_changed")
+
+
+def test_plan_does_not_overwrite_edit_during_probe(base: Path):
+    plan = _plan(_adopt(base, "vid_a", "aud_a")["version"])
+    selection = base / EP / "episode_selection.json"
+    saved = []
+
+    def probe(_):
+        if not saved:
+            _edit(base, op="set_range", use_id="use_001", start=0, end=3)
+            saved.append(selection.read_bytes())
+        return 10
+
+    with pytest.raises(SelectionError) as exc:
+        revise_uses(episode_dir=EP, base_dir=base, edited_by="test", probe_duration=probe,
+                    edit={"op": "apply_plan", "plan": plan})
+    assert exc.value.code == "stale_plan" and selection.read_bytes() == saved[0]

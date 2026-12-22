@@ -91,10 +91,66 @@ def output_to_source(timeline: dict[str, Any], output_time: float) -> dict[str, 
 # ---------- edits ----------
 
 
+def _plan_ranges(items: Any, lower: float, upper: float) -> list[tuple[float, float]]:
+    if not isinstance(items, list):
+        raise TimelineError("bad_plan", "segments and excluded must be arrays")
+    ranges = []
+    for item in items:
+        pair = item.get("source_range") if isinstance(item, dict) else None
+        if not isinstance(pair, list) or len(pair) != 2 or not all(
+            type(t) in (int, float) and lower <= t <= upper for t in pair
+        ):
+            raise TimelineError("bad_range", f"expected two source seconds within {lower}..{upper}: {pair}")
+        start, end = pair
+        if end - start <= EPS or (ranges and start < ranges[-1][1]):
+            raise TimelineError("bad_range", f"empty, reversed or overlapping source range: {pair}")
+        ranges.append((start, end))
+    return ranges
+
+
+def _apply_plan(version: dict[str, Any], plan: dict[str, Any], duration: float):
+    """Replace the selection within its source envelope, keeping each interior gap reversible."""
+    bounds = [u["source_range"] for u in version["uses"] if u.get("source_range")]
+    lower = min((r[0] for r in bounds), default=0)
+    upper = min(duration, max((r[1] for r in bounds), default=duration))
+    ranges = _plan_ranges(plan.get("segments"), lower, upper)
+    if not ranges:
+        raise TimelineError("bad_plan", "need at least one segment")
+    excluded = plan.get("excluded", [])
+    omitted = _plan_ranges(excluded, lower, upper)
+    for a, b in omitted:
+        if any(a < end and start < b for start, end in ranges):
+            raise TimelineError("bad_range", "excluded interval overlaps a selected segment")
+
+    uses, gaps = [], []
+    state = {
+        "uses": uses, "excluded": gaps,
+        "issued_use_ids": version.get("issued_use_ids") or [u["use_id"] for u in version["uses"]],
+        "issued_gap_ids": version.get("issued_gap_ids") or [g["gap_id"] for g in version.get("excluded", [])],
+    }
+    for segment, (start, end) in zip(plan["segments"], ranges):
+        if segment.get("role") not in ("setup", "reaction", "reply", "afterglow"):
+            raise TimelineError("bad_plan", "unknown segment role")
+        use_id = _next_use_id(state)
+        use = {"use_id": use_id, "roles": ["video", "audio"], "source_range": [start, end]}
+        if uses:
+            left = uses[-1]
+            previous = left["source_range"][1]
+            use["split_from"] = left["use_id"]
+            if previous < start:
+                reasons = [str(item["reason"]) for item, (a, b) in zip(excluded, omitted)
+                           if previous <= a and b <= start and item.get("reason")]
+                gaps.append({"gap_id": _next_gap_id(state), "source_range": [previous, start],
+                             "between": [left["use_id"], use_id], "reason": " / ".join(reasons)})
+        uses.append(use)
+    return uses, gaps
+
+
 def apply_edit(version: dict[str, Any], edit: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     """Return ``(uses, excluded, change)`` after one edit; ``version`` is not modified.
 
     Edits (``op``):
+    - ``apply_plan``: validated plan identity and measured media duration.
     - ``set_range``: ``use_id``, ``start``, ``end`` — trim or extend the head / tail.
     - ``cut_gap``: ``use_id``, ``start``, ``end`` — drop an interior gap; the use is
       split and the part after the gap gets a new stable use id.
@@ -104,7 +160,10 @@ def apply_edit(version: dict[str, Any], edit: dict[str, Any]) -> tuple[list[dict
     excluded = [dict(g) for g in copy.deepcopy(version.get("excluded") or [])]
     op = edit.get("op")
     reason = str(edit.get("reason") or "")
-    if op == "set_range":
+    if op == "apply_plan":
+        uses, excluded = _apply_plan(version, edit["plan"], edit["duration"])
+        change = {"op": op, "plan": edit["plan"], "reason": reason}
+    elif op == "set_range":
         use = _find_use(uses, edit.get("use_id"))
         start, end = float(edit["start"]), float(edit["end"])
         if start < 0 or end - start <= EPS:
@@ -147,6 +206,13 @@ def apply_edit(version: dict[str, Any], edit: dict[str, Any]) -> tuple[list[dict
         left["source_range"] = [left["source_range"][0], right["source_range"][1]]
         uses.remove(right)
         excluded.remove(gap)
+        # The next gap and split now follow the survivor of the merge.
+        for other in excluded:
+            if other["between"][0] == right_id:
+                other["between"][0] = left_id
+        for use in uses:
+            if use.get("split_from") == right_id:
+                use["split_from"] = left_id
         change = {"op": op, "gap_id": gap["gap_id"], "merged_into": left_id, "removed_use_id": right_id, "reason": reason}
     else:
         raise TimelineError("unknown_op", f"unknown edit op: {op!r}")

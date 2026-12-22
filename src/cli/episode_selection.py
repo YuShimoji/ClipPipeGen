@@ -221,6 +221,7 @@ def run_edit_uses(argv: list[str]) -> int:
     )
     parser.add_argument("--episode-dir", required=True)
     group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--apply-plan", metavar="JSON", help="clippipegen.edit_plan.v1 file relative to --base-dir (media_sha256 contains video and audio)")
     group.add_argument("--set-range", nargs=3, metavar=("USE_ID", "START", "END"))
     group.add_argument("--cut-gap", nargs=3, metavar=("USE_ID", "START", "END"))
     group.add_argument("--restore-gap", metavar="GAP_ID")
@@ -243,8 +244,18 @@ def run_edit_uses(argv: list[str]) -> int:
             parser.error(f"--op {args.op} needs --use-id, --start and --end")
         triple = [args.use_id, args.start, args.end]
         args.set_range, args.cut_gap = (triple, None) if args.op == "set-range" else (None, triple)
-    if args.restore_gap:
-        edit: dict[str, Any] = {"op": "restore_gap", "gap_id": args.restore_gap}
+    probe = None
+    if args.apply_plan is not None:
+        from src.integrations.render.still_frame import probe_duration
+
+        probe = probe_duration
+        try:
+            plan = json.loads((Path(args.base_dir) / args.apply_plan).read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            return _fail("edit-episode-uses", SelectionError("bad_plan", str(exc)))
+        edit: dict[str, Any] = {"op": "apply_plan", "plan": plan}
+    elif args.restore_gap:
+        edit = {"op": "restore_gap", "gap_id": args.restore_gap}
     else:
         op, (use_id, start, end) = ("set_range", args.set_range) if args.set_range else ("cut_gap", args.cut_gap)
         try:
@@ -257,6 +268,7 @@ def run_edit_uses(argv: list[str]) -> int:
             base_dir=args.base_dir,
             edit=edit,
             edited_by=args.edited_by,
+            probe_duration=probe,
             reason=args.reason,
             dry_run=args.dry_run,
         )

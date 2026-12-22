@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -177,6 +178,8 @@ def _make_version(
     uses = []
     for use in (template or {}).get("uses") or [{"use_id": DEFAULT_USE_ID, "source_range": None}]:
         item = {"use_id": use["use_id"], "roles": ["video", "audio"], "source_range": use.get("source_range")}
+        if "split_from" in use:
+            item["split_from"] = use["split_from"]
         # A use with an explicit range must be re-checked when its media changed;
         # the whole-range use resolves to the new media by definition.
         if branched_from is None and changed and item["source_range"] is not None:
@@ -207,10 +210,11 @@ def revise_uses(
     base_dir: str | Path,
     edit: dict[str, Any],
     edited_by: str,
+    probe_duration: Callable[[Path], float | None] | None = None,
     reason: str = "",
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Apply one interval edit (set range / cut gap / restore gap) as a new current version.
+    """Apply one interval edit (set range / cut gap / restore gap / apply plan) as a new current version.
 
     The adopted media stay the same; only the uses change, so the input
     fingerprint changes and the old output leaves "current" (it stays in
@@ -224,6 +228,32 @@ def revise_uses(
     parent = current_version(doc)
     if parent is None:
         raise SelectionError("no_selection", "adopt a source video and audio before editing uses")
+    if edit.get("op") == "apply_plan":
+        plan = edit.get("plan")
+        if not isinstance(plan, dict) or plan.get("schema_version") != "clippipegen.edit_plan.v1":
+            raise SelectionError("schema", "expected clippipegen.edit_plan.v1")
+        if plan.get("base_version_id") != parent["version_id"]:
+            raise SelectionError("stale_plan", "plan base_version_id is not current")
+        expected = {role: parent["media"][role]["sha256"] for role, _ in ROLES}
+        if plan.get("media_sha256") != expected:
+            raise SelectionError("media_changed", "plan media_sha256 must match the selected video and audio")
+        lengths = []
+        for role, _ in ROLES:
+            item = parent["media"][role]
+            path = _resolve(item["path"], base)
+            if _verify_file(path, item, deep=True)["state"] != "verified":
+                raise SelectionError("media_changed", f"selected {role} is missing or modified")
+            try:
+                length = probe_duration(path) if probe_duration else None
+            except OSError as exc:
+                raise SelectionError("range_unknown", str(exc)) from None
+            if length is None or not math.isfinite(length) or length <= 0:
+                raise SelectionError("range_unknown", f"cannot determine {role} duration")
+            lengths.append(length)
+        # Hashing long sources can take time. Never overwrite an intervening selection.
+        if load_selection(ep_dir) != doc:
+            raise SelectionError("stale_plan", "selection changed while verifying the plan")
+        edit = {**edit, "duration": min(lengths)}
     work = dict(parent)
     work["issued_use_ids"] = sorted({u["use_id"] for v in doc["versions"] for u in v.get("uses") or []})
     work["issued_gap_ids"] = sorted({g["gap_id"] for v in doc["versions"] for g in v.get("excluded") or []})
