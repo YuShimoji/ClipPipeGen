@@ -3,9 +3,9 @@ id: continuation
 title: Continuation - ClipPipeGen
 type: resume_surface
 status: active
-last_touched: 2026-12-22
-current_slice: episode_revision_plan
-phase: stage_one_unit4_merged
+last_touched: 2026-12-23
+current_slice: final_goal_board_plan
+phase: editing_core_and_publish_preflight
 active_branch: main
 active_artifact: none
 human_review_pending: false
@@ -13,12 +13,12 @@ rights_approval: not_granted
 production_acceptance: false
 public_use: false
 upload_attempted: false
-next_action: snv1zrcha4o_v2_judged_accept_choose_next_slice
+next_action: take_cards_from_board_starting_with_CPG-018_020_024_026_028_031_033
 ---
 
 # CONTINUATION — ClipPipeGen
 
-最終確認 2026-12-15。[第1段階の計画Task](recordinator://task/c0d1d0af-cdcb-57ec-95b7-e18f65059812)で[本人決定の開発順](recordinator://task/aa5f218d-63ff-5bdf-bb4f-73325fc9bd34)を反映し、単位1（採用素材と出力版の識別）を実装・通常GUIで確認。冒頭の成果物・承認欄は引き続きS2を指す。
+最終確認 2026-12-23。最終目標から逆算した残りの工程を、かんばんのカード（[board/README.md](board/README.md)）へ登録した。着手する人は「最終目標までの工程」を見てから `board next` で1枚取る。冒頭の承認欄は変わらず、すべて未承認。
 
 ## 進め方の決まり（本人 2026-12-19）
 
@@ -37,15 +37,13 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 ## 現在地
 
-- main（P0 完了）: `origin/main`（11/10 の文書整理）、S1・S2・decision recorder・状態文書の移行、SH-10 private artifact transfer を統合ブランチ `integrate/single-baseline-20261205` で 1 本にまとめ、main へ fast-forward した。main への直接反映は本人判断（2026-12-05）で `~/.codex/policies/repository-workflow.yaml` の例外に登録済み。
-- P0 で直したこと: 状態文書を本書 1 本にした（`CURRENT_HANDOFF`・`SUPERVISOR_STATUS_REPORT`・dashboard は削除）。[docs/FEATURE_REGISTRY.md](docs/FEATURE_REGISTRY.md) の文字化け（2026-06-25 の `c18281b` 由来、117 行）を壊れる前の版から復元した。未統合ブランチの ID 重複は ED-17・ED-18 の `hold` 行として登録した。
+- main（P0 完了）: `origin/main`（11/10 の文書整理）、S1・S2・decision recorder・状態文書の移行、SH-10 private artifact transfer を統合ブランチ `integrate/single-baseline-20261205` で 1 本にまとめ、main へ fast-forward した。main への直接反映は本人判断（2026-12-05）で `~/.codex/policies/repository-workflow.yaml` の例外に登録済み。 P0 で直したこと: 状態文書を本書 1 本にした（`CURRENT_HANDOFF`・`SUPERVISOR_STATUS_REPORT`・dashboard は削除）。[docs/FEATURE_REGISTRY.md](docs/FEATURE_REGISTRY.md) の文字化け（2026-06-25 の `c18281b` 由来、117 行）を壊れる前の版から復元した。未統合ブランチの ID 重複は ED-17・ED-18 の `hold` 行として登録した。
 - S2: コード・試験は揃っている。exact review package（MP4 SHA `a959dc50…c72d00f`）は 12/19 の本人回答で差し戻しとなり、工程を終了。
 - 権限: rights / production / public / monetized / upload はすべて未承認。OUT-13 Candidate 005 は M6 deny の読み取り専用 archive。
 - 完成の定義（本人回答 2026-12-09、計画時の問い）: 元動画→素材→rights 記録→編集→字幕→render→サムネ→YouTube **private** upload と receipt が 1 episode で通る状態。proposed 機能は計画提示後に本人が承認した分だけ approved にして実装する。12/09 の計画はこれを D5「公開を目指す」の回答として扱ったが誤りで、D5 の本人回答は 12/12 の「制作形式の検証を続ける」。
 - 中身の到達度（2026-12-12 調査、本人所見「本当に公開を目指すことを提案するほど中身が良くなったか再調査」への答え）: 本人の編集判定が accept で、upload 候補になれる作品は 0 本。OUT-13 Candidate 005 は内部 accept 後に M6 で public・収益化とも deny、ED-18 は reject、ED-14〜16 は当時未試行。調査後の 12/19 に S2 v1-002 は reject、ED-14 v1-001 は bounded_repair。12/09 の本番 render 受け入れは OUT-13 の 6 cut（deny 済みの中身）で、字幕・render の技術品質の確認にとどまる。投稿は fixture の dry-run だけ。第 2 周で投稿一式を中身の受理より先に作ったのは、品質の根拠ではなく完成の定義（通しで動くこと）に基づく工程順だった。
-- 完成に必要な 11 系統の並行作業（2026-12-09〜10、7 系統）は main へ統合して終了。作業用の worktree とブランチは 12/15 に片付け、以後は main で作業する。Recordinator 親 Task `f33a4df6-15e6-592e-bfec-789691aab0f6`。
-- 第 1 周（12/09）: 7 系統の評価と既存機能の修正 13 commit を main `d14a661` に統合（全件 695 passed、PYTHONUTF8=1）。本人が proposed を一括承認（投稿一式 PB-01〜04・INT-01、判定記録の統合 SH-11＋kind=editorial ED-19／production_render OUT-16／rights_acceptance CR-02、本番字幕 ED-21・本番 render OUT-15、episode_pack SH-02・GUI 工程導線 SH-03d、字幕取得 INT-02i・背景切り抜き INT-03/04・whisper.cpp INT-05・EWS-06、render 共通化 SH-12・縮減 SH-13、TH-02 採用、台帳整理、任意補助 ED-20・CR-03・ED-09b・SH-07b・INT-02j・MS-01b）。OUT-03・OUT-04・OUT-05・ED-14〜16 は proposed のまま。台帳への反映と整理は platform-health に一時委任。ブランチの main 取り込みは本人の委任で調整役が検証後に行う。
-- 第 2 周（12/09）: 承認分の実装を main `da6ea64` に統合（PYTHONUTF8=1 で全件 867 passed。既定の cp932 では `test_text_measure` 1 件が落ちる既知の環境依存で platform-health が修正中）。入ったもの: SH-11 共通 recorder（`record-decision`/`verify-decision`）、PB-01〜04・INT-01・CR-03（stdlib で private upload まで、dry-run 確認済み）、ED-21・OUT-15・OUT-16・SH-12・SH-13（本番字幕 profile と production render、OUT-13 全 6 cut を本番 profile で render し validation passed）、ED-19・ED-20、SH-02・SH-03d・SH-07b（GUI のボタンだけで episode 作成から判定記録・episode_pack まで 12 手順を確認）、INT-02i・INT-05・EWS-06・INT-03/04・INT-02j・MS-01b・ED-09b（ダウンロードを要する実測は未実施）。台帳は FEATURE_HISTORY.md へ完了行を移し 22KB。
+- 12/09〜10 の並行作業（第1周・第2周）は main へ統合して終了。判定記録・投稿一式（dry-run まで）・本番字幕と本番 render・episode_pack・字幕取得・whisper.cpp・背景切り抜きの部品が入った。以後は main で作業する。機能ごとの状態は [FEATURE_REGISTRY](docs/FEATURE_REGISTRY.md) と FEATURE_HISTORY。
+- 実素材での到達度（12/23 に実物で確認）: 4配信で取得・文字起こし・字幕・全編出力・自動判定まで通った。ただし出力は約10分の連続切り出しで、カット候補も採用も0件。権利の記録は配信の URL・題名・チャンネルが空、サムネと投稿の下書きは未作成、採用版の区間描画は仕上げ用の書き出しとつながっていない。
 
 端末をまたぐ制作（12/19、main）: 共有フォルダは本人決定で Drive の `マイドライブ/video-generation/ClipPipeGen/shared`（S2・ED-14 のフォルダと同じ階層。別の場所の同名フォルダと取り違えない）。`push-episode`・`pull-episode` で Episode を Drive の共有フォルダ経由で受け渡す。手順は README の「端末をまたいで Episode を続ける」。Planner007 だけにある Episode（ED-14 の元素材など）は、Planner007 で一度 push すると J 端末・U9 で pull できる。
 
@@ -65,50 +63,64 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 
 ## 次の一手
 
-端末 Thank の準備と単位2の現在地（12/20、新しい clone の main）: 準備は Python 3.12.14（codex-runtime。README の 3.11 ではない）の venv、`npm ci`、けいふぉんと（SHA-256 一致）、ffmpeg 8.0.1 まで済み。`pytest -q` は 959 passed・2 failed（`test_subtitle_render_golden.py::test_overlay_proof_outputs_are_unchanged[ed10w_review_pack-*]` の golden SHA 不一致。Python 3.12 か Pillow の描画差と推定、3.11 での再確認は未）。`npm run smoke`・`smoke:electron` OK、`npm start` で ClipPipeGen の窓が出ることを確認。未了: yt-dlp が 2026.10.26 で要件 2026.12.06 に届かず（本人が普通の PowerShell で更新）、whisper.cpp・silero のモデルもこの端末には無い。単位2: `trace-clip-source`（取得なしの確認）で試しの切り抜き SNv1zRChA4o の元配信候補を2本得た（スバル Kfu13pGNAms 約3.6h、ぼたん nc8F_PXNtqw 約3.6h、いずれも説明欄に時刻が無く区間が自動で決まらない）。元配信はスバル配信 Kfu13pGNAms に決定（本人 12/20）。区間は未定（切り抜きの説明欄に元配信の時刻なし、チャプターは切り抜き内の時刻）で、元配信 3.6h から場面を探す手段が要る。取得は区間が決まり yt-dlp 更新と whisper.cpp・silero モデルが揃うまで未実施。単位2の本体（条件探索から実素材選定）は未着手。
+### 最終目標までの工程（2026-12-23 本人承認）
 
-試しの一本の通し（12/20、端末 Thank）: 元配信スバル Kfu13pGNAms、`make-episode` 相当の通しが state=done（episode clip_snv1zrcha4o、全13工程 exit 0、whisper 資産は自動取得）。区間は 0:25:00-0:36:00、決め方は method=most_replayed（切り抜き音声の audio_match は found=false で、配信の「最も再生された場面」へ退いた。切り抜きの場面と一致する保証はない）。出力 episodes/clip_snv1zrcha4o/renders/full_20261219T164913Z/rendered_video.mp4（SHA-256 b20fe2ae…4994）。試写ページ entry_001（仮題「【試作】7DTDハード 賑やかな3人チームの戦闘」）を共有フォルダ shared/reviews/clip_snv1zrcha4o/entry_001 に書き出し済み。本人の採否は未。
+部品はほぼ揃っている。足りないのは「編集の中身」と「出力より後ろを実素材でつなぐこと」。進み具合の正本は `board/cards/` の各カードで、この表は流れだけを示す。
 
-本人の方針（12/20）: まず速度重視で他端末と共有する。この通しの編集手法（最多再生による区間決定と一区間の切り出し）は大きくデグレしており採用しない。共有は済み（push-episode 21 file、試写ページ entry_001 も共有フォルダ）で、他端末は pull-episode で受け取れる。
+| 流れ | カード（矢印は依存） | 終わると言えること |
+|---|---|---|
+| A 編集の中身（最優先） | CPG-018 構成を測る → 022 編集の判定。020 一括適用 → 021 編集案。021＋022 → 023 実素材3本 → 016 1本を選ぶ | 発端・反応・返し・余韻に絞った一本がある |
+| B 出力から投稿の直前まで | 024 配信情報 → 025 権利の事実。026 仕上げの出力 → 027 投稿の下書き。028 U9 の画質。016＋025＋027 → 029 事前確認 | 残りが本人の一歩だけになる |
+| C 作り直せる通常GUI | 020 → 030 前後の取り直し。031 配信探し。021＋027＋030＋031 → 032 受入 | 第1段階を画面だけで通せる |
+| D 成功定義 v1 のサムネ | 033 YMM4 の雛形 → 034 差し込み | 人物と文字の差し替えが実物で通る |
 
-別の編集方法の一本（12/20、端末 U9）: Thank の素材を `pull-episode` で受け、同じ 11 分から文字起こしの筋（発端=洞窟で死亡、反応=全ロスで帰還・ガソリン奴隷を志願、返し=ワンパンの説明、余韻=手厚い支援・採掘へ・「1日外出券」「班長かよ」）で 6 区間を選び、間を `edit-episode-uses --op cut-gap` で切った（版 sel_0008、出力 `renders/beats_20261220/rendered_video.mp4`、326.9 秒、SHA-256 58b23bc2…eaf5e、字幕は前版と同じ diagnostic 焼込み）。試写ページ entry_002 を共有フォルダ `shared/reviews/clip_snv1zrcha4o/entry_002` に書き出し、判定依頼 rq_002（仮の判定 accept）を Drive の写しに結び、`push-episode` 済み。本人の採否は未。区間の出所は前版と同じ最多再生の 11 分で、切り抜きの場面と一致する保証はない。U9 では YouTube の動画・音声の取得が全形式で HTTP 403（yt-dlp 2026.12.06 と 2026.12.18 版で同じ）で、切り抜き音声の照合（audio_match）を試せていない。U9 の準備: Python 3.11.0 の venv、`pytest -q` 972 passed、`npm run smoke`・`smoke:electron` OK、`npm start` で窓を確認。
+- 依存なしで着手できる: 018・020・024・026・028・031・033。CPG-003（Python 3.12 の試験）は端末 Thank が要る。
+- 016 だけは Claude 向けで、自動では起動しない。023 が終わったら Claude のセッションを開く。
+- 編集案の設計: [GUI_MVP_SCOPE の「単位3bの設計」](docs/GUI_MVP_SCOPE.md)（ED-22）。配信探しは INT-06。
+- 見直す条件: 023 で3本とも編集の判定を通らなければ、029 へ進めず 018 の測定と 021 の規則を直す（基準は緩めない）。028 で高い画質が取れなければ、共有済みの1080p（`clip_snv1zrcha4o_v2`）を使う。
+- 等速・音ありの通し視聴は担当が行えないため、カードの完了条件から外した（016・018）。本人か試写者の所見が届いたら覆りとして扱う。それまで聴感は未確認と書く。
 
-区間の決め直し（12/20、U9）: U9 は動画・音声が 403 でも字幕（JSON3）は取れるため、`trace-clip-source` に字幕の照合（`locate_clip_text`、3 文字の並びが稀なものの一致で 20 秒窓ごとに配信内の位置を投票）を足した。SNv1zRChA4o の 47 窓のうち 81% がスバル配信 Kfu13pGNAms の 2:01〜3:10 に一致（ぼたん配信は 79%）し、切り抜きは 18 場面の寄せ集めと分かった。前の区間 0:25〜0:36 は切り抜きと無関係で、`judge-output` は前版・試作2 とも clip_alignment 0.0 で reject（本人の不採用と一致）。新しい決定は source=Kfu13pGNAms、section=2:00:30〜2:10:30、method=caption_match（`episodes/_trace/SNv1zRChA4o/decision.json`、`scenes` に 18 場面の対応）。この決定での通し（12/20、端末 Thank、main 23c8216）: `trace-clip-source --clip-url https://www.youtube.com/watch?v=SNv1zRChA4o --make --registered-by agent:thank --episode-id clip_snv1zrcha4o_v2 --shared-root <Drive の shared>`（yt-dlp は環境変数 `CLIPPIPE_YTDLP` で venv の 2026.12.12 を指定。PATH の 2026.10.26 は要件未満）が state=done、14 工程すべて exit 0。字幕照合は同じ結果（caption_match、found_share 0.809、18 場面、2:00:30-2:10:30）。出力 `episodes/clip_snv1zrcha4o_v2/renders/full_20261219T202226Z/rendered_video.mp4`（600.0 秒、1920x1080 h264/aac、SHA-256 d90d1d47…e6f1）。`judge-output` は accept（technical pass、clip_alignment 0.717、speech_density 0.968、length 600 秒 pass）で、仮の判定 accept の判定依頼を付け、共有フォルダ `shared/reviews/clip_snv1zrcha4o_v2/` への写しと `push-episode` まで済み。気付き: make-episode 内の判定では `stream_video_id` が null（`runs/make_*.json` が判定時点でまだ書かれていないため）で、元配信の取り違えの照合が効いていない。今回は同じ配信 Kfu13pGNAms なので結果に影響なし（`53b7041` で解消、U9 の判定では `stream_video_id`=Kfu13pGNAms）。
+### 本人の一歩（029 の後。カードにしない）
 
-U9 の取得の解消と同じ流れの通し（12/20、U9、main 53b7041）: 403 の原因は GVS PO Token（yt-dlp の警告どおり。tv・ios・android_vr など 10 種のクライアントで同じ）。Edge・Chrome のクッキーは App-Bound Encryption で読めない。入れた道具: bgutil-ytdlp-pot-provider 2.0.2（生成器 `D:\AI-Runs\tools\bgutil\server` を npm ci＋tsc、プラグインを `~\.yt-dlp\plugins\bgutil-ytdlp-pot-provider\`）。yt-dlp の設定は `D:\AI-Runs\tools\ytdlp-u9\yt-dlp\config`（player_client=mweb、server_home、js-runtimes node）で、実行時だけ `XDG_CONFIG_HOME=D:\AI-Runs\tools\ytdlp-u9` と `TOKEN_TTL=0`（溜めたトークンは次の呼び出しで 403 になる）を渡す。取れるのは format 18（360p）だけ（他は SABR 専用）。共有先は U9 では `S:\マイドライブ\video-generation\ClipPipeGen\shared`。この条件で `trace-clip-source --clip-url https://www.youtube.com/watch?v=SNv1zRChA4o --make --registered-by agent:u9 --episode-id clip_snv1zrcha4o_v2_360p` が state=done（15 工程 exit 0）。出力 `episodes/clip_snv1zrcha4o_v2_360p/renders/full_20261220T063257Z/rendered_video.mp4`（600.0 秒、640x360 h264/aac、SHA-256 dbbef51f…5314）。`judge-output` は accept（technical pass、clip_alignment 0.767、speech_density 0.975、length 600 秒）で Thank 版（0.717・0.968、1080p）と同水準。判定依頼・写し・`push-episode` 済み。残る差は画質（360p）。
+| 順 | すること | 対象 |
+|---|---|---|
+| 1 | OAuth クライアントの作成と `youtube-auth` | 本人の YouTube チャンネル |
+| 2 | 権利の承諾（`record-decision --kind rights_acceptance`、scope=private_upload） | 029 が Episode と動画の SHA-256 を記入 |
+| 3 | 非公開投稿の指示 | 同上 |
 
-単位2の候補選び（12/20、U9、CPG-007）: yt-dlp の検索（メタデータのみ）で3人以上・一配信の一場面の切り抜き5本を `trace-clip-source --decide` にかけ、字幕照合（caption_match）で found_share 0.5 以上の上位3本を採った: cB0O_W4_JVM（スバル・ちょこ・ルーナ・ぼたん）→ SO4RGesjHjc 0:47:30-0:57:30（0.941）、WrLXHQDFJ_4（スバル・ちょこ・あやめ）→ o0v7SG5zbQc 0:00:40-0:10:40（0.897）、Zvr8Ltv8UCo（公式生放送4人）→ aQgq0DC5DEE 0:26:20-0:36:10（0.862）。予備 1Z_mUhCn5CU → dlgD7JG8EUE 1:34:10-1:44:10（0.771）、不採用 57WMpMGV2ZA（0.233）。決定は `episodes/_trace/<id>/decision.json`（git 対象外。どの端末でも `trace-clip-source --clip-url <URL> --decide` で動画を取らずに作り直せる）。U9 では字幕・メタデータの取得に PO Token の設定を渡さない（deno の起動確認が 15 秒で時間切れになり失敗する）。次は各1本を `--make` で全編まで通す（別カード）。
+それまで担当は認可・承諾の代筆・実際の投稿をしない。
 
-単位2の全編処理と自動判定（12/20、U9、CPG-008）。実行ログと判定JSONは Drive の `shared/episodes/<episode-id>/files/` に保存。
-- `cB0O_W4_JVM`（`clip_cb0o_w4_jvm`）は `runs/make_20261220T141528Z.json` が `done`、`accept`。技術 pass（映像・音声あり、実測／予定 600.021 秒）、場面一致 0.950（下限 0.5）、発話比率 0.987（下限 0.6）、尺 600.0 秒（60.0〜1509.0 秒）で pass。
-- `WrLXHQDFJ_4`（`clip_wrlxhqdfj_4`）は `runs/make_20261220T141538Z.json` が `done`、`accept`。技術 pass（映像・音声あり、実測 600.011 秒／予定 600.012 秒）、場面一致 0.717（下限 0.5）、発話比率 0.832（下限 0.6）、尺 600.0 秒（60.0〜865.5 秒）で pass。
-- `Zvr8Ltv8UCo`（`clip_zvr8ltv8uco`、配信の 0:26:20〜0:36:10）は `runs/make_20261220T143501Z.json` が `done`、`accept`。技術 pass（映像・音声あり、実測／予定 590.0 秒）、場面一致 0.797（下限 0.5）、発話比率 0.985（下限 0.6）、尺 590.0 秒（60.0〜874.5 秒）で pass。
+### 使っている実素材（詳細は各 Episode の記録、経過は `git show 7f2bbc5:CONTINUATION.md`）
 
-単位3a（使用IDの区間編集・元⇔出力の対応・境界をまたぐ字幕・区間の連結描画）を main に実装（12/19、クラウドの生成素材で確認）。次は (1) 実素材（ED-14 の元素材など Planner007 の `episodes/`）で `edit-episode-uses`→`render-selected-output --mode uses` を通す、(2) GUI の Episode タブへ区間編集と字幕の状態を出す（12/20 済、CPG-002 `a182e32`: status-episode の `use_timeline` を「Adopted media & output」の `#selection-timeline` に表示。12/22 CPG-015 で現行・履歴出力の再生と区間ごとのカット・復元を既存フォームに接続。合成場面で再起動・再出力・字幕境界を確認、独立検収待ち）。詳細は [GUI_MVP_SCOPE](docs/GUI_MVP_SCOPE.md) の単位3a。(1) は済（12/20、U9、CPG-001）: 実素材 `clip_snv1zrcha4o_v2_360p` で `edit-episode-uses --cut-gap use_001 355 415`（切り抜きの場面と重ならない配信 7585〜7645 秒）で 2 区間（sel_0003、540.0 秒）にし、`render-selected-output --mode uses` の出力 `renders/uses_cut_20261220/rendered_video.mp4`（SHA-256 85b43e78…6a88、recipe.json あり）を `replay-selected-output` が identical_bytes。`judge-output` は accept（clip_alignment 0.759＝前後 30 秒の余白で切った部分も一致に数えていたため 0.767 から微減、speech_density 0.972）。`push-episode` 済み。
+| Episode（共有フォルダ `shared/episodes/`） | 元配信と区間 | 自動判定（編集の判定は未実装） |
+|---|---|---|
+| `clip_snv1zrcha4o_v2`（Thank、1080p、MP4 `d90d1d47…`） | Kfu13pGNAms 2:00:30〜2:10:30 | accept（場面一致 0.717・発話 0.968） |
+| `clip_snv1zrcha4o_v2_360p`（U9、MP4 `dbbef51f…`） | 同上 | accept（0.767・0.975） |
+| `clip_cb0o_w4_jvm` | SO4RGesjHjc 0:47:30〜0:57:30 | accept（0.950・0.987） |
+| `clip_wrlxhqdfj_4` | o0v7SG5zbQc 0:00:40〜0:10:40 | accept（0.717・0.832） |
+| `clip_zvr8ltv8uco` | aQgq0DC5DEE 0:26:20〜0:36:10 | accept（0.797・0.985） |
 
-再現性（12/19、main）: `render-selected-output --mode uses` は出力の横に `recipe.json`（採用画音の SHA-256・使用区間・字幕区間）と、受領記録に環境（Python・FFmpeg）と抜き出しコマの指紋を残す。`replay-selected-output` が recipe から作り直して比べる（identical_bytes / same_picture / differs / cannot_replay）。CPG-014（12/21、cf1a641）で区間連結の SRT 焼き込みは使用フォントを記録し、変更・欠落・識別情報のない旧字幕付き recipe は理由付き cannot_replay。字幕なしは従来どおり。DirectWrite が名前しか返さない場合の同名差し替え、別の描画経路、素材再取得の差と判定記録の分散は残る。
+- `clip_snv1zrcha4o`（0:25:00〜0:36:00）は切り抜きと無関係な区間で、本人も不採用。同じ区間を6つに切った `beats_20261220` も場面一致 0.0 で reject。使わない。
+- 区間は字幕の照合（`caption_match`）で決める。決定は `episodes/_trace/<切り抜きID>/decision.json`（git 対象外）で、`trace-clip-source --clip-url <URL> --decide` で動画を取らずに作り直せる。
 
-単位4（12/19、main）: `make-preview-entry` が現行出力の実コマからサムネを切り、題名つきの視聴ページを作る（出力は変えない）。`export-preview-entry` で共有フォルダへ写し、スマホで見て記録した気づきを `import-viewing-notes` で使用ID・元動画の時刻に直して `review/findings.json` に残す。クラウドの生成素材で確認。実素材の一本（試しの一本）で entry を作り、本人か初見の人に通しで見てもらうのが次。
+### U9 の取得
 
-判定で止まらない仕組み（12/19、main）: `request-review` で判定依頼を対象ファイルの SHA-256 に結ぶ。`attach-review-copy` が Drive 同期フォルダ内の同じバイトを確かめるまでは依頼は無効（本人に出さない）。仮の判定（`--provisional`）があれば工程はそれで進め、本人の `record-decision` が違えば `review-requests-status` が覆った依頼とやり直す工程を出す。対象が作り直されたら依頼は自動で無効。必須の依頼は期限後にリマインド対象。S2-V・ED-14-V は 12/19 に本人が回答済み。
+- 動画の 403 は GVS PO Token が原因。生成器は `D:\AI-Runs\tools\bgutil\server`（bgutil-ytdlp-pot-provider 2.0.2）、設定は `D:\AI-Runs\tools\ytdlp-u9\yt-dlp\config`（player_client=mweb）。 動画を取るときだけ `XDG_CONFIG_HOME=D:\AI-Runs\tools\ytdlp-u9` と `TOKEN_TTL=0` を渡す。字幕とメタデータの取得には渡さない（deno の起動確認が時間切れになる）。
+- 取れるのは format 18（360p）だけ。上の画質は CPG-028 で試す（方法は `board/out/CPG-004.md`）。 Thank では yt-dlp の要件（2026.12.06 以降）を満たす venv の版を `CLIPPIPE_YTDLP` で指定した。
 
-単位1は済（12/15）。Episode内 `episode_selection.json` に採用版（映像・音声のSHA-256、使用ID）を追記し、出力は描画開始時の入力指紋に結ぶ。現行出力は指紋一致かつ再ハッシュ一致の一件だけで、判定・下書き・GUIの既定値もそれだけを指す（台帳順・更新日時の選択は廃止）。通常GUIで、A採用→描画中止（`renders/_interrupted/`へ隔離）→A描画→B登録のみでA維持→B採用でA出力が履歴へ→B描画→A再選択（sel_0001から分岐）でA出力が現行へ復帰→同サイズ改変で現行から外れ復元で戻る→再起動で同じ状態、を確認（検証Episode `episodes/unit1_gui_check_20261215`、画面 `D:\AI-Runs\ClipPipeGen\unit1_gui\`）。操作は画面上のボタンを DevTools 経由で押した（本人不在のため。人のマウス操作は未実施）。次の開発依頼では単位2（企画から実素材選定）と単位3（仮編集・基本字幕、使用IDに区間を付ける）を並行、単位4（入口付き全編試写）を準備。単位2の着手時の注意: GUI の文字起こしは vosk と fake だけで、CER の低い whisper.cpp は CLI からしか使えない（`gui/stage_actions.cjs`）。調査ブランチ `research/viewer-evidence`（公開指標と通し視聴で分かる範囲、9 行）は main に未反映。
+### 入っている仕組み
 
-[判断地図](recordinator://task/5707f5be-de9b-5e3b-baa0-5ae82222646d)は[参考2作の通し視聴](recordinator://task/afa643d8-4117-553e-8cdc-eba741666a01)待ち。新たな画音同時・1倍・無停止の確認手段か試写者の直後所見が届くまで再調査しない。単位1は継続する。
+- 単位1（採用素材と出力版の識別）: 現行の出力は入力の指紋とファイルの SHA-256 が一致する一件だけ。通常GUIで版の切り替え・描画の中止・再起動を確認済み（12/15、DevTools 経由の操作）。
+- 単位3a（区間編集）: `edit-episode-uses` → `render-selected-output --mode uses` → `replay-selected-output`。画面の区間編集と再生は CPG-015、切れ目の前後だけを続けて聴く試作は CPG-017（`D:\AI-Runs\ClipPipeGen-017-local` の `26a7fae`、未push・製品には未反映）。 再現性の残り: フォントの同名差し替え、別の描画経路、素材を再取得したときの差。
+- 単位4（入口と試写）: `make-preview-entry` → `export-preview-entry` → `import-viewing-notes`。 判定で止まらない仕組み: `request-review`・`attach-review-copy`・`review-requests-status`。仮の判定で進み、本人の判定が違えば覆った依頼として出る。
+- GUI の文字起こしは vosk と fake だけで、whisper.cpp は CLI から使う（`gui/stage_actions.cjs`）。
+- [参考2作の通し視聴](recordinator://task/afa643d8-4117-553e-8cdc-eba741666a01)は、画と音を同時に等速で確かめる手段か試写者の所見が届くまで再調査しない。
 
-### 従来の形式検証と投稿条件
+### 従来の形式検証（多視点）
 
-1. 済（12/12）: Thank が transfer ZIP と receipt を Drive（マイドライブ/video-generation/ClipPipeGen/clip-s2-…-v1-002）へ置き、この端末で `verify-private-artifact-transfer` が VERIFIED、13 file を `episodes/s2_evidence_linked_comparison_20260729/` へ復元。MP4 SHA `a959dc50…`・tree digest `ea2e6cb3…`・ffprobe（1920x1080、63.47 秒、h264/aac）が一致。
-2. 済（12/19）: S2-V は形式のレガシー化により差し戻しで終了。判定記録の timeline は `comparison_timeline.json`。
-3. 済（12/12）: ED-14 の実素材試作。ホロ7DTDハード DAY1 の 3 視点 × 2 区間（各 600 秒、1080p60）を取得し、`episodes/ed14_holo7dtd_hard_day1_20250717/multicam/` で同期した。w2（ぼたん 92:00〜）はぼたん基準でおかゆ +0.32 秒・スバル -20.0 秒、ゲーム内時計の一致で別途確認済み。w1 はスバルとぼたんに共通の音が無い（7DTD の近接ボイスチャット）ため未同期。試作 `artifacts/clip-ed14-holo7dtd-day1-multicam-v1-001/final.mp4`（sha256 `07076787…`）。切替点は機械的な配置で、話の流れによる編集判断は入っていない。
-4. 済（12/19）: ED-14 試作の本人所見（上の回答済みを参照）。気づいた点: 左上の視点ラベルがゲームの参加者一覧に重なる。s04 はスバルの死亡・リスポーン画面。
-   直し版（12/20、U9、CPG-006）: w2 の 3 視点（format 18 / 360p）を U9 で再取得・同期（`w2_sync_u9_spread030.json`、botan 基準で okayu +0.39s・subaru -20.0s、全 aligned）し、全編 178 秒の `audio` を `botan` に固定・ラベルを `label_style`（`margin_l=360, margin_v=14, font_size=38`）で参加者一覧の右横へ移して `clip-ed14-holo7dtd-day1-multicam-v1-002`（`final.mp4` SHA-256 `9381e0e9…6a2c`）を描画。`judge-output --multicam-artifact` は accept（technical・sync・audio_continuity 178s・length 178s すべて pass）、試写ページを `shared/reviews/clip-ed14-holo7dtd-day1-multicam-v1-002/` へ書き出し済み（3 視点＋インベントリ画面でラベル非重なりを目視確認。画質は U9 取得の 360p 由来のため 1080p 版が必要なら J/Thank で再取得）。
-5. ED-14の判定後に話の流れで切替点を選ぶ版を検討。ED-15・16は提案のまま。
-6. 本人（任意）: 次 episode の source 選定、文字起こし精度の測り方（INT-05）。
-
-- 保留（作品の accept まで）: 担当の (1) YMM4 サムネ base テンプレ（担当が YMM4 を画面操作で作り、本人は出来上がりの採否だけ。NLMYTGen の場所は解決済み）。本人の (2) OAuth クライアント作成と `youtube-auth`、(3) rights acceptance（scope=private_upload）、(4) private upload の指示。技術側の PB-01〜04・INT-01・CR-02 は fixture の dry-run まで main に入っている。
-- 決定（12/09 本人）: 本番字幕の絵文字は strip。OUT-13 全 6 cut の本番 render（mp4 sha256 0153c725…）を kind=production_render で受け入れ記録済み（技術品質の受け入れで、中身の受理ではない）。
-- 保留（proposed のまま）: OUT-03 visibility 更新（完成条件外）、OUT-04 完全自動サムネ合成・OUT-05 .ymmp ゼロ生成（担当が画面操作で行う YMM4 の書き出し＋TH-02 で足りるため保留を推奨）。
+- S2 は差し戻しで終了。ED-14 の直し版 `clip-ed14-holo7dtd-day1-multicam-v1-002`（`final.mp4` `9381e0e9…`、360p）は音声の持ち主を一人に固定し、自動判定は accept。試写ページは `shared/reviews/` にある。1080p にするなら J か Thank で取り直す。
+- 切替点を話の流れで選ぶ版と、ED-15・ED-16 は提案のまま。第1段階（一主視点）を優先する。
+- 決定（12/09 本人）: 本番字幕の絵文字は取り除く。OUT-13 全 6 cut の本番 render（mp4 sha256 0153c725…）は技術品質だけを受け入れ済み。 保留（proposed のまま）: OUT-03 visibility 更新（完成条件外）、OUT-04 完全自動サムネ合成・OUT-05 .ymmp ゼロ生成。
 
 ## ブロッカー
 
