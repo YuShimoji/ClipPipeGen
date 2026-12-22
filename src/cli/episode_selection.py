@@ -362,3 +362,22 @@ def run_replay(argv: list[str]) -> int:
     ok = result["verdict"] in ("identical_bytes", "same_picture")
     _emit({"ok": ok, "output_id": args.output_id, **result})
     return 0 if ok else 1
+
+
+def run_propose_plan(argv: list[str]) -> int:
+    from src.integrations.render.still_frame import probe_duration
+    from src.pipeline.edit_plan import write_plan
+
+    parser = argparse.ArgumentParser(prog="propose-edit-plan", description="Save one subtitle-based proposal without changing the selection.")
+    parser.add_argument("--episode-dir", required=True)
+    parser.add_argument("--base-dir", default=".")
+    args = parser.parse_args(argv)
+    try:
+        base = Path(args.base_dir).resolve()
+        path, plan = write_plan(base / args.episode_dir, base_dir=base, probe_duration=probe_duration)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return _fail(parser.prog, SelectionError("bad_plan_input", str(exc)))
+    _emit({"ok": True, "path": str(path), "event": plan["event"],
+           "missing_roles": plan["missing_roles"], "candidates": len(plan["candidates"]),
+           "insufficient_evidence": plan.get("insufficient_evidence")})
+    return 0

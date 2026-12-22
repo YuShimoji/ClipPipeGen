@@ -26,6 +26,7 @@ Subcommands:
     reselect-episode-version Branch a new current selection version from an earlier one.
     render-selected-output   Render from the current adoption and bind the output to the pinned input.
     selection-status         Readback of adopted media, current output, review target and history.
+    propose-edit-plan        Rank subtitle exchanges and save one append-only plan.
     edit-episode-uses        Trim a use, cut or restore an interior gap (new selection version).
     use-timeline-status      Uses -> output timeline with subtitles mapped across cuts.
     replay-selected-output   Render a bound output again from its saved recipe and compare.
@@ -327,6 +328,7 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "reselect-episode-version": episode_selection.run_reselect,
     "render-selected-output": episode_selection.run_render,
     "selection-status": episode_selection.run_status,
+    "propose-edit-plan": episode_selection.run_propose_plan,
     "edit-episode-uses": episode_selection.run_edit_uses,
     "use-timeline-status": episode_selection.run_timeline_status,
     "replay-selected-output": episode_selection.run_replay,
