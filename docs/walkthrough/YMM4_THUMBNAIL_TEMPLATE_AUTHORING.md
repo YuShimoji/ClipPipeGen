@@ -2,14 +2,10 @@
 
 `patch-thumbnail` で slot 差し替え可能な base template `.ymmp` を YMM4 で authoring する手順。現時点では GUI/CLI に template authoring 機能がないため、本ドキュメントは YMM4 での実務手順をまとめる。
 
-## 本人に残る作業（最短）
+## 担当の作業
 
-NLMYTGen の場所と bridge 設定、`audit-thumbnail` / `patch-thumbnail` / `finalize-thumbnail` の実行は Claude 側で済ませる。本人は次の 2 つだけ。
-
-1. **base.ymmp を作る**: 下の手順 1〜7 で作り、`samples/episode_example/templates/thumbnail/base.ymmp` に保存して Claude に伝える（必須 slot は `thumb.text.title` / `thumb.text.subtitle` / `thumb.image.character`。sample の入力に合わせた最小構成）。
-2. **patch 後の画像を書き出す**: Claude が `samples/episode_example/_out/thumbnail_patched.ymmp` を作ったら YMM4 で開き、現在のフレームを静止画（PNG 推奨）として `thumbnail_raw.png` に書き出して Claude に伝える。YMM4 の書き出しメニュー名は版により異なる（未確認）。
-
-その後 Claude が `finalize-thumbnail` で 1280x720・2MB 未満へ整える。見た目の受け入れ判定は本人。
+1. 担当が YMM4 の画面で手順 1〜7 を行い、手順 8 の `audit-thumbnail` で題名・副題・人物画像の 3 枠を確認する。画面上の「全般」→「備考」が `Remark` に対応する。雛形は `episodes/<episode_id>/templates/thumbnail/base.ymmp` に保存し、`push-episode` で共有する。
+2. 差し替え工程では担当が `patch-thumbnail` の出力を YMM4 で開き、現在のフレームを `thumbnail_raw.png` に書き出す。`finalize-thumbnail` で 1280×720・2MB 未満に整える。
 
 ## 前提
 
@@ -23,10 +19,10 @@ YMM4 で開いたとき、以下を満たす `.ymmp`：
 
 - キャンバスサイズが YouTube サムネイル比率（推奨 1280×720）
 - メインタイトル文字（TextItem）が配置され、`Remark` フィールドに `thumb.text.title` が設定されている
-- サブタイトル文字（TextItem）が配置され、`Remark` に `thumb.text.subtitle` が設定されている（任意）
+- サブタイトル文字（TextItem）が配置され、`Remark` に `thumb.text.subtitle` が設定されている
 - キャラ画像（ImageItem）が配置され、`Remark` に `thumb.image.character` が設定されている
 - 背景画像（ImageItem）が配置され、`Remark` に `thumb.image.background` が設定されている（任意）
-- 配置・サイズ・色は **人間が決めた構図** で固定されている（slot patch で差し替えるのは中身だけで、構図は変えない）
+- 配置・サイズ・色は 雛形の構図 で固定されている（slot patch で差し替えるのは中身だけで、構図は変えない）
 
 ## 手順
 
@@ -62,9 +58,9 @@ YMM4 で開いたとき、以下を満たす `.ymmp`：
 4. 画面上の位置を調整（左寄せが多い）
 5. **TextItem を選択 → `Remark` に `thumb.text.title` を入力**
 
-### 5. サブタイトルやハッシュタグ等の追加（任意）
+### 5. サブタイトルの追加
 
-同様に TextItem を追加して `Remark` に以下を設定：
+副題用の TextItem を追加し、仮の文字と `Remark` を設定する。タグなどの追加は任意。
 
 - `thumb.text.subtitle` — 副題、ハッシュタグ等
 - `thumb.text.tag` — 分類タグ等
@@ -88,16 +84,14 @@ NG 例: `thumb.text.Title` （大文字）/ `thumb.image.メイン` （非ASCII�
 
 ### 7. 保存
 
-`samples/episode_example/templates/thumbnail/base.ymmp` などに保存。
-
-> **注意**: `samples/` 配下に置く場合は `.gitignore` の対象範囲を確認。雛形をリポジトリにコミットしたい場合は、実ファイルを含めるかプレースホルダーで構成するかをそのスライスの目的に合わせて決める。
+対象エピソードの `templates/thumbnail/base.ymmp` に名前を付けて保存する。以下の例は `clip_cb0o_w4_jvm` を使う。
 
 ### 8. 検証
 
 ```bash
 # slot が正しく検出されるか確認
 python -m src.cli.main audit-thumbnail \
-  --base-template samples/episode_example/templates/thumbnail/base.ymmp \
+  --base-template episodes/clip_cb0o_w4_jvm/templates/thumbnail/base.ymmp \
   --format json
 ```
 
