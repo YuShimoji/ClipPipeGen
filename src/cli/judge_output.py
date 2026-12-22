@@ -18,6 +18,9 @@ Episode criteria (each ``pass`` / ``fail`` / ``not_measured``; accept = no ``fai
                   (dead air is what a viewer drops on)
   length          60 s <= output <= 1.5 x the reference clip's duration
 
+edit_verdict independently reports ED-22 checks. A failure rejects the edit,
+and missing evidence without a failure leaves it not_measured.
+
 Multicam artifacts use the ED-14 criteria: technical, sync, audio continuity
 and length. Clip alignment and speech density do not apply to this mode.
 """
@@ -33,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from src.integrations.render.multicam_judgment import judge_multicam
+from src.pipeline import edit_plan, episode_selection, use_timeline
 
 PAD = 30.0
 MIN_ALIGNMENT = 0.5
@@ -76,6 +80,74 @@ def _source_video_id(ep: Path) -> str | None:
                 if m:
                     return m.group(1) or m.group(2)
     return None
+
+
+def _roles(ep: Path, output_id: str, uses: list[dict[str, Any]]) -> dict[str, Any]:
+    # Only the version bound to this render is evidence, never the latest proposal.
+    try:
+        doc = episode_selection.load_selection(ep) or {}
+    except episode_selection.SelectionError as exc:
+        return {"result": "not_measured", "why": str(exc)}
+    version_id = next((o["selection_version"] for o in doc.get("outputs", [])
+                       if o["output_id"] == output_id), None)
+    version = next((v for v in doc.get("versions", []) if v["version_id"] == version_id), {})
+    edit = version.get("edit") or {}
+    if edit.get("op") != "apply_plan" or not uses:
+        return {"result": "not_measured", "why": "no applied plan bound to this output"}
+    segments = edit["plan"]["segments"]
+    planned = [[round(t, 6) for t in s["source_range"]] for s in segments]
+    if planned != [[u["source_start"], u["source_end"]] for u in uses]:
+        return {"result": "not_measured", "why": "plan ranges differ from rendered timeline"}
+    present = {s["role"] for s in segments}
+    missing = [r for r in edit_plan.ROLES if r not in present]
+    return {"result": "fail" if missing else "pass", "missing_roles": missing}
+
+
+def _subtitle_integrity(folder: Path, receipt: dict[str, Any]) -> dict[str, Any]:
+    # Both renderers persist map_subtitles checks. The live edit pack may have changed.
+    checks = (receipt.get("subtitles") or {}).get("checks") or {}
+    if not checks and receipt.get("production_render_receipt"):
+        try:
+            checks = _load(folder / "caption_readback.json").get("checks") or {}
+        except (OSError, ValueError):
+            return {"result": "not_measured", "why": "caption readback unavailable"}
+    states = checks.get("state_counts") or {}
+    overlaps, zero = checks.get("output_overlap_count"), checks.get("zero_length_count")
+    partial = states.get("partially_outside", 0) + states.get("partially_excluded", 0)
+    if overlaps or zero or partial:
+        result = "fail"
+    elif overlaps is None or zero is None or not (states.get("whole") or states.get("split_across_uses")):
+        return {"result": "not_measured", "why": "no mapped subtitles or incomplete checks"}
+    else:
+        result = "pass"
+    return {"result": result, "output_overlap_count": overlaps, "zero_length_count": zero,
+            "partial_count": partial}
+
+
+def _judge_edit(ep: Path, output_id: str, receipt: dict[str, Any]) -> dict[str, Any]:
+    uses = (receipt.get("timeline") or {}).get("uses") or []
+    # CPG-018: 48 scenes in five clips support checking discontinuity, not a
+    # minimum scene count or gap duration. EPS is only use_timeline precision.
+    # Two references reverse order; chronology is an ED-22 stage-one requirement.
+    if uses:
+        gaps = [b["source_start"] - a["source_end"] for a, b in zip(uses, uses[1:])]
+        cuts = sum(abs(g) > use_timeline.EPS for g in gaps)
+        conflicts = sum(g < -use_timeline.EPS for g in gaps)
+        edited = {"result": "pass" if cuts else "fail", "discontinuities": cuts}
+        order = {"result": "fail" if conflicts else "pass", "overlaps_or_reversals": conflicts}
+    else:
+        edited = order = {"result": "not_measured", "why": "no rendered uses"}
+    criteria = {
+        "edited": edited, "order": order,
+        "speech_cut": {"result": "not_measured", "why": (
+            "CPG-018: 10 s source grid and caption timing error confound the median "
+            "start/end offsets (679.5/440 ms); no reliable speech boundary tolerance")},
+        "subtitle_integrity": _subtitle_integrity(ep / "renders" / output_id, receipt),
+        "roles": _roles(ep, output_id, uses),
+    }
+    results = {item["result"] for item in criteria.values()}
+    verdict = "reject" if "fail" in results else "accept" if results == {"pass"} else "not_measured"
+    return {"verdict": verdict, "criteria": criteria}
 
 
 def judge(ep: Path, output_id: str, reference: dict[str, Any] | None, *, source_video_id: str | None = None) -> dict[str, Any]:
@@ -129,7 +201,7 @@ def judge(ep: Path, output_id: str, reference: dict[str, Any] | None, *, source_
         [f"{k} failed" for k in failed] + [f"{k} not measured" for k in unmeasured])
     return {"schema_version": "clippipegen.output_judgment.v1", "episode": ep.name, "output_id": output_id,
             "verdict": verdict, "reason": reason, "criteria": crit, "judged_at": datetime.now(timezone.utc).isoformat(),
-            "judged_by": "rule:judge-output.v1"}
+            "judged_by": "rule:judge-output.v1", "edit_verdict": _judge_edit(ep, output_id, receipt)}
 
 
 def run(argv: list[str]) -> int:

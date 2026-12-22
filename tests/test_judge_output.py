@@ -12,6 +12,7 @@ import pytest
 
 from src.cli import judge_output as jo
 from src.integrations.render import multicam_director as md
+from src.pipeline import episode_selection, use_timeline
 from src.pipeline.multicam_sync import SCHEMA_VERSION as SYNC_SCHEMA
 
 
@@ -40,6 +41,60 @@ def test_output_inside_the_clips_scenes_is_accepted(tmp_path: Path) -> None:
     result = jo.judge(_episode(tmp_path, [(100.0, 220.0)]), "o1", REF, source_video_id="AAAAAAAAAAA")
     assert result["verdict"] == "accept", result
     assert result["criteria"]["clip_alignment"]["share"] == 1.0
+    assert result["edit_verdict"]["criteria"]["edited"]["result"] == "fail"
+    assert result["edit_verdict"]["verdict"] == "reject"
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_edit_uses_bound_plan_and_rendered_caption_checks(tmp_path: Path, complete: bool) -> None:
+    ranges = [(100, 120), (130, 150), (155, 175), (185, 205)]
+    roles = ["setup", "reaction", "reply", "afterglow" if complete else "reply"]
+    ep = _episode(tmp_path, ranges)
+    plan = {"segments": [{"role": role, "source_range": pair} for role, pair in zip(roles, ranges)]}
+    episode_selection._write_doc(ep, {
+        "schema_version": episode_selection.SCHEMA_VERSION, "current_version": "later",
+        "versions": [{"version_id": "bound", "edit": {"op": "apply_plan", "plan": plan}},
+                     {"version_id": "later"}],
+        "outputs": [{"output_id": "o1", "selection_version": "bound"}],
+    })
+    path = ep / "renders/o1/render_receipt.json"
+    receipt = json.loads(path.read_text(encoding="utf-8"))
+    subs = [{"id": str(a), "start_seconds": a, "end_seconds": b} for a, b in ranges]
+    if not complete:
+        subs[0]["end_seconds"] = 121
+        subs.append({"id": "overlap", "start_seconds": 135, "end_seconds": 140})
+    receipt["subtitles"] = {"checks": use_timeline.map_subtitles(receipt["timeline"], subs)["checks"]}
+    path.write_text(json.dumps(receipt), encoding="utf-8")
+    result = jo.judge(ep, "o1", REF)
+    assert result["verdict"] == "accept"
+    edit = result["edit_verdict"]
+    assert edit["verdict"] == ("not_measured" if complete else "reject")
+    checks = edit["criteria"]
+    assert {k: v["result"] for k, v in checks.items()} == {
+        "edited": "pass", "order": "pass", "speech_cut": "not_measured",
+        "subtitle_integrity": "pass" if complete else "fail", "roles": "pass" if complete else "fail",
+    }
+    assert checks["roles"]["missing_roles"] == ([] if complete else ["afterglow"])
+    assert checks["subtitle_integrity"]["partial_count"] == (0 if complete else 1)
+    assert checks["subtitle_integrity"]["output_overlap_count"] == (0 if complete else 1)
+
+
+@pytest.mark.parametrize(("ranges", "edited", "order"), [
+    ([(100, 150), (150, 200)], "fail", "pass"),
+    ([(160, 200), (100, 150)], "pass", "fail"),
+    ([(100, 160), (150, 200)], "pass", "fail"),
+])
+def test_edit_continuity_and_order_are_independent(tmp_path, ranges, edited, order):
+    checks = jo.judge(_episode(tmp_path, ranges), "o1", REF)["edit_verdict"]["criteria"]
+    assert checks["edited"]["result"] == edited
+    assert checks["order"]["result"] == order
+    assert checks["roles"]["result"] == checks["subtitle_integrity"]["result"] == "not_measured"
+
+
+def test_production_caption_checks_detect_zero_length(tmp_path):
+    checks = {"output_overlap_count": 0, "zero_length_count": 1, "state_counts": {"whole": 1}}
+    (tmp_path / "caption_readback.json").write_text(json.dumps({"checks": checks}), encoding="utf-8")
+    assert jo._subtitle_integrity(tmp_path, {"production_render_receipt": "receipt.json"})["result"] == "fail"
 
 
 def test_output_from_another_part_of_the_stream_is_rejected(tmp_path: Path) -> None:
