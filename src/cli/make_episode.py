@@ -4,6 +4,7 @@ Runs, in order, the same commands a person would run in the GUI:
 
   init-episode / init-edit-pack (when missing)
   fetch-source-video   (yt-dlp with --section, or a local file)
+  update-rights-manifest (fill missing source facts from the URL, best effort)
   fetch-source-audio   (from the fetched video, no second download)
   adopt-episode-media
   transcribe-audio     (whisper.cpp by default)
@@ -33,6 +34,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from src.cli import update_rights_manifest
+from src.integrations.asset_fetch import yt_dlp_video
 from src.integrations.stt import whisper_assets
 from src.pipeline import episode_sync
 
@@ -50,6 +53,58 @@ def _call(main: Callable[[list[str]], int], argv: list[str]) -> tuple[int, Any, 
     except ValueError:
         payload = text.strip()[-2000:]
     return code, payload, err.getvalue().strip()[-2000:]
+
+
+def _previous_source_url(ep: Path) -> str | None:
+    for log in sorted(ep.glob("runs/make_*.json"), reverse=True):
+        try:
+            steps = json.loads(log.read_text(encoding="utf-8"))["steps"]
+            for step in steps:
+                if step["step"] == "fetch-source-video" and step.get("exit_code") == 0:
+                    args = step["argv"]
+                    return args[args.index("--source-url") + 1] if "--source-url" in args else None
+        except (OSError, ValueError, KeyError, IndexError, TypeError):
+            continue
+    return None
+
+
+def _fill_source(ep: Path, url: str | None, *, registered: bool) -> dict[str, Any]:
+    """Use only explicitly supplied source facts. CR-03's bulk import also changes VOD flags."""
+    name = "update-rights-manifest"
+    path = ep / "rights_manifest.json"
+    flags = {"url": "--source-url", "title": "--source-title", "channel": "--channel", "channel_id": "--channel-id"}
+    try:
+        source = json.loads(path.read_text(encoding="utf-8")).get("source_video", {})
+        missing = [key for key in flags if source.get(key) in (None, "")]
+        if not missing:
+            return {"step": name, "skipped": "source_video complete"}
+        if not url or not re.match(r"^https?://", url):
+            return {"step": name, "skipped": "no source URL supplied", "missing": missing}
+        previous = _previous_source_url(ep) if registered else None
+        for known in (source.get("url"), previous):
+            if known and known != url:
+                old, new = _VIDEO_ID.search(known), _VIDEO_ID.search(url)
+                if not (old and new and old[1] == new[1]):
+                    return {"step": name, "skipped": "source URL conflicts with existing record", "missing": missing}
+
+        values = {"url": url}
+        reason = "fields absent from yt-dlp metadata"
+        if any(key != "url" for key in missing):
+            try:
+                values.update(update_rights_manifest.source_video_from_info_json(yt_dlp_video.source_info(url)))
+            except yt_dlp_video.YtDlpVideoError as exc:
+                reason = str(exc)
+        args = [f"{flags[key]}={values[key]}" for key in missing if values.get(key)]
+        if not args:
+            return {"step": name, "skipped": reason, "missing": missing}
+        code, output, err = _call(update_rights_manifest.run, ["--rights-manifest", str(path), *args])
+        result = {"step": name, "exit_code": code, "output": output, "stderr": err}
+        remaining = [key for key in missing if code or not values.get(key)]
+        if remaining:
+            result.update(missing=remaining, reason=err or reason)
+        return result
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        return {"step": name, "skipped": f"cannot update source_video ({type(exc).__name__})"}
 
 
 def run(argv: list[str]) -> int:
@@ -109,7 +164,8 @@ def run(argv: list[str]) -> int:
         else:
             step("init-edit-pack", ["init-edit-pack", "--episode-id", args.episode_id, "--root", str(root)])
 
-        if has_material(video_id):
+        registered = has_material(video_id)
+        if registered:
             skip("fetch-source-video", f"{video_id} already registered")
         else:
             fetch = ["fetch-source-video", "--episode-id", args.episode_id, "--root", str(root), "--material-id", video_id, "--registered-by", args.registered_by]
@@ -118,6 +174,7 @@ def run(argv: list[str]) -> int:
             else:
                 fetch += ["--mode", "local-media-video", "--source-path", args.source_path]
             step("fetch-source-video", fetch)
+        log["steps"].append(_fill_source(ep_dir, args.source_url, registered=registered))
         if has_material(audio_id):
             skip("fetch-source-audio", f"{audio_id} already registered")
         else:

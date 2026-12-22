@@ -10,6 +10,7 @@ the contract this adapter implements.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -179,6 +180,29 @@ def discover_yt_dlp(
     if path:
         return path, "PATH"
     return None, None
+
+
+def source_info(source_url: str) -> dict[str, str]:
+    """Read public attribution only, including for videos fetched before this step existed."""
+    _validate_source_url(source_url)
+    executable, _ = discover_yt_dlp()
+    if not executable:
+        raise YtDlpVideoError("yt-dlp not found")
+    try:
+        result = subprocess.run(
+            [executable, "--ignore-config", "--no-playlist", "--skip-download", "--encoding", "utf-8",
+             "--print", "%(.{title,channel,channel_id,uploader})j", "--", source_url],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45,
+        )
+        if result.returncode:
+            raise YtDlpVideoError(f"yt-dlp metadata lookup exited {result.returncode}")
+        info = json.loads(result.stdout)
+    except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+        raise YtDlpVideoError(f"yt-dlp metadata lookup failed ({type(exc).__name__})") from exc
+    if not isinstance(info, dict):
+        raise YtDlpVideoError("yt-dlp returned no metadata object")
+    return {k: v for k, v in info.items() if k in ("title", "channel", "channel_id", "uploader")
+            and isinstance(v, str) and v.strip()}
 
 
 def build_plan(
