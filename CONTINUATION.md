@@ -106,7 +106,7 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 ### U9 の取得
 
 - 動画の 403 は GVS PO Token が原因。生成器は `D:\AI-Runs\tools\bgutil\server`（bgutil-ytdlp-pot-provider 2.0.2）、設定は `D:\AI-Runs\tools\ytdlp-u9\yt-dlp\config`（player_client=mweb）。 動画を取るときだけ `XDG_CONFIG_HOME=D:\AI-Runs\tools\ytdlp-u9` と `TOKEN_TTL=0` を渡す。字幕とメタデータの取得には渡さない（deno の起動確認が時間切れになる）。
-- 取れるのは format 18（360p）だけ。上の画質は CPG-028 で試す（方法は `board/out/CPG-004.md`）。 Thank では yt-dlp の要件（2026.12.06 以降）を満たす venv の版を `CLIPPIPE_YTDLP` で指定した。
+- CPG-028（2026-12-23、Kfu13pGNAms 2:00:30〜2:01:30）では web_safari は画像のみ、mweb の動画は format 18（360p、音声付き）のみ。両方とも360p超は選択できず、仕上げには共有済みの Thank 版1080p（`clip_snv1zrcha4o_v2`）を使う。Thank では yt-dlp の要件（2026.12.06 以降）を満たす venv の版を `CLIPPIPE_YTDLP` で指定した。
 
 ### 入っている仕組み
 
