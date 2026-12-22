@@ -63,6 +63,7 @@ const STAGE_ACTIONS = [
       { name: "mode", flag: "--mode", type: "select", options: ["local-media-video", "yt-dlp-video"], default: "local-media-video", required: true },
       { name: "source_path", flag: "--source-path", type: "text", label: "local video path (local-media-video)" },
       { name: "source_url", flag: "--source-url", type: "text", label: "video URL (yt-dlp-video)" },
+      { name: "section", flag: "--section", type: "text", label: "START-END (yt-dlp). For a retake, use a new ID and extract audio from the new file under a new ID." },
       { name: "material_id", flag: "--material-id", type: "text", default: "src_video_{epId}", required: true },
       { name: "registered_by", flag: "--registered-by", type: "text", placeholder: "user:yourname", required: true },
       { name: "force", flag: "--force", type: "checkbox", label: "overwrite an existing material" },
@@ -80,6 +81,7 @@ const STAGE_ACTIONS = [
     fields: [
       { name: "video_material_id", flag: "--video-material-id", type: "text", default: "{adoptVideoId}", required: true, label: "source video material id" },
       { name: "audio_material_id", flag: "--audio-material-id", type: "text", default: "{adoptAudioId}", required: true, label: "source audio material id" },
+      { name: "align_retake", flag: "--align-retake", type: "checkbox", label: "Wider section of the same stream — match audio and keep edits, gaps and subtitles" },
       { name: "adopted_by", flag: "--adopted-by", type: "text", placeholder: "user:yourname", required: true },
       { name: "reason", flag: "--reason", type: "textarea", label: "why this media" },
     ],

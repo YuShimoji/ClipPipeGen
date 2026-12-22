@@ -86,6 +86,8 @@ def input_fingerprint(version: dict[str, Any], edit_pack_sha256: str | None) -> 
         ],
         "edit_pack_sha256": edit_pack_sha256,
     }
+    if version.get("subtitle_offset_seconds"):
+        body["subtitle_offset_seconds"] = version["subtitle_offset_seconds"]
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -105,6 +107,7 @@ def adopt_media(
     video_material_id: str,
     audio_material_id: str,
     adopted_by: str,
+    align_retake: Callable[[Path, dict, dict], dict] | None = None,
     reason: str = "",
     dry_run: bool = False,
 ) -> dict[str, Any]:
@@ -128,6 +131,25 @@ def adopt_media(
     if parent and all(parent["media"][r]["sha256"] == media[r]["sha256"] and parent["media"][r]["material_id"] == media[r]["material_id"] for r, _ in ROLES):
         raise SelectionError("no_change", f"{parent['version_id']} already adopts these media")
     version = _make_version(doc, parent, media, adopted_by, reason, origin="adopt")
+    if align_retake:
+        if not parent or any(not u.get("source_range") or u.get("recheck")
+                             for u in parent["uses"] + parent.get("excluded", [])):
+            raise SelectionError("range_unknown", "set and verify the original ranges before aligning")
+        for item in parent["media"].values():
+            if _verify_file(_resolve(item["path"], base), item, deep=True)["state"] != "verified":
+                raise SelectionError("media_changed", "original media missing or changed")
+        alignment = align_retake(base, parent["media"], media)
+        shift = alignment["shift_seconds"]
+        for item in version["uses"] + version["excluded"]:
+            start, end = [round(t + shift, 6) for t in item["source_range"]]
+            if not 0 <= start < end <= alignment["duration"]:
+                raise SelectionError("insufficient_range", "retake does not cover all uses and gaps")
+            item["source_range"] = [start, end]
+            item.pop("recheck", None)
+        version["alignment"] = alignment
+        version["subtitle_offset_seconds"] = round(parent.get("subtitle_offset_seconds", 0) + shift, 6)
+        if load_selection(ep_dir) != doc:
+            raise SelectionError("stale_plan", "selection changed during alignment")
     return _apply(ep_dir, base, doc, version, dry_run)
 
 
@@ -194,6 +216,7 @@ def _make_version(
         "parent": parent["version_id"] if parent else None,
         "branched_from": branched_from["version_id"] if branched_from else None,
         "origin": origin,
+        **(_timing(template) if branched_from or not changed else {}),
         "created_at": _now(),
         "created_by": actor.strip(),
         "reason": reason,
@@ -266,6 +289,7 @@ def revise_uses(
         "parent": parent["version_id"],
         "branched_from": None,
         "origin": "edit",
+        **_timing(parent),
         "created_at": _now(),
         "created_by": edited_by.strip(),
         "reason": reason,
@@ -278,6 +302,19 @@ def revise_uses(
     result = _apply(ep_dir, base, doc, version, dry_run)
     result["timeline"] = use_timeline.build_timeline(uses)
     return result
+
+
+def _timing(version: dict[str, Any]) -> dict[str, Any]:
+    return {key: version[key] for key in ("alignment", "subtitle_offset_seconds") if key in version}
+
+
+def selection_subtitles(version, timeline, subs):
+    """Keep edit_pack on its original clock across edits and reselections."""
+    offset = version.get("subtitle_offset_seconds", 0)
+    if offset:
+        subs = [{**sub, **{key: round(float(sub[key]) + offset, 6)
+                          for key in ("start_seconds", "end_seconds")}} for sub in subs]
+    return use_timeline.map_subtitles(timeline, subs, version.get("excluded") or [])
 
 
 def build_use_timeline_status(ep_dir: Path, base: Path) -> dict[str, Any]:
@@ -300,7 +337,7 @@ def build_use_timeline_status(ep_dir: Path, base: Path) -> dict[str, Any]:
     out["timeline"] = timeline
     edit_pack = _load_json(ep_dir / "edit_pack.json")
     subs = [s for s in edit_pack.get("subtitles") or [] if isinstance(s, dict) and "start_seconds" in s and "end_seconds" in s]
-    out["subtitles"] = use_timeline.map_subtitles(timeline, subs, version.get("excluded") or [])
+    out["subtitles"] = selection_subtitles(version, timeline, subs)
     return out
 
 
@@ -629,6 +666,7 @@ def _version_summary(v: dict[str, Any]) -> dict[str, Any]:
         "uses": [{"use_id": u.get("use_id"), "source_range": u.get("source_range")} for u in v.get("uses") or []],
         "excluded": [{"gap_id": g.get("gap_id"), "source_range": g.get("source_range")} for g in v.get("excluded") or []],
         "edit": v.get("edit"),
+        **_timing(v),
     }
 
 

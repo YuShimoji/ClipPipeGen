@@ -280,3 +280,76 @@ def test_episode_pack_links_the_current_output_and_selection(base: Path) -> None
     changes = {c["slot"]: c["change"] for c in validate_episode_pack(pack_path=base / EP / "episode_pack.json", base_dir=base)["changes"]}
     assert changes["render"] == "disappeared"
     assert changes["episode_selection"] == "changed"
+
+
+def test_wider_retake_preserves_edits_and_fails_closed(base: Path) -> None:
+    import io
+    import random
+    import shutil
+    import wave
+    from src.cli.episode_selection import _align_retake
+    from src.pipeline.episode_selection import build_use_timeline_status, revise_uses
+
+    if not all(shutil.which(tool) for tool in ("ffmpeg", "ffprobe")):
+        pytest.skip("audio alignment requires ffmpeg and ffprobe")
+    ep = base / EP
+    rng = random.Random(30)
+    # Distinct onsets every 20 ms. The requested start differs from the measured one.
+    frames = [rng.randbytes(320) if rng.random() > .5 else bytes(320) for _ in range(2100)]
+
+    def pcm(samples):
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav:
+            wav.setparams((1, 2, 8000, 0, "NONE", ""))
+            wav.writeframes(b"".join(samples))
+        return buf.getvalue()
+
+    def register_pair(name, samples, section, *, video_length=None):
+        for prefix, kind, inputs in [
+            ("v", "source_video", {"download_section": section}),
+            ("a", "source_audio", {"local_path": f"{EP}/materials/v{name}/source_video.mp4"}),
+        ]:
+            mid = prefix + name
+            data = pcm(samples[:video_length] if prefix == "v" else samples)
+            _register(base, mid, kind, data)
+            (ep / "materials" / mid / "fetch_receipt.json").write_text(json.dumps(
+                {"material_id": mid, "sha256": _sha(data), "input": inputs}
+            ), encoding="utf-8")
+
+    register_pair("old", frames[500:2000], "*100-130")
+    _adopt(base, "vold", "aold")
+    (ep / "edit_pack.json").write_text(json.dumps({"subtitles": [
+        {"id": "s", "start_seconds": 12, "end_seconds": 14, "text": "line"}
+    ]}), encoding="utf-8")
+    for op, start, end in [("set_range", 1, 29), ("cut_gap", 8, 11)]:
+        revise_uses(episode_dir=EP, base_dir=base, edited_by="test",
+                    edit={"op": op, "use_id": "use_001", "start": start, "end": end})
+    saved = (ep / "episode_selection.json").read_bytes()
+    for name, samples, code in [
+        ("missing", None, "unknown_material"),
+        ("short", frames, "insufficient_range"),
+        ("drift", frames[:1200] + frames[1250:], "alignment_failed"),
+        ("silent", [bytes(320)] * 2100, "alignment_failed"),
+    ]:
+        if samples:
+            register_pair(name, samples, "*91-132", video_length=1900 if name == "short" else None)
+        with pytest.raises(SelectionError) as exc:
+            _adopt(base, "v" + name, "a" + name, align_retake=_align_retake)
+        assert exc.value.code == code
+        assert (ep / "episode_selection.json").read_bytes() == saved
+
+    register_pair("new", frames, "*91-132")
+    preview = _adopt(base, "vnew", "anew", align_retake=_align_retake, dry_run=True)
+    assert (ep / "episode_selection.json").read_bytes() == saved
+    version = _adopt(base, "vnew", "anew", align_retake=_align_retake)["version"]
+    assert version["uses"] == preview["version"]["uses"]
+    assert [u["source_range"] for u in version["uses"]] == [[11, 18], [21, 39]]
+    assert version["excluded"][0]["source_range"] == [18, 21]
+    assert version["subtitle_offset_seconds"] == 10
+    seg = build_use_timeline_status(ep, base)["subtitles"]["segments"][0]
+    assert (seg["source_start"], seg["output_start"]) == (22, 8)
+    revise_uses(episode_dir=EP, base_dir=base, edited_by="test",
+                edit={"op": "restore_gap", "gap_id": version["excluded"][0]["gap_id"]})
+    assert build_use_timeline_status(ep, base)["subtitles"]["segments"][0]["output_start"] == 11
+    reselect_version(episode_dir=EP, base_dir=base, selected_by="test", version_id=version["version_id"])
+    assert build_use_timeline_status(ep, base)["subtitles"]["segments"] == [seg]

@@ -18,6 +18,7 @@ from src.pipeline.episode_selection import (
     render_selected_output,
     reselect_version,
     revise_uses,
+    selection_subtitles,
 )
 
 
@@ -29,6 +30,61 @@ def _fail(prog: str, exc: SelectionError) -> int:
     _emit({"ok": False, "code": exc.code, "error": str(exc)})
     print(f"{prog}: {exc}", file=sys.stderr)
     return 2
+
+
+def _align_retake(base: Path, original: dict, replacement: dict) -> dict:
+    """Check paired fetch receipts and measure the offset on decoded audio."""
+    import math
+    import statistics
+    from src.integrations.asset_fetch import locate_clip
+    from src.integrations.asset_fetch.sections import parse_section
+    from src.integrations.render.still_frame import probe_duration
+
+    def section(pair):
+        video = base / pair["video"]["path"]
+        for role in ("video", "audio"):
+            item = pair[role]
+            path = base / item["path"]
+            receipt = json.loads(path.with_name("fetch_receipt.json").read_text(encoding="utf-8"))
+            if receipt["sha256"] != item["sha256"] or receipt["material_id"] != item["material_id"]:
+                raise SelectionError("invalid_receipt", f"unverified {role} receipt")
+            if role == "video":
+                bounds = parse_section(receipt["input"]["download_section"].removeprefix("*"))
+            elif (base / receipt["input"]["local_path"]).resolve() != video.resolve():
+                raise SelectionError("invalid_receipt", "extract audio from the matching video")
+        return bounds
+
+    try:
+        old, new = section(original), section(replacement)
+        if not (new[0] <= old[0] and old[1] <= new[1] and new != old):
+            raise SelectionError("insufficient_range", "request a wider section of the same stream")
+        durations = [probe_duration(base / replacement[r]["path"]) for r in ("video", "audio")]
+        if not all(d and math.isfinite(d) and d > 0 for d in durations):
+            raise SelectionError("range_unknown", "cannot verify retake duration")
+        frame = 0.02
+        a, b = [locate_clip.envelope(base / pair["audio"]["path"], frame_sec=frame)
+                for pair in (original, replacement)]
+        if min(len(a), len(b)) < 200:
+            raise SelectionError("alignment_failed", "too little overlap")
+        match = locate_clip.locate(a, b, frame_sec=frame, window_sec=min(20, len(a) * frame / 3))
+    except SelectionError:
+        raise
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise SelectionError("alignment_failed", f"check fetch receipts and audio: {exc}") from exc
+    hits = [w for w in match["windows"] if w["found"]]
+    shifts = [round(w["stream_start"] - w["clip_start"], 3) for w in hits]
+    if (len(hits) < 2 or hits[0]["clip_start"] > len(a) * frame / 3
+            or hits[-1]["clip_start"] + hits[-1]["length"] < len(a) * frame * 2 / 3
+            or max(shifts) - min(shifts) > 0.04):
+        raise SelectionError("alignment_failed", "missing or inconsistent audio matches across the overlap")
+    shift = round(statistics.median(shifts), 3)
+    expected = old[0] - new[0]
+    # Stream-copy seeks may start on the preceding keyframe. Reject unrelated peaks.
+    if abs(shift - expected) > 10 or (expected > 0 and shift <= 0):
+        raise SelectionError("alignment_failed", "audio offset conflicts with requested sections")
+    return {"original_section": list(old), "replacement_section": list(new),
+            "shift_seconds": shift, "requested_shift_seconds": expected,
+            "duration": min(durations), "windows": hits}
 
 
 def run_adopt(argv: list[str]) -> int:
@@ -44,6 +100,7 @@ def run_adopt(argv: list[str]) -> int:
     parser.add_argument("--video-material-id", required=True)
     parser.add_argument("--audio-material-id", required=True)
     parser.add_argument("--adopted-by", required=True)
+    parser.add_argument("--align-retake", action="store_true", help="Match a wider section by audio and carry edits forward")
     parser.add_argument("--reason", default="")
     parser.add_argument("--base-dir", default=".")
     parser.add_argument("--dry-run", action="store_true")
@@ -55,6 +112,7 @@ def run_adopt(argv: list[str]) -> int:
             video_material_id=args.video_material_id,
             audio_material_id=args.audio_material_id,
             adopted_by=args.adopted_by,
+            align_retake=_align_retake if args.align_retake else None,
             reason=args.reason,
             dry_run=args.dry_run,
         )
@@ -180,7 +238,7 @@ def run_render(argv: list[str]) -> int:
         subs = [x for x in pack.get("subtitles") or [] if isinstance(x, dict) and "start_seconds" in x and "end_seconds" in x]
         if args.mode == "production" and len(subs) != len(pack.get("subtitles") or []):
             raise ValueError("edit_pack contains subtitles without timing")
-        mapped = use_timeline.map_subtitles(timeline, subs, pinned.get("excluded") or [])
+        mapped = selection_subtitles(pinned, timeline, subs)
         burn = "srt" if args.burn_in_subtitles in ("srt", "diagnostic") else "off"
         video_path = base / pinned["media"]["video"]["path"]
         audio_from = args.audio_from
