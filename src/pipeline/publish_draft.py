@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from .episode_selection import build_selection_status
+from .preview_entry import ENTRIES
 from .rights_manifest import (
     evaluate_compliance_binding,
     load_rights_manifest,
@@ -101,7 +103,7 @@ def _file_entry(path: Path, base: Path, mime: str) -> dict[str, Any]:
     }
 
 
-def media_from_production_render(package_dir: Path) -> tuple[Path, dict[str, Any]]:
+def media_from_production_render(package_dir: Path, *, require_passed: bool = False) -> tuple[Path, dict[str, Any]]:
     """OUT-15 の production render package から送る動画を決め、receipt の sha256 と実ファイルを突き合わせる。"""
     package = Path(package_dir)
     receipt_path = package / PRODUCTION_RENDER_RECEIPT_NAME
@@ -110,6 +112,8 @@ def media_from_production_render(package_dir: Path) -> tuple[Path, dict[str, Any
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     if receipt.get("schema_version") != PRODUCTION_RENDER_RECEIPT_SCHEMA:
         raise PublishDraftError(f"not a production render receipt: {receipt_path}")
+    if require_passed and (receipt.get("validation") or {}).get("status") != "passed":
+        raise PublishDraftError("production render validation has not passed")
     artifact = receipt.get("artifact") or {}
     video = package / str(artifact.get("path") or "")
     if not video.is_file():
@@ -125,6 +129,58 @@ def media_from_production_render(package_dir: Path) -> tuple[Path, dict[str, Any
         "video_sha256": actual,
         "feature_id": receipt.get("feature_id"),
     }
+
+
+def preview_source(episode: Path, base: Path, selector: str) -> tuple[dict, Path, Path]:
+    """Resolve the requested entry without silently falling back to an older render."""
+    entries = json.loads((episode / ENTRIES).read_text(encoding="utf-8")).get("entries")
+    if not isinstance(entries, list) or not entries:
+        raise PublishDraftError("no preview entries; run make-preview-entry first")
+    entry = entries[-1] if selector == "latest" else next(
+        (e for e in entries if e.get("entry_id") == selector), None
+    )
+    if not entry or not entry.get("entry_id"):
+        raise PublishDraftError(f"preview entry not found: {selector}")
+    if not isinstance(entry.get("title"), str) or not entry["title"].strip():
+        raise PublishDraftError("preview entry title missing")
+    current = build_selection_status(episode, base).get("current_output")
+    if not current:
+        raise PublishDraftError("no verified current output video; check selection-status")
+    for key, field in (("output_id", "output_id"), ("output_path", "path"), ("output_sha256", "sha256")):
+        if entry.get(key) != current[field]:
+            raise PublishDraftError(f"preview entry {key} differs from current video")
+    thumb = entry.get("thumbnail") or {}
+    source = (base / thumb.get("path", "")).resolve()
+    if not source.is_relative_to((episode / "review" / "entries").resolve()):
+        raise PublishDraftError("preview thumbnail path outside episode entries")
+    if not source.is_file() or sha256_file(source) != thumb.get("sha256"):
+        raise PublishDraftError("preview thumbnail missing or changed")
+    return entry, (base / current["path"]).resolve(), source
+
+
+def _check_preview(draft: dict, draft_dir: Path) -> list[ValidationIssue]:
+    ref = draft["preview_entry"]
+    try:
+        episode = resolve_draft_path(ref["episode"], draft_dir)
+        base = resolve_draft_path(ref["base"], draft_dir)
+        entry, video, _ = preview_source(episode, base, ref["selector"])
+        if entry["entry_id"] != ref["entry_id"]:
+            raise PublishDraftError("latest preview entry changed; rebuild the draft")
+        if entry["output_id"] != ref["output_id"]:
+            raise PublishDraftError("preview output_id differs from draft")
+        if entry["title"] != draft["snippet"]["title"]:
+            raise PublishDraftError("preview title differs from draft")
+        if entry["thumbnail"]["sha256"] != ref["source_sha256"]:
+            raise PublishDraftError("preview thumbnail differs from draft source")
+        if draft["thumbnail"]["sha256"] != ref["final_sha256"]:
+            raise PublishDraftError("final thumbnail differs from preview export")
+        # Selection uses rendered_video.mp4; the receipt names final_video.mp4.
+        if (entry["output_sha256"] != draft["media"]["sha256"]
+                or video.parent != resolve_draft_path(draft["media"]["path"], draft_dir).resolve().parent):
+            raise PublishDraftError("preview video differs from draft")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return [_issue("PREVIEW_ENTRY_STALE", "preview_entry", str(exc))]
+    return []
 
 
 def thumbnail_from_export(export_path: Path) -> tuple[Path, dict[str, Any]]:
@@ -318,6 +374,8 @@ def validate_publish_draft(
         )
 
     if check_files and draft_dir is not None:
+        if "preview_entry" in draft:
+            issues.extend(_check_preview(draft, draft_dir))
         if isinstance(media, dict):
             issues.extend(_check_file(media, "media", draft_dir))
             if isinstance(media.get("production_render"), dict):
