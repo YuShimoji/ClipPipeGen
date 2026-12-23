@@ -64,3 +64,33 @@ def test_rounded_subtitle_tail_uses_shorter_media_duration():
     plan = propose_plan(version(), subs, duration=4.9997)
     assert plan["excluded"][-1]["source_range"] == [3, 4.9997]
     apply_edit(version(), {"op": "apply_plan", "plan": plan, "duration": 4.9997})
+
+
+def test_long_event_keeps_context_and_excludes_only_evidenced_asides():
+    subs = cues(*(["屋内の準備を始めます", "屋内の道具を選ぶ", "屋内の席に着く"] * 6),
+                "マイクテストです", "雨が降ったら", "どこに行く？", "いや、屋内です",
+                "屋根があって", "濡れないよ", "なるほど", "それなら安心だね",
+                "ところで次の話", "別件です")
+    plan = propose_plan(version(), subs)
+    assert plan["rule_version"] == "2"
+    assert [s["role"] for s in plan["segments"]] == ["setup", *ROLES]
+    assert plan["segments"][3]["subtitle_ids"] == ["s21", "s22", "s23"]
+    assert plan["segments"][-1]["subtitle_ids"] == ["s24", "s25"]
+    assert "なるほど" in plan["segments"][-1]["reason"]
+    assert plan["excluded"][0]["subtitle_ids"] == ["s18"]
+    assert "配信運営" in plan["excluded"][0]["reason"]
+    assert plan["candidates"][0]["source_range"] == [0, 51]
+
+
+def test_no_invented_tail_or_dangling_condition():
+    plan = propose_plan(version(), cues("雨だ", "本当？", "そう", "傘はある", "明日だったら"))
+    assert plan["missing_roles"] == ["afterglow"]
+    assert plan["segments"][-1]["subtitle_ids"] == ["s2", "s3"]
+    assert "末尾" in plan["segments"][-1]["reason"]
+    assert plan["excluded"][-1]["subtitle_ids"] == ["s4"]
+
+
+def test_recurring_unrelated_topic_stays_outside_setup():
+    other = cues(*(["買物に行く", "買物を終える"] * 5), "雨が降る", "明日は", "予定を変える", "屋内なの？", "そうです")
+    changed = propose_plan(version(), other)
+    assert changed["segments"][0]["source_range"][0] > 0

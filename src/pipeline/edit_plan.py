@@ -8,7 +8,6 @@ import re
 from pathlib import Path
 from uuid import uuid4
 
-from .context_check import _cuts_through_segment
 from .cut_generation import _rank_windows, _speech_islands, _window
 from .cut_selection_packet import _speech_seconds
 from .episode_selection import current_version, load_selection
@@ -20,55 +19,114 @@ TAIL = re.compile(r"^(?:笑|[wｗ]{2,}|[あはハ]{3,}|なるほど|確かに|�
 FILLER = re.compile(r"(?:えーと|えっと|あの|その|うーん)[〜~ー、。…]*$")
 
 
-def _exchange(island, index):
-    """Anchor at a reaction. Only immediate, marked turns can extend it."""
-    setup, reaction = island[index - 1:index + 1]
-    if FILLER.fullmatch(reaction["text"]) or FILLER.fullmatch(setup["text"]) or not REACTION.search(reaction["text"]):
-        return []
-    turns = [("setup", setup, "反応の直前にある発話。"),
-             ("reaction", reaction, "疑問・驚き・強調の表現が続く。")]
-    following = island[index + 1:index + 4]
-    if following and FILLER.fullmatch(following[0]["text"]):
-        following = following[1:]
-    if following and REPLY.search(following[0]["text"]) and not TAIL.search(following[0]["text"]):
-        turns.append(("reply", following[0], "同意・否定・説明の表現で応じる。返しの相手は字幕だけでは不確か。"))
-        following = following[1:]
-    if following and TAIL.search(following[0]["text"]):
-        turns.append(("afterglow", following[0], "直後に笑い・納得・感想の表現がある。"))
-    return turns
+TOPIC = re.compile(r"^(?:(?:じゃあ|では)?[、 ]*(?:まず|続いて)|次の(?:話|お題|質問|コーナー)|話(?:は|が)変わ|ところで|それはさておき)")
+OPEN = re.compile(r"(?:たら|なら|ので|けど|から|って|あって|して|という|ながら|[、,])$")
+CLOSED = re.compile(r"(?:[。！？!?]|です|ます|でした|ました|だよ|だね|だな|よね|ない|かった|った)$")
+ASIDE = re.compile(r"^(?:スパチャ(?:読み|ありがとう)|チャンネル登録|高評価よろしく|音量(?:調整|大丈夫)|マイク(?:の)?テスト|配信設定)")
+FEEDBACK = re.compile(r"^(?:わかった|分かった|了解|助か|よし[っ！!]|やった[！!ー]|そうだね|そうだよね|そうなんだ|そうか|そっか|すごい|なるほど)")
+
+
+def _blocks(cues, all_cues):
+    # Simultaneous captions form a barrier, not a gap that we can silently remove.
+    for island in _speech_islands(cues, gap_threshold_seconds=2.0):
+        block = []
+        for cue in island:
+            overlap = any(other["id"] != cue["id"] and other["start_seconds"] < cue["end_seconds"]
+                          and other["end_seconds"] > cue["start_seconds"] for other in all_cues)
+            if overlap or TOPIC.search(cue["text"]):
+                if block:
+                    yield block
+                block = []
+            if not overlap:
+                block.append(cue)
+        if block:
+            yield block
+
+
+def _omission(cue, previous):
+    text = cue["text"]
+    if not text or FILLER.fullmatch(text):
+        return "空の字幕・言いよどみ"
+    if ASIDE.search(text):
+        return "配信運営についての挿話"
+    if previous and text == previous["text"] and not REACTION.search(text) and not TAIL.search(text):
+        return "直前と同文の繰り返し"
+    return None
+
+
+def _terms(rows):
+    return set(re.findall(r"[一-龥ァ-ヶー]{2,}", " ".join(c["text"] for c in rows)))
+
+
+def _context(block, i):
+    """Stop before a self-contained stretch with a different recurring subject."""
+    anchor = block[i]
+    left, right = i, i + 1
+    while left and anchor["start_seconds"] - block[left - 1]["start_seconds"] <= 45:
+        left -= 1
+    while right < len(block) and block[right]["end_seconds"] - anchor["end_seconds"] <= 50:
+        right += 1
+    core = _terms(block[max(left, i - 3):min(right, i + 5)])
+    if core:
+        for j in range(i - 4, left + 4, -1):
+            prior = _terms(block[j - 5:j - 2]) & _terms(block[j - 2:j + 1])
+            if prior and not core.intersection(_terms(block[j - 5:j + 1])):
+                left = j + 1
+                break
+        for j in range(i + 5, right - 5):
+            following = _terms(block[j:j + 3]) & _terms(block[j + 3:j + 6])
+            if following and not core.intersection(_terms(block[j:j + 6])) and not OPEN.search(block[j - 1]["text"]):
+                right = j
+                break
+    while left < i and left and OPEN.search(block[left - 1]["text"]):
+        left += 1
+    while right < len(block) and OPEN.search(block[right - 1]["text"]):
+        right += 1
+    return block[left:right]
+
+
+def _exchange(block, i):
+    anchor = block[i]
+    if not REACTION.search(anchor["text"]) or ASIDE.search(anchor["text"]):
+        return
+    rows, omitted = [], {}
+    for cue in _context(block, i):
+        why = _omission(cue, rows[-1] if rows else None)
+        if why:
+            omitted[cue["id"]] = why
+        else:
+            rows.append(cue)
+    # Do not strand a conditional at the end of the available source.
+    while rows and OPEN.search(rows[-1]["text"]):
+        rows.pop()
+    if anchor not in rows or rows[0] == anchor:
+        return
+    pivot = rows.index(anchor)
+    reply = next((j for j in range(pivot + 1, len(rows))
+                  if rows[j]["start_seconds"] - anchor["end_seconds"] <= 10
+                  and REPLY.search(rows[j]["text"]) and not TAIL.search(rows[j]["text"])), None)
+    turns = [("setup", rows[:pivot], "反応に先立つ発話とその前提。"),
+             ("reaction", rows[pivot:reply], "疑問・驚き・強調の表現とそれに続く発話。")]
+    if reply is not None:
+        tail = next((j for j in range(reply + 1, len(rows))
+                     if not OPEN.search(rows[j - 1]["text"])
+                     and (TAIL.search(rows[j]["text"]) or FEEDBACK.search(rows[j]["text"]))), None)
+        turns.append(("reply", rows[reply:tail], "同意・否定・説明の表現とその続き。返しの相手は字幕だけでは不確か。"))
+        if tail is not None:
+            turns.append(("afterglow", rows[tail:], f'返しの後の「{rows[tail]["text"]}」に笑い・納得・感想の表現がある。'))
+    if not CLOSED.search(rows[-1]["text"]):
+        role, group, reason = turns[-1]
+        turns[-1] = role, group, reason + "末尾で文が完結したかは字幕だけでは不確か。"
+    window = _window(rows)
+    window.update(turns=turns, omitted=omitted,
+                  speech_seconds=_speech_seconds(rows, window["start_seconds"], window["end_seconds"]))
+    return window
 
 
 def _candidates(cues, all_cues):
-    windows = []
-    for island in _speech_islands(cues, gap_threshold_seconds=2.0):
-        for i in range(1, len(island)):
-            turns = _exchange(island, i)
-            if not turns:
-                continue
-            # Short interjections often depend on the preceding proposition.
-            first = i - 1
-            while first > max(0, i - 3) and len("".join(c["text"] for c in island[first:i])) < 10:
-                prior = island[first - 1]
-                if FILLER.fullmatch(prior["text"]) or TAIL.search(prior["text"]):
-                    break
-                first -= 1
-            context = island[first:i - 1]
-            window = _window(context + [cue for _, cue, _ in turns])
-            start, end = window["start_seconds"], window["end_seconds"]
-            if end - start > 30:
-                continue
-            if any(a["end_seconds"] > b["start_seconds"]
-                   for a, b in zip(window["segments"], window["segments"][1:])):
-                continue
-            # Do not split simultaneous captions, including cues just outside the use.
-            boundaries = {t for cue in window["segments"] for t in (cue["start_seconds"], cue["end_seconds"])}
-            if any(_cuts_through_segment(t, cue, 0) for cue in all_cues for t in boundaries):
-                continue
-            window["setup"] = context + [turns[0][1]]
-            window["turns"] = turns
-            window["speech_seconds"] = _speech_seconds(window["segments"], start, end)
-            windows.append(window)
-    return _rank_windows(windows, topic="", target_duration_seconds=10)
+    windows = [w for block in _blocks(cues, all_cues) for i in range(1, len(block))
+               if (w := _exchange(block, i))]
+    return _rank_windows(windows, topic="", target_duration_seconds=90)
 
 
 def propose_plan(version, subtitles, *, duration=math.inf):
@@ -87,13 +145,13 @@ def propose_plan(version, subtitles, *, duration=math.inf):
         "schema_version": "clippipegen.edit_plan.v1", "plan_id": uuid4().hex,
         "base_version_id": version["version_id"],
         "media_sha256": {k: version["media"][k]["sha256"] for k in ("video", "audio")},
-        "made_by": "propose-edit-plan", "rule_version": "1",
+        "made_by": "propose-edit-plan", "rule_version": "2",
         "event": "", "segments": [], "excluded": [], "missing_roles": list(ROLES), "candidates": [],
     }
     ranked = []
     for use in version["uses"]:
         lower, upper = use.get("source_range") or (0, math.inf)
-        eligible = [c for c in cues if c["text"] and lower <= c["start_seconds"] and c["end_seconds"] <= min(upper, duration)]
+        eligible = [c for c in cues if lower <= c["start_seconds"] and c["end_seconds"] <= min(upper, duration)]
         ranked.extend(_candidates(eligible, cues))
     ranked.sort(key=lambda w: (-len(w["turns"]), -w["score"], -w["speech_seconds"], w["start_seconds"]))
     if not ranked:
@@ -125,27 +183,29 @@ def propose_plan(version, subtitles, *, duration=math.inf):
         if rank == 5:
             break
 
-    setup = "／".join(c["text"] for c in best["setup"])
-    reaction = best["turns"][1][1]
+    setup = best["turns"][0][1][-1]["text"]
+    reaction = best["turns"][1][1][0]
     plan["event"] = f'「{setup}」に「{reaction["text"]}」と反応する。'
-    for role, cue, reason in best["turns"]:
-        start, end = cue["start_seconds"], cue["end_seconds"]
-        evidence = [cue["id"]]
-        if role == "setup":
-            start = best["start_seconds"]
-            evidence = [c["id"] for c in best["setup"]]
-        if plan["segments"]:
-            previous = plan["segments"][-1]["source_range"]
-            between = [c for c in cues if previous[1] <= c["start_seconds"] and c["end_seconds"] <= start]
-            if between:
-                plan["excluded"].append({"source_range": [previous[1], start],
-                                         "subtitle_ids": [c["id"] for c in between],
-                                         "reason": "やり取りの根拠にならない言いよどみ・空の字幕。"})
-            else:
-                previous[1] = start  # Preserve the pause, including possible nonverbal reactions.
-        plan["segments"].append({"role": role, "source_range": [start, end],
-                                 "subtitle_ids": evidence, "reason": reason})
+    for role, group, reason in best["turns"]:
         plan["missing_roles"].remove(role)
+        for cue in group:
+            start, end = cue["start_seconds"], cue["end_seconds"]
+            previous = plan["segments"][-1] if plan["segments"] else None
+            if previous:
+                last = previous["source_range"][1]
+                between = [c["id"] for c in cues if last <= c["start_seconds"] and c["end_seconds"] <= start]
+                if between:
+                    reasons = dict.fromkeys(best["omitted"][key] for key in between)
+                    plan["excluded"].append({"source_range": [last, start], "subtitle_ids": between,
+                                             "reason": "・".join(reasons) + "を除外。"})
+                elif previous["role"] == role:
+                    previous["source_range"][1] = end
+                    previous["subtitle_ids"].append(cue["id"])
+                    continue
+                else:
+                    previous["source_range"][1] = start  # retain nonverbal pauses
+            plan["segments"].append({"role": role, "source_range": [start, end],
+                                     "subtitle_ids": [cue["id"]], "reason": reason})
 
     ranges = [u["source_range"] for u in version["uses"] if u.get("source_range")]
     lower = min((r[0] for r in ranges), default=0)
