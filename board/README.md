@@ -59,6 +59,8 @@ Recordinatorがある端末では `recordinator board next --agent <担当> --de
 `recordinator board add --prefix <接頭辞> --title <題名> --done-when <測れる完了条件>`。
 手で足すときは、既存のカードを写して `id` を次の番号にする。
 `done_when` は、誰が見ても満たしたか分かる一行にする（「良くなった」ではなく「判定がaccept」「誤り率5%未満」）。
+動画・音声・画面に触れるカードには、次の1行を本文に入れる。
+動画・音声・画面の確認は、音を鳴らさず窓を出さずに行う（ffprobe・ffmpeg、画面は headless か画面外描画で消音）。プレイヤー・ブラウザ・既定のアプリで動画や音声を開かない。
 
 ## ClipPipeGenでの置き方（2026-12-20）
 

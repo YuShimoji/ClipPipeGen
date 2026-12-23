@@ -67,6 +67,7 @@ npm install
 ```bash
 # リポ root で
 npm start                 # Electron 起動
+npm start -- --remote-debugging-port=9222  # 担当の検査用。窓を出さず消音（--quiet も同じ）
 npm run smoke             # Node 単体 smoke（Electron なし、status-episode JSON shape を確認）
 npm run smoke:electron    # Electron を --smoke で起動・即終了（バイナリ動作確認）
 ```

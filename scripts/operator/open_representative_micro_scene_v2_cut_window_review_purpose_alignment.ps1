@@ -8,6 +8,7 @@ param(
 )
 
 Set-StrictMode -Version Latest
+if ($env:RECORDINATOR_WORKER_EXPECT -and -not ($PrintPath -or $NoInvoke)) { Write-Host "Skipped: workers must not open windows or play media (AGENTS.md)."; exit 0 }
 $ErrorActionPreference = "Stop"
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path

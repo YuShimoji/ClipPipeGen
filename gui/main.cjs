@@ -13,6 +13,11 @@ const repoRoot = path.resolve(__dirname, "..");
 // checkout's episodes without copying them. Ledger paths are relative to it.
 const workspaceRoot = path.resolve(process.env.CLIPPIPEGEN_WORKSPACE || repoRoot);
 const smokeMode = process.argv.includes("--smoke");
+// 担当（AI）の検査では、窓を出さず音も鳴らさない（本人 2026-12-23）。かんばんの担当と、
+// 外から操作する起動（--remote-debugging-port）は、指定を忘れても必ずこの形になる。
+const quietMode = process.argv.includes("--quiet") || process.env.CLIPPIPEGEN_QUIET === "1" ||
+  Boolean(process.env.RECORDINATOR_WORKER_EXPECT) || app.commandLine.hasSwitch("remote-debugging-port");
+if (quietMode) app.commandLine.appendSwitch("mute-audio");
 const previewReader = createPreviewReader(workspaceRoot);
 
 function createWindow() {
@@ -22,14 +27,19 @@ function createWindow() {
     minWidth: 980,
     minHeight: 680,
     title: "ClipPipeGen",
+    show: !quietMode,
+    skipTaskbar: quietMode,
     backgroundColor: "#f6f4ef",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: !quietMode,
+      offscreen: quietMode,
     },
   });
+  if (quietMode) win.webContents.setAudioMuted(true);
 
   win.loadFile(path.join(__dirname, "renderer.html"));
 }
