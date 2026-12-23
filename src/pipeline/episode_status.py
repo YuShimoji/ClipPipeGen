@@ -26,6 +26,8 @@ from .thumbnail_patch import (
 from .edit_pack import load_edit_pack, validate_edit_pack
 from .episode_pipeline import build_pipeline_status
 from .episode_selection import build_selection_status, summarize_use_timeline
+from .preview_entry import ENTRIES
+from .publish_draft import preview_source
 from .review_surface import LEGACY_SURFACE_NAME, discover_review_surfaces, resolve_review_surface
 from .transcript import (
     count_segment_review_statuses,
@@ -96,6 +98,8 @@ def build_episode_status(
     status["operator_review"] = _operator_review_status(ep_dir, base, status)
     status["final_cut_decision"] = _final_cut_decision_status(ep_dir, base)
     status["selection"] = build_selection_status(ep_dir, base)
+    if (ep_dir / ENTRIES).is_file():
+        _fill_preview_thumbnail_status(status, ep_dir, base)
     status["use_timeline"] = summarize_use_timeline(ep_dir, base)
     status["pipeline"] = build_pipeline_status(ep_dir, base, status)
     status["decisions"] = _annotate_decision_targets(_decision_receipts_status(ep_dir, base), status["selection"], base)
@@ -306,6 +310,19 @@ def _fill_thumbnail_input_status(status: dict[str, Any], input_path: Path) -> No
         "input_schema_issues": [i.to_dict() for i in issues],
         "slots_count": len(payload.get("slots") or []),
         "result_errors": [],
+    }
+
+
+def _fill_preview_thumbnail_status(status: dict[str, Any], ep_dir: Path, base: Path) -> None:
+    try:
+        entry, _, image = preview_source(ep_dir, base, "latest", selection=status["selection"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        # An outdated entry cannot replace the independent patch readback.
+        return
+    status["thumbnail"] = {
+        "state": "ready",
+        "entry_id": entry["entry_id"],
+        "path": _display_path(image, base),
     }
 
 
@@ -636,6 +653,13 @@ def _choose_next_action(status: dict[str, Any]) -> dict[str, str]:
             "owner": "user",
             "action": "Review ED-03 context notes and choose final cuts",
             "reason": "nearby transcript segments may contain setup or continuation context",
+        }
+    if status["thumbnail"].get("entry_id"):
+        stage = next(s for s in status["pipeline"]["stages"] if s["id"] == "publish_draft")
+        return {
+            "owner": "assistant",
+            "action": "validate-publish-draft" if stage["state"] == "ready" else "build-publish-draft",
+            "reason": "the current preview entry supplies the thumbnail",
         }
     if not status["artifacts"]["thumbnail_patch_input"]["exists"]:
         return {

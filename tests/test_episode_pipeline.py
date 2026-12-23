@@ -45,7 +45,9 @@ def test_empty_episode_reports_every_stage_missing_in_order(tmp_path: Path):
     ep_dir = tmp_path / "episodes" / "ep_empty"
     ep_dir.mkdir(parents=True)
 
-    pipeline = build_episode_status(episode_dir=ep_dir, base_dir=tmp_path)["pipeline"]
+    status = build_episode_status(episode_dir=ep_dir, base_dir=tmp_path)
+    assert status["thumbnail"]["state"] == "missing"
+    pipeline = status["pipeline"]
 
     assert [s["id"] for s in pipeline["stages"]] == STAGE_IDS
     assert all(s["state"] == "missing" for s in pipeline["stages"])
@@ -54,6 +56,14 @@ def test_empty_episode_reports_every_stage_missing_in_order(tmp_path: Path):
     assert pipeline["first_incomplete_stage"] == "rights"
     assert pipeline["not_implemented_stages"] == []
     assert pipeline["readback_only"] is True
+
+
+def test_thumbnail_patch_result_alone_is_ready(tmp_path: Path):
+    result = tmp_path / "thumbnail_patch_result.json"
+    result.write_text(json.dumps({"patch_result": {"errors": []}}), encoding="utf-8")
+    status = build_episode_status(episode_dir=tmp_path, base_dir=tmp_path)
+    assert status["thumbnail"]["state"] == "ready"
+    assert _stages(status)["thumbnail"]["state"] == "ready"
 
 
 def test_stage_readback_follows_files_left_by_each_step(tmp_path: Path):

@@ -302,6 +302,16 @@ def _nle_export_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
 
 def _thumbnail_stage(status: dict[str, Any], ep_dir: Path, base: Path) -> dict[str, Any]:
     thumb = status.get("thumbnail") or {}
+    if thumb.get("entry_id"):
+        return _stage(
+            "thumbnail",
+            "Preview thumbnail",
+            thumb["state"],
+            feature_ids=["TH-02"],
+            next_command="build-publish-draft",
+            detail=f"current preview entry {thumb['entry_id']}",
+            evidence=[thumb["path"]],
+        )
     artifacts = status.get("artifacts") or {}
     result = artifacts.get("thumbnail_patch_result") or {}
     inp = artifacts.get("thumbnail_patch_input") or {}

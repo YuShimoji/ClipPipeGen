@@ -131,7 +131,9 @@ def media_from_production_render(package_dir: Path, *, require_passed: bool = Fa
     }
 
 
-def preview_source(episode: Path, base: Path, selector: str) -> tuple[dict, Path, Path]:
+def preview_source(
+    episode: Path, base: Path, selector: str, *, selection: dict[str, Any] | None = None
+) -> tuple[dict, Path, Path]:
     """Resolve the requested entry without silently falling back to an older render."""
     entries = json.loads((episode / ENTRIES).read_text(encoding="utf-8")).get("entries")
     if not isinstance(entries, list) or not entries:
@@ -143,7 +145,9 @@ def preview_source(episode: Path, base: Path, selector: str) -> tuple[dict, Path
         raise PublishDraftError(f"preview entry not found: {selector}")
     if not isinstance(entry.get("title"), str) or not entry["title"].strip():
         raise PublishDraftError("preview entry title missing")
-    current = build_selection_status(episode, base).get("current_output")
+    if selection is None:
+        selection = build_selection_status(episode, base)
+    current = selection.get("current_output")
     if not current:
         raise PublishDraftError("no verified current output video; check selection-status")
     for key, field in (("output_id", "output_id"), ("output_path", "path"), ("output_sha256", "sha256")):

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from src.cli import episode_selection as sel_cli
-from src.cli import make_episode, preview_entry
+from src.cli import make_episode, preview_entry, status_episode
 
 pytestmark = pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs FFmpeg")
 
@@ -47,6 +47,34 @@ def test_entry_has_real_frame_thumbnail_and_title_does_not_touch_the_render(tmp_
     assert second["entry_id"] == "entry_002" and second["output_sha256"] == before and _sha(video) == before
     entries = json.loads((ep / "review/entries.json").read_text(encoding="utf-8"))["entries"]
     assert [e["title"] for e in entries] == ["仮題その1", "仮題その2"]
+
+
+def test_episode_status_recognizes_only_the_current_preview_thumbnail(tmp_path: Path, monkeypatch, capsys) -> None:
+    ep = _episode(tmp_path, monkeypatch, capsys)
+    args = ["--episode-dir", str(ep)]
+    assert preview_entry.run_make([*args, "--title", "試写", "--made-by", "user:test"]) == 0
+    entry = json.loads(capsys.readouterr().out)["entry"]
+    thumb = tmp_path / entry["thumbnail"]["path"]
+
+    def read_status():
+        assert status_episode.run(args) == 0
+        status = json.loads(capsys.readouterr().out)
+        stage = next(s for s in status["pipeline"]["stages"] if s["id"] == "thumbnail")
+        assert status["thumbnail"]["state"] == stage["state"]
+        return stage
+
+    stage = read_status()
+    assert stage["state"] == "ready"
+    assert entry["thumbnail"]["path"] in stage["evidence"]
+    entries = ep / "review/entries.json"
+    original = entries.read_text(encoding="utf-8")
+    stale = json.loads(original)
+    stale["entries"][-1]["output_id"] = "older_render"
+    entries.write_text(json.dumps(stale), encoding="utf-8")
+    assert read_status()["state"] != "ready"
+    entries.write_text(original, encoding="utf-8")
+    thumb.write_bytes(b"changed")
+    assert read_status()["state"] != "ready"
 
 
 def test_notes_map_through_a_cut_to_use_and_source_time(tmp_path: Path, monkeypatch, capsys) -> None:
