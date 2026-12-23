@@ -91,6 +91,37 @@ def test_edit_continuity_and_order_are_independent(tmp_path, ranges, edited, ord
     assert checks["roles"]["result"] == checks["subtitle_integrity"]["result"] == "not_measured"
 
 
+def test_speech_cut_measures_both_sides_without_scoring(tmp_path):
+    ep = _episode(tmp_path, [(100, 110), (110, 120), (130, 150), (155, 190)])
+    spans = [(100, 121.25), (121.25, 130), (130, 150), (150, 154), (157, 190)]
+    (ep / "transcript.json").write_text(json.dumps({"segments": [
+        {"start_seconds": a, "end_seconds": b} for a, b in spans
+    ]}), encoding="utf-8")
+    result = jo.judge(ep, "o1", REF)
+    assert result["verdict"] == "accept"
+    edit = result["edit_verdict"]
+    assert edit["verdict"] == "not_measured"
+    speech = edit["criteria"]["speech_cut"]
+    assert speech["result"] == "not_measured" and speech["mid_speech_count"] == 1
+    first, second = speech["cuts"]
+    assert first["output_seconds"] == 20 and first["mid_speech"] is True
+    assert first["outgoing"] == {"source_seconds": 120, "mid_speech": True, "nearest_boundary_seconds": 1.25}
+    assert first["incoming"] == {"source_seconds": 130, "mid_speech": False, "nearest_boundary_seconds": 0}
+    assert second["mid_speech"] is False
+    assert second["outgoing"]["nearest_boundary_seconds"] == 0
+    assert second["incoming"]["nearest_boundary_seconds"] == 1
+    assert speech["opening"]["source_seconds"] == 100 and speech["closing"]["source_seconds"] == 190
+
+
+def test_missing_transcript_does_not_imply_zero_mid_speech_cuts(tmp_path):
+    ep = _episode(tmp_path, [(100, 140), (150, 190)])
+    (ep / "transcript.json").unlink()
+    result = jo.judge(ep, "o1", REF)
+    assert result["verdict"] == "accept"
+    assert result["edit_verdict"]["criteria"]["speech_cut"] == {
+        "result": "not_measured", "why": "no transcript segments"}
+
+
 def test_production_caption_checks_detect_zero_length(tmp_path):
     checks = {"output_overlap_count": 0, "zero_length_count": 1, "state_counts": {"whole": 1}}
     (tmp_path / "caption_readback.json").write_text(json.dumps({"checks": checks}), encoding="utf-8")

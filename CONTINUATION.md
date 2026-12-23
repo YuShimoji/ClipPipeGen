@@ -3,7 +3,7 @@ id: continuation
 title: Continuation - ClipPipeGen
 type: resume_surface
 status: active
-last_touched: 2026-12-23
+last_touched: 2026-12-24
 current_slice: final_goal_board_plan
 phase: editing_core_and_publish_preflight
 active_branch: main
@@ -34,7 +34,7 @@ next_action: take_card_CPG-029_from_board
 
 | 流れ | カード（矢印は依存） | 終わると言えること |
 |---|---|---|
-| A 編集の中身（最優先） | CPG-018 → 022。020 → 021。021＋022 → 023（3本 reject）→ 036（4本とも60秒以上。snv・wrl 失敗なし、cb0 一続き・余韻なし、zvr 一続き）→ 016 | 発端・反応・返し・余韻に絞った一本がある |
+| A 編集の中身（最優先） | CPG-018 → 022。020 → 021。021＋022 → 023（3本 reject）→ 036（4本とも60秒以上。snv・wrl 失敗なし、cb0 一続き・余韻なし、zvr 一続き）→ 016。041 で snv の edit_036 は文字起こし上の発話途中 0/1 か所（合否対象外） | 発端・反応・返し・余韻に絞った一本がある |
 | B 出力から投稿直前 | 024 → 025。026 → 027。028。016＋025＋027 → 029 | 残りが本人の一歩だけになる |
 | C 作り直せる通常GUI | 020 → 030。031。021＋027＋030＋031 → 032。037 | 第1段階を画面だけで通せる |
 | D サムネ | 033 → 034 | 人物と文字の差し替えが実物で通る |

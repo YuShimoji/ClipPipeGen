@@ -20,6 +20,8 @@ Episode criteria (each ``pass`` / ``fail`` / ``not_measured``; accept = no ``fai
 
 edit_verdict independently reports ED-22 checks. A failure rejects the edit,
 and missing evidence without a failure leaves it not_measured.
+speech_cut records distances to transcript segment boundaries in source
+seconds. These observations do not determine either verdict.
 
 Multicam artifacts use the ED-14 criteria: technical, sync, audio continuity
 and length. Clip alignment and speech density do not apply to this mode.
@@ -124,7 +126,36 @@ def _subtitle_integrity(folder: Path, receipt: dict[str, Any]) -> dict[str, Any]
             "partial_count": partial}
 
 
-def _judge_edit(ep: Path, output_id: str, receipt: dict[str, Any]) -> dict[str, Any]:
+def _speech_cut(uses: list[dict[str, Any]], segments: list[tuple[float, float]]) -> dict[str, Any]:
+    # CPG-018 found no reliable tolerance for scoring transcript offsets.
+    if not uses or not segments:
+        return {"result": "not_measured", "why": "no rendered uses" if not uses else "no transcript segments"}
+
+    # Adjacent transcript segments share a real boundary lost by density merging.
+    boundaries = [t for pair in segments for t in pair]
+
+    def edge(t: float) -> dict[str, Any]:
+        return {"source_seconds": t, "mid_speech": any(a < t < b for a, b in segments),
+                "nearest_boundary_seconds": round(min(abs(t - b) for b in boundaries), 6)}
+
+    cuts = []
+    for left, right in zip(uses, uses[1:]):
+        end, start = left["source_end"], right["source_start"]
+        if abs(start - end) <= use_timeline.EPS:
+            continue
+        outgoing, incoming = edge(end), edge(start)
+        cuts.append({"output_seconds": left.get("output_end"), "outgoing": outgoing, "incoming": incoming,
+                     "mid_speech": outgoing["mid_speech"] or incoming["mid_speech"]})
+    return {"result": "not_measured", "why": (
+                "CPG-018: 10 s source grid and caption timing error confound the median "
+                "start/end offsets (679.5/440 ms); no reliable speech boundary tolerance"),
+            "basis": "transcript.json segments", "cuts": cuts,
+            "mid_speech_count": sum(c["mid_speech"] for c in cuts),
+            "opening": edge(uses[0]["source_start"]), "closing": edge(uses[-1]["source_end"])}
+
+
+def _judge_edit(ep: Path, output_id: str, receipt: dict[str, Any],
+                segments: list[tuple[float, float]]) -> dict[str, Any]:
     uses = (receipt.get("timeline") or {}).get("uses") or []
     # CPG-018: 48 scenes in five clips support checking discontinuity, not a
     # minimum scene count or gap duration. EPS is only use_timeline precision.
@@ -139,9 +170,7 @@ def _judge_edit(ep: Path, output_id: str, receipt: dict[str, Any]) -> dict[str, 
         edited = order = {"result": "not_measured", "why": "no rendered uses"}
     criteria = {
         "edited": edited, "order": order,
-        "speech_cut": {"result": "not_measured", "why": (
-            "CPG-018: 10 s source grid and caption timing error confound the median "
-            "start/end offsets (679.5/440 ms); no reliable speech boundary tolerance")},
+        "speech_cut": _speech_cut(uses, segments),
         "subtitle_integrity": _subtitle_integrity(ep / "renders" / output_id, receipt),
         "roles": _roles(ep, output_id, uses),
     }
@@ -179,8 +208,10 @@ def judge(ep: Path, output_id: str, reference: dict[str, Any] | None, *, source_
                                   "section_start": offset, "stream_video_id": vid}
 
     tr_path = ep / "transcript.json"
+    segments = []
     if tr_path.is_file() and uses:
-        segs = _merge([(float(s["start_seconds"]), float(s["end_seconds"])) for s in _load(tr_path).get("segments", [])])
+        segments = [(float(s["start_seconds"]), float(s["end_seconds"])) for s in _load(tr_path).get("segments", [])]
+        segs = _merge(segments)
         spoken = sum(_overlap(u["source_start"], u["source_end"], segs) for u in uses)
         share = spoken / total if total else 0.0
         crit["speech_density"] = {"result": "pass" if share >= MIN_SPEECH else "fail", "share": round(share, 3), "threshold": MIN_SPEECH}
@@ -201,7 +232,7 @@ def judge(ep: Path, output_id: str, reference: dict[str, Any] | None, *, source_
         [f"{k} failed" for k in failed] + [f"{k} not measured" for k in unmeasured])
     return {"schema_version": "clippipegen.output_judgment.v1", "episode": ep.name, "output_id": output_id,
             "verdict": verdict, "reason": reason, "criteria": crit, "judged_at": datetime.now(timezone.utc).isoformat(),
-            "judged_by": "rule:judge-output.v1", "edit_verdict": _judge_edit(ep, output_id, receipt)}
+            "judged_by": "rule:judge-output.v1", "edit_verdict": _judge_edit(ep, output_id, receipt, segments)}
 
 
 def run(argv: list[str]) -> int:
