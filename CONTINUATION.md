@@ -26,7 +26,8 @@ next_action: resume_CPG-029_after_youtube_declarations
 
 ## 次の一手
 
-- 2026-12-24: `CPG-029` は `clip_snv1zrcha4o_v2`（CPG-016 の sel_0005・edit_036）から仕上げた `finish_029`（1080p・23項目合格）と実コマの `entry_004` を共有済み。指定7段中、投稿下書きだけ missing。子ども向け・合成メディアの本人申告（Q `01MAJFB5S71111XC0ZB5XKG451`）が両方そろったら、この版で非公開下書き作成 → 検証 → dry-run → pack 再作成・再同期。候補 `clip_wrlxhqdfj_4` は360pのみで、720p以上の素材取得時に再選定。
+- 2026-12-24: `CPG-029` は `clip_snv1zrcha4o_v2`（sel_0005・edit_036）の `finish_029`（1080p・23項目合格）と実コマの `entry_004` を共有済み。指定7段中、投稿下書きだけ missing。候補 `clip_wrlxhqdfj_4` は360pのみで、720p以上の素材取得時に再選定。
+- `CPG-043`（12/24 JST）: 01:22 の回答（Q `01MAHKDW5WQXRT50K98Y9NM7AE`）は「子ども向けではない」「含まない」。07:44 に同じ選択の仕上げ版 `finish_029` を指定した回答（Q `01MAJFB5S71111XC0ZB5XKG451`）で両方「未入力のまま保留する」。この版には先の値を転記しない。両方の保留が解除され申告が確定したら、`entry_004` で非公開下書き作成 → 検証 → dry-run → pack 再作成・再同期。
 
 ### 最終目標までの工程（2026-12-23 本人承認）
 
