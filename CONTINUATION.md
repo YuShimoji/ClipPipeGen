@@ -13,7 +13,7 @@ rights_approval: not_granted
 production_acceptance: false
 public_use: false
 upload_attempted: false
-next_action: take_card_CPG-029_from_board
+next_action: resume_CPG-029_after_youtube_declarations
 ---
 
 # CONTINUATION — ClipPipeGen
@@ -26,7 +26,7 @@ next_action: take_card_CPG-029_from_board
 
 ## 次の一手
 
-- 2026-12-23: 最終工程へ通す1本は `clip_snv1zrcha4o_v2`（sel_0005・edit_036、`CPG-016` 合格）。次は `CPG-029`。話のまとまりは `clip_wrlxhqdfj_4` が上だが 360p のみのため、720p 以上の素材が手に入ったら選び直す。
+- 2026-12-24: `CPG-029` は `clip_snv1zrcha4o_v2`（CPG-016 の sel_0005・edit_036）から仕上げた `finish_029`（1080p・23項目合格）と実コマの `entry_004` を共有済み。指定7段中、投稿下書きだけ missing。子ども向け・合成メディアの本人申告（Q `01MAJFB5S71111XC0ZB5XKG451`）が両方そろったら、この版で非公開下書き作成 → 検証 → dry-run → pack 再作成・再同期。候補 `clip_wrlxhqdfj_4` は360pのみで、720p以上の素材取得時に再選定。
 
 ### 最終目標までの工程（2026-12-23 本人承認）
 
@@ -48,7 +48,7 @@ next_action: take_card_CPG-029_from_board
 | 順 | すること | 対象 |
 |---|---|---|
 | 1 | OAuth クライアント作成と `youtube-auth` | 本人の YouTube チャンネル |
-| 2 | 権利承諾（`record-decision --kind rights_acceptance`、scope=private_upload） | 029 が Episode と SHA-256 を記入 |
+| 2 | 権利承諾（`record-decision --kind rights_acceptance`、scope=private_upload） | `clip_snv1zrcha4o_v2`・`finish_029` SHA-256 `def8f0f0902ec7e6e4c07792902ea8d984bf104d0a1d3e881b48ab96e4d62b45` |
 | 3 | 非公開投稿の指示 | 同上 |
 
 ### 使っている実素材
