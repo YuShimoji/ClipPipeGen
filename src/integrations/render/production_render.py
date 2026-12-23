@@ -655,12 +655,11 @@ def subtitle_presence_readback(
         source_time = _source_time_for_output(timeline, output_time)
         if source_time is None:
             continue
-        line_count = int(item.get("line_count") or 1)
-        band_height = int(layout["line_height"]) * line_count + 2 * int(layout["outline"])
-        band_top = max(0, int(layout["anchor_y"]) - band_height)
+        crop_left, band_top, crop_width, band_height = _subtitle_crop_box(layout, item)
+        scaled_width = max(2, min(320, crop_width))
         crop = (
-            f"crop={int(layout['frame_width'])}:{band_height}:0:{band_top},"
-            "scale=320:-2:flags=area,format=gray"
+            f"crop={crop_width}:{band_height}:{crop_left}:{band_top},"
+            f"scale={scaled_width}:-2:flags=area,format=gray"
         )
         output_frame = work_dir / f"presence_out_{index}.pgm"
         source_frame = work_dir / f"presence_src_{index}.pgm"
@@ -695,6 +694,12 @@ def subtitle_presence_readback(
                 "cue_id": item["cue_id"],
                 "output_seconds": round(output_time, 3),
                 "source_seconds": round(source_time, 3),
+                "crop_box": {
+                    "x": crop_left,
+                    "y": band_top,
+                    "width": crop_width,
+                    "height": band_height,
+                },
                 "mean_abs_difference": difference,
                 "visible": difference is not None and difference >= SUBTITLE_PRESENCE_MIN_MEAN_DIFF,
             }
@@ -704,10 +709,36 @@ def subtitle_presence_readback(
         passed = True
     return {
         "status": "passed" if passed else "failed",
-        "method": "subtitle band mean absolute luma difference, output frame vs same source frame",
+        "method": "subtitle crop mean absolute luma difference, output frame vs same source frame",
         "threshold": SUBTITLE_PRESENCE_MIN_MEAN_DIFF,
         "samples": rows,
     }
+
+
+def _subtitle_crop_box(layout: Mapping[str, Any], item: Mapping[str, Any]) -> tuple[int, int, int, int]:
+    """Return ``(left, top, width, height)`` covering the drawn subtitle box."""
+
+    frame_width = int(layout["frame_width"])
+    frame_height = int(layout["frame_height"])
+    outline = int(layout["outline"])
+    shadow = int(layout.get("shadow") or 0)
+    line_count = max(1, int(item.get("line_count") or 1))
+    band_height = min(frame_height, int(layout["line_height"]) * line_count + 2 * outline)
+    band_top = max(0, min(frame_height - band_height, int(layout["anchor_y"]) - band_height))
+    widths = [
+        int(width)
+        for width in (item.get("measured_width_by_line") or [])
+        if isinstance(width, (int, float)) and width > 0
+    ]
+    if widths:
+        pad = outline + shadow
+        crop_width = min(frame_width, max(widths) + 2 * pad)
+        anchor_x = int(layout.get("anchor_x", frame_width // 2))
+        crop_left = max(0, min(frame_width - crop_width, anchor_x - crop_width // 2))
+    else:
+        crop_left = 0
+        crop_width = frame_width
+    return crop_left, band_top, crop_width, band_height
 
 
 # --------------------------------------------------------------------------- receipt

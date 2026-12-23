@@ -126,6 +126,102 @@ def test_pgm_difference(tmp_path: Path) -> None:
     assert pr._mean_abs_difference(first, tmp_path / "missing.pgm") is None
 
 
+def test_subtitle_crop_box_uses_measured_width_and_falls_back() -> None:
+    layout = {
+        "frame_width": 1920,
+        "frame_height": 1080,
+        "outline": 8,
+        "shadow": 2,
+        "line_height": 115,
+        "anchor_x": 960,
+        "anchor_y": 988,
+    }
+    assert pr._subtitle_crop_box(
+        layout, {"line_count": 1, "measured_width_by_line": [167]}
+    ) == (867, 857, 187, 131)
+    assert pr._subtitle_crop_box(
+        layout, {"line_count": 2, "measured_width_by_line": [120, 480]}
+    ) == (710, 742, 500, 246)
+    assert pr._subtitle_crop_box(layout, {"line_count": 1}) == (0, 857, 1920, 131)
+    assert pr._subtitle_crop_box(
+        {**layout, "anchor_x": 50}, {"line_count": 1, "measured_width_by_line": [300]}
+    ) == (0, 857, 320, 131)
+    assert pr._subtitle_crop_box(
+        layout, {"line_count": 1, "measured_width_by_line": [2400]}
+    ) == (0, 857, 1920, 131)
+
+
+@pytest.mark.skipif(
+    KEIFONT_DIRS is None or FFMPEG is None or FFPROBE is None,
+    reason="needs ffmpeg/ffprobe and the profile font",
+)
+def test_subtitle_presence_short_cue_passes_and_erased_frame_fails(tmp_path: Path) -> None:
+    source = tmp_path / "src.mp4"
+    burned = tmp_path / "burned.mp4"
+    ass_path = tmp_path / "sub.ass"
+    cue = {"cue_id": "cue_000012", "start_seconds": 0.0, "end_seconds": 1.0, "text": "ち~"}
+    subtitle_readback = ps.build_production_subtitles(
+        [cue],
+        frame_width=1920,
+        frame_height=1080,
+        ass_path=ass_path,
+        font_dirs=KEIFONT_DIRS,
+    )
+    subprocess.run(
+        [FFMPEG, "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i",
+         "color=c=0x202020:size=1920x1080:rate=30:duration=1", "-c:v", "libx264",
+         "-pix_fmt", "yuv420p", str(source)],
+        check=True,
+    )
+    ass_escaped = pr._escape_filter_path(ass_path)
+    fonts_escaped = pr._escape_filter_path(Path(subtitle_readback["font"]["directory"]))
+    subprocess.run(
+        [FFMPEG, "-hide_banner", "-v", "error", "-y", "-i", str(source),
+         "-vf", f"ass=filename='{ass_escaped}':fontsdir='{fonts_escaped}'",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(burned)],
+        check=True,
+    )
+    timeline = {
+        "cuts": [{
+            "cut_id": "c",
+            "source_in_seconds": 0.0,
+            "source_out_seconds": 1.0,
+            "output_in_seconds": 0.0,
+            "output_out_seconds": 1.0,
+        }]
+    }
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+    passed = pr.subtitle_presence_readback(
+        video_path=burned,
+        source_path=source,
+        timeline=timeline,
+        subtitle_readback=subtitle_readback,
+        work_dir=work_dir,
+        ffmpeg_path=FFMPEG,
+        runner=subprocess.run,
+    )
+    assert passed["status"] == "passed"
+    assert passed["threshold"] == 6.0
+    assert passed["samples"][0]["cue_id"] == "cue_000012"
+    assert passed["samples"][0]["visible"] is True
+    assert passed["samples"][0]["crop_box"]["width"] < 300
+
+    # Same frame with the subtitle absent must fail under the unchanged threshold.
+    erased = pr.subtitle_presence_readback(
+        video_path=source,
+        source_path=source,
+        timeline=timeline,
+        subtitle_readback=subtitle_readback,
+        work_dir=work_dir,
+        ffmpeg_path=FFMPEG,
+        runner=subprocess.run,
+    )
+    assert erased["status"] == "failed"
+    assert erased["samples"][0]["visible"] is False
+    assert erased["samples"][0]["mean_abs_difference"] == 0.0
+
+
 @pytest.mark.skipif(
     KEIFONT_DIRS is None or FFMPEG is None or FFPROBE is None,
     reason="needs ffmpeg/ffprobe and the profile font",
