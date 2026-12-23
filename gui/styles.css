@@ -743,6 +743,29 @@ h2 {
   margin-left: 8px;
 }
 
+.join-review {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.join-review .detail-row {
+  grid-template-columns: minmax(110px, 23%) 1fr;
+  padding: 6px 0;
+  white-space: pre-line;
+}
+
+.join-review .detail-row:first-child {
+  border-top: 0;
+}
+
+.join-review > button {
+  margin: 6px 8px 6px 0;
+  padding: 7px 12px;
+}
+
 /* .detail-row span is the muted label colour; badges inside a row keep white text. */
 .detail-row .badge {
   color: white;

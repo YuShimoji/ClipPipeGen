@@ -979,6 +979,56 @@ document.querySelector("#selection-render").addEventListener("click", () => {
   if (spec) openStageAction(spec);
 });
 
+let playbackRequest = 0;
+let playbackNote;
+
+async function showEpisodeVideo(clip, comparison) {
+  const request = ++playbackRequest;
+  if (playbackNote) playbackNote.textContent = "";
+  playbackNote = comparison?.note;
+  const video = document.querySelector("#output-video");
+  const error = document.querySelector("#output-error");
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  error.hidden = true;
+  if (!clip) return;
+  try {
+    if (comparison) {
+      const { dir, gap, review, note, label } = comparison;
+      note.textContent = "素材・字幕と出力を確認中…";
+      const response = await window.clipPipe.statusEpisode(dir);
+      if (request !== playbackRequest) return;
+      const latest = response.status?.selection?.join_reviews?.[gap.gap_id];
+      if (!response.ok || JSON.stringify(latest) !== JSON.stringify(review)) {
+        note.textContent = latest?.reason || "比較対象が変わったか確認できません。Refresh で更新してください。";
+        return;
+      }
+      note.textContent = `${label} · ${clockLabel(clip.range[1])} で自動停止`;
+    }
+    const url = await window.clipPipe.outputUrl(clip.path);
+    if (request !== playbackRequest) return;
+    // Chromium's temporal media fragment also stops playback in a background window.
+    video.src = clip.range ? `${url}#t=${clip.range.join(",")}` : url;
+    if (clip.range) {
+      await video.play();
+      // The native fragment end can lag by one timeupdate interval.
+      const stopAtEnd = () => {
+        if (request !== playbackRequest || video.paused) return;
+        const remaining = clip.range[1] - video.currentTime;
+        if (remaining <= 0) video.pause();
+        else setTimeout(stopAtEnd, Math.min(100, remaining * 1000 / video.playbackRate));
+      };
+      stopAtEnd();
+    }
+  } catch {
+    if (request === playbackRequest) {
+      error.hidden = false;
+      if (comparison) comparison.note.textContent = "比較対象を確認または再生できません。";
+    }
+  }
+}
+
 function renderPlayback(outputs) {
   const choice = document.querySelector("#output-choice");
   const video = document.querySelector("#output-video");
@@ -987,19 +1037,7 @@ function renderPlayback(outputs) {
   choice.replaceChildren(...outputs.map((o) => new Option(
     `${o.selection_version} · ${o.output_id} · ${o.why_not_current || "current"}`, o.path,
   )));
-  choice.onchange = async () => {
-    const option = choice.selectedOptions[0];
-    video.removeAttribute("src");
-    video.load();
-    error.hidden = true;
-    if (!option) return;
-    try {
-      const url = await window.clipPipe.outputUrl(option.value);
-      if (option === choice.selectedOptions[0]) video.src = url;
-    } catch {
-      if (option === choice.selectedOptions[0]) error.hidden = false;
-    }
-  };
+  choice.onchange = () => showEpisodeVideo(choice.value && { path: choice.value });
   video.onerror = () => { error.hidden = false; };
   choice.onchange();
 }
@@ -1021,6 +1059,7 @@ function addIntervalAction(row, label, defaults) {
 
 function clockLabel(seconds) {
   if (typeof seconds !== "number" || !Number.isFinite(seconds)) return "?";
+  seconds = Math.round(seconds * 10) / 10;
   const whole = Math.floor(seconds);
   const m = Math.floor(whole / 60);
   const s = String(whole % 60).padStart(2, "0");
@@ -1030,6 +1069,41 @@ function clockLabel(seconds) {
 
 function rangeLabel(range) {
   return Array.isArray(range) && range.length === 2 ? `${clockLabel(range[0])}–${clockLabel(range[1])}` : "whole range";
+}
+
+function renderJoin(gap, review) {
+  const card = document.createElement("section");
+  card.className = "join-review";
+  const heading = selectionLine(`切れ目 ${gap.gap_id}\n${(gap.between || []).join(" → ")}`, `${rangeLabel(gap.source_range)} · ${gap.reason || "理由は未記録"}`);
+  addIntervalAction(heading, "区間を戻す…", { op: "restore-gap", gap_id: gap.gap_id, use_id: "" });
+  card.append(heading);
+  for (const [kind, label] of [["excluded", "消える字幕"], ["partially_excluded", "表示が短くなる字幕"]]) {
+    const lines = (gap.cues || []).filter((cue) => cue.state === kind).map((cue) => `${cue.id}　${cue.text}`);
+    card.append(selectionLine(label, lines.join("\n") || "なし"));
+  }
+  const note = document.createElement("div");
+  note.className = "small muted";
+  note.setAttribute("role", "status");
+  if (!review?.before || !review.after) {
+    note.textContent = review?.reason || "比較できる出力がありません。";
+  } else {
+    const dir = stripPairedQuotes(episodeDirInput.value.trim());
+    for (const [key, label] of [["before", "切る前"], ["after", "切った後"]]) {
+      const clip = review[key];
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn-small";
+      button.textContent = `▶ ${label}　${rangeLabel(clip.range)}`;
+      button.onclick = () => {
+        const choice = document.querySelector("#output-choice");
+        choice.value = clip.path;
+        showEpisodeVideo(clip, { dir, gap, review, note, label });
+      };
+      card.append(button);
+    }
+  }
+  card.append(note);
+  return card;
 }
 
 function renderUseTimeline(timeline) {
@@ -1052,10 +1126,13 @@ function renderUseTimeline(timeline) {
     );
     addIntervalAction(box.lastElementChild, "Cut gap…", { op: "cut-gap", use_id: u.use_id });
   });
-  (tl.excluded || []).forEach((g) => {
-    box.append(selectionLine(`cut ${g.gap_id}`, `${rangeLabel(g.source_range)} between ${(g.between || []).join(" / ")}${g.reason ? ` · ${g.reason}` : ""}`));
-    addIntervalAction(box.lastElementChild, "Restore gap…", { op: "restore-gap", gap_id: g.gap_id, use_id: "" });
-  });
+  if (tl.excluded?.length) {
+    box.append(selectionLine("切れ目の前後3秒", "切った区間は無音とは限りません。字幕の変化は表示時間についての情報です。"));
+    const selection = state.status?.selection;
+    for (const gap of tl.excluded) {
+      box.append(renderJoin(gap, selection?.current_version_id === tl.current_version_id && selection.join_reviews?.[gap.gap_id]));
+    }
+  }
   if (typeof tl.output_duration === "number") box.append(selectionLine("output length", clockLabel(tl.output_duration)));
   const subs = tl.subtitles;
   if (!subs) {

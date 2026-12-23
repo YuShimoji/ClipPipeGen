@@ -365,6 +365,15 @@ def summarize_use_timeline(ep_dir: Path, base: Path) -> dict[str, Any]:
         summary["output_duration"] = timeline.get("output_duration")
     subtitles = full.get("subtitles")
     if subtitles:
+        texts = {s.get("id"): s.get("text", "") for s in
+                 _load_json(ep_dir / "edit_pack.json").get("subtitles") or [] if isinstance(s, dict)}
+        gaps = {g["gap_id"]: g for g in summary["excluded"]}
+        for cue in subtitles["cues"]:
+            for gap_id in cue["gaps"]:
+                gaps[gap_id].setdefault("cues", []).append({
+                    "id": cue["subtitle_id"], "text": texts.get(cue["subtitle_id"], ""),
+                    "state": cue["state"],
+                })
         checks = subtitles.get("checks") or {}
         summary["subtitles"] = {
             "state_counts": checks.get("state_counts") or {},
@@ -512,6 +521,89 @@ def _move_to_interrupted(ep_dir: Path, render_dir: Path, why: str) -> Path:
 # ---------- status ----------
 
 
+def _playable_timeline(base, output, version):
+    """Only a verified render receipt establishes the source-to-player clock."""
+    if not output.get("receipt_path") or not output.get("receipt_sha256"):
+        return None
+    path = _resolve(output["receipt_path"], base)
+    if _sha_or_none(path) != output["receipt_sha256"]:
+        return None
+    receipt = _load_json(path)
+    probe = receipt.get("probe") or {}
+    try:
+        timeline = use_timeline.build_timeline(version["uses"])
+    except use_timeline.TimelineError:
+        return None
+    if (not probe.get("has_audio") or not probe.get("has_video")
+            or (receipt.get("timeline") or {}).get("uses") != timeline["uses"]
+            or not isinstance(probe.get("duration"), (int, float))):
+        return None
+    return timeline["uses"], min(timeline["output_duration"], probe["duration"])
+
+
+def _join_reviews(ep_dir, base, doc, version, current, history, media_ok):
+    gaps = version.get("excluded") or []
+    if not gaps:
+        return {}
+    def unavailable(reason):
+        return {g["gap_id"]: {"reason": reason} for g in gaps}
+
+    if not media_ok:
+        return unavailable("採用素材が変更されたか、見つかりません。")
+    if not current and any(o.get("selection_version") == version["version_id"]
+                           and o.get("input_fingerprint") != live_fingerprint(ep_dir, version) for o in history):
+        return unavailable("字幕・編集情報が出力時から変わりました。再出力してください。")
+    if not current:
+        return unavailable("現行の出力がありません。字幕・編集内容と出力を確認してください。")
+    after = _playable_timeline(base, current, version)
+    if not after:
+        return unavailable("現行出力の時間範囲または音声を確認できません。")
+
+    # History is newest first. Recompute each candidate with today's media and subtitles.
+    versions = {v["version_id"]: v for v in doc["versions"]}
+    pack_hash = _sha_or_none(ep_dir / "edit_pack.json")
+    candidates = []
+    seen = {current["input_fingerprint"]}
+    for output in history:
+        prior = versions.get(output["selection_version"])
+        fingerprint = output["input_fingerprint"]
+        if not prior or fingerprint in seen or output["file_state"] != "verified":
+            continue
+        seen.add(fingerprint)
+        if fingerprint != input_fingerprint({**version, "uses": prior["uses"]}, pack_hash):
+            continue
+        before = _playable_timeline(base, output, prior)
+        if before:
+            candidates.append((output, *before))
+
+    rows, duration = after
+    reviews = {}
+    for gap in gaps:
+        start, end = gap["source_range"]
+        review = reviews[gap["gap_id"]] = {}
+        join = next((a["output_end"] for a, b in zip(rows, rows[1:])
+                     if a["source_end"] == start and b["source_start"] == end), None)
+        if join is None or join >= duration:
+            review["reason"] = "現行出力にこの切れ目がありません。"
+            continue
+        left, right = min(3, join), min(3, duration - join)
+        for output, uses, length in candidates:
+            row = next((u for u in uses if u["source_start"] <= start - left
+                        and u["source_end"] >= end + right), None)
+            if not row:
+                continue
+            offset = row["output_start"] - row["source_start"]
+            if end + right + offset > length + use_timeline.EPS:
+                continue
+            review["before"] = {"path": output["path"], "range": [round(start - left + offset, 6), round(end + right + offset, 6)]}
+            review["after"] = {"path": current["path"], "range": [round(join - left, 6), round(join + right, 6)]}
+            break
+        else:
+            review["reason"] = ("切る前の出力に比較範囲が含まれません。" if candidates else
+                                "同じ素材・字幕で検証できる切る前の出力がありません。")
+    return reviews
+
+
 def build_selection_status(ep_dir: Path, base: Path, *, deep: bool = False) -> dict[str, Any]:
     """Readback of adoption → use → output → review target, with history."""
     base = base.resolve()
@@ -547,7 +639,9 @@ def build_selection_status(ep_dir: Path, base: Path, *, deep: bool = False) -> d
     for out in reversed(doc.get("outputs") or []):
         if current and out["output_id"] == current["output_id"]:
             continue
-        outputs_view.append({**out, "why_not_current": _why_not_current(ep_dir, base, out, fp, media_ok)})
+        file_state = _verify_file(_resolve(out["path"], base), out, deep=True)["state"]
+        outputs_view.append({**out, "file_state": file_state,
+                             "why_not_current": _why_not_current(file_state, out, fp, media_ok)})
     decisions = _decisions_on(ep_dir, base, current)
     draft = _publish_draft_link(ep_dir, current)
     if not media_ok:
@@ -562,6 +656,7 @@ def build_selection_status(ep_dir: Path, base: Path, *, deep: bool = False) -> d
         "path": _display(ep_dir / FILENAME, base),
         "current_version_id": version["version_id"],
         "current_version": {**version, "media": media_view},
+        "join_reviews": _join_reviews(ep_dir, base, doc, version, current, outputs_view, media_ok),
         "input_fingerprint": fp,
         "current_output": current,
         "current_review_target": current and {**current["review_target"], "output_id": current["output_id"]},
@@ -587,10 +682,9 @@ def _current_output(ep_dir: Path, base: Path, doc: dict[str, Any], fp: str | Non
     return None
 
 
-def _why_not_current(ep_dir: Path, base: Path, out: dict[str, Any], fp: str | None, media_ok: bool) -> str:
-    check = _verify_file(_resolve(out["path"], base), out, deep=True)
-    if check["state"] != "verified":
-        return f"file {check['state']}"
+def _why_not_current(file_state: str, out: dict[str, Any], fp: str | None, media_ok: bool) -> str:
+    if file_state != "verified":
+        return f"file {file_state}"
     if not media_ok:
         return "adopted media not verified"
     if out.get("input_fingerprint") != fp:
