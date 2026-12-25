@@ -10,7 +10,7 @@
 | 方針・成功定義v1・絶対制約 | [CLAUDE](../CLAUDE.md)「成功定義（v1）」「絶対的な制約」 |
 | 運用・責務・NLMYTGen境界 | [INVARIANTS](INVARIANTS.md)「NLMYTGen との関係」 / [.claude/CLAUDE](../.claude/CLAUDE.md)「最小ルール」 |
 | 自動化境界・CLI bridge | [AUTOMATION_BOUNDARY](AUTOMATION_BOUNDARY.md)「Integration マップ」「NLMYTGen CLI bridge 方針」 |
-| 機能一覧・ID・状態・多視点基準 | [FEATURE_REGISTRY](FEATURE_REGISTRY.md)「ED-14」「ID 規則」「状態」（履歴: [HISTORY](FEATURE_HISTORY.md)） |
+| 機能一覧・ID・状態・多視点基準 | [FEATURE_REGISTRY](FEATURE_REGISTRY.md)「ED-14」「ID 規則」「状態」（履歴・原文: [HISTORY](FEATURE_HISTORY.md)） |
 | 第1段階計画・ED-22・受入手順 | [GUI_MVP_SCOPE](GUI_MVP_SCOPE.md)「開発単位と統合順」「第1段階の受入手順」 |
 | レーン・Slice 1・編集形式 | [LANES](LANES.md) / [FIRST_SLICE](FIRST_SLICE.md) / [EDITORIAL_FORM_VARIANTS](EDITORIAL_FORM_VARIANTS.md) |
 | サムネ雛形・YMM4書き出し手順 | [YMM4手順](walkthrough/YMM4_THUMBNAIL_TEMPLATE_AUTHORING.md)「担当の作業」「手順」（実例: [CPG-034](../board/cards/CPG-034.md)） |
@@ -45,5 +45,5 @@
 | 2026-12-20 | 本人に回さない範囲・YMM4・自動判定 | [AGENTS](../AGENTS.md)「本人に回す作業」・`f54cc34`・`9492b15`・`23c8216` |
 | 2026-12-20 | 多視点の自動判定基準 | [CPG-010](../board/cards/CPG-010.md)・[CPG-011](../board/cards/CPG-011.md)・`a653ae9`・`747a82e` |
 | 2026-12-19 | Task 書込停止、かんばんへ移行 | [board/README](../board/README.md)・`e773bb6`・`78a7309` |
-| 2026-12-19 | S2-V `reject`・ED-14-V `bounded_repair` | [CPG-019](../board/cards/CPG-019.md)・`288572e`・`6bb9659`・`e63fc0d` |
-| 2026-12-12 | D1=A・D4=A・D5=制作形式検証 | Q `01M9AJ341FCCTZ8Y638J4R3W89`・[REGISTRY](FEATURE_REGISTRY.md)「状態遷移ログ」 |
+| 2026-12-19 | S2-V `reject`・ED-14-V `bounded_repair` | [HISTORY](FEATURE_HISTORY.md)「本人回答・所見の原文記録」・`cmsg_01WbdVeMAsMNkYAHpXETZx32BMyGHfrhjEDCv6fN59VeeA`・[CPG-019](../board/cards/CPG-019.md)・`288572e`・`6bb9659`・`e63fc0d` |
+| 2026-12-12 | D1=A・D4=A・D5=制作形式検証・中身再調査 | Q `01M9AJ341FCCTZ8Y638J4R3W89`・[HISTORY](FEATURE_HISTORY.md)「本人回答・所見の原文記録」・[REGISTRY](FEATURE_REGISTRY.md)「状態遷移ログ」 |

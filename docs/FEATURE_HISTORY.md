@@ -230,3 +230,26 @@
 - 2026-05-18: Phase 0 one-pass operator smoke を完了。根拠: ユーザー指示（推奨通り一本通しに進む）+ ignored `episodes/int02h_operator_smoke_20260518` 内で `fetch-source-audio --mode yt-dlp-audio`（source.wav 19.1MB / sha256 77b7e31e0e68...）、`uvx --with vosk python -m src.cli.main transcribe-audio --engine vosk --model _tmp/stt_models/vosk-model-small-en-us-0.15`（real_transcript=true / segment_count=2 / "the" + "bush"）、`init-edit-pack` / `generate-cuts` / `check-cut-context` / `generate-subtitles --wrap-eaw 40 --selected-cuts-only`、`render-tiny-proof --burn-in-subtitles diagnostic`（rendered_video.mp4 0.78s / h264 / aac / 640x360 / 24fps / 101KB / subtitle_burn_in.status=enabled / derived_from_real_transcript=true）、`export-nle`（nle_cut_list.csv 2 行 / source_audio_provider=yt-dlp / transcript_provider=vosk / production_edit_candidate=false）まで連鎖して URL → rendered_video.mp4 + NLE CSV を実証。Vosk Python は `uv tool install vosk` + `uvx --with vosk`、Vosk model は `alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip` から手動 download。Phase 0 で最も明確な詰まり所は STT × コンテンツのミスマッチ（英語 model で 596.48s から 1.1s しか認識せず）であり、Phase 1 候補は日本語 STT 接続、TH-01 walkthrough、SH-02 集約、Publishing の順。Phase 0 は plumbing 一本通しの観測であり、creative acceptance / publishing acceptance / production render / 日本語字幕 typography / GUI render button のいずれにも昇格しない。
 - 2026-05-18: `HoloEN-01` を起票・承認・`in_progress (blocked_waiting_for_url)` に遷移。根拠: ユーザー指示（Phase 0.5 として HoloEN publish-quality diagnostic pilot を日本語 STT より前に挿入、可能なら最小実行、operator-supplied URL がなければ blocked handoff として閉じる）+ COVER 公式 derivative works guidelines（https://hololivepro.com/en/terms/ ）の readback（clip 個別許諾不要・Content ID 登録禁止・members-only / paid / concert 不可・source URL + source title 明記・第三者 IP は operator 確認責任）+ `docs/HOLOEN_PILOT.md` 新規作成（URL 選定条件 / 避けるべき素材 / runbook / quality scorecard / acceptance / blocked state 手順 / 次候補判断）。assistant は任意 URL を勝手に選定せず、actual smoke は operator-supplied HoloEN public VOD URL を待つ。placeholder URL での dry-run readback（no-network / URL scrub / format selector / allowed containers）まで実行済み。Phase 0.5 は creative / production / publish acceptance ではなく、日本語 STT の代替でもない。
 - 2026-12-08: 親 `INT-02` を `proposed` から `done` へ合わせた。根拠: 子 `INT-02a`〜`INT-02h`（fake / local audio / yt-dlp audio / local video / yt-dlp video と各境界 spec）がすべて done で、`fetch-source-audio` / `fetch-source-video` CLI が main にある。あわせて Publishing 行（PB-02〜04）に残っていた文字化け 3 箇所を `c18281b^` の版から復元した。
+
+## 本人回答・所見の原文記録
+
+`CONTINUATION.md` の索引化（CPG-038、`f15e157`）時に欠落した本人原文・所見・出典IDを `f15e157^:CONTINUATION.md` から無改変で転記し、ここから参照できるようにする。
+
+### 2026-12-12 調査・本人回答（Recordinator `01M9AJ341FCCTZ8Y638J4R3W89`、`fa772d3`）
+
+- 中身の到達度（2026-12-12 調査、本人所見「本当に公開を目指すことを提案するほど中身が良くなったか再調査」への答え）: 本人の編集判定が accept で、upload 候補になれる作品は 0 本。OUT-13 Candidate 005 は内部 accept 後に M6 で public・収益化とも deny、ED-18 は reject、ED-14〜16 は当時未試行。調査後の 12/19 に S2 v1-002 は reject、ED-14 v1-001 は bounded_repair。12/09 の本番 render 受け入れは OUT-13 の 6 cut（deny 済みの中身）で、字幕・render の技術品質の確認にとどまる。投稿は fixture の dry-run だけ。
+- 完成の定義（2026-12-09 計画時の問い）: 12/09 の計画はこれを D5「公開を目指す」の回答として扱ったが誤りで、D5 の本人回答は 12/12 の「制作形式の検証を続ける」。
+- 回答済み（2026-12-12、Recordinator `01M9AJ341FCCTZ8Y638J4R3W89`）: D1=A（Thank から transfer。12/12 受領）、D4=A（削除。12/12 実施）、D5=制作形式の検証を続ける。ED-14-DL=取得する（12/12 チャット）。
+
+### 2026-12-19 回答済み（出典: Claude Duet のメッセージ `cmsg_01WbdVeMAsMNkYAHpXETZx32BMyGHfrhjEDCv6fN59VeeA`、`288572e`）
+
+- S2-V（`clip-s2-subaru-evidence-linked-comparison-v1-002`、MP4 `a959dc50…c72d00f`）: 差し戻しでクローズ。理由は S2 の形式がレガシー化したため（本人）。S2 の工程は閉じ、作り直さない。
+- ED-14-V（`clip-ed14-holo7dtd-day1-multicam-v1-001`、`final.mp4` `07076787…`）: 直す点あり。本人所見「スバルとおかゆの繋げ方でスバルの声がチャタリングして不自然。ぼたんのほうは自然。全くズレがない」。繋げ方は「特徴的な場面を他視点でも繰り返し見せて反応を載せる」案も挙がったが、プロジェクトの推奨で進める（本人）。推奨: 試作の直しは、場面ごとに音声の持ち主を一人に固定して映像だけ切り替える（plan の `audio` 欄で指定できる）。`judge-output --multicam-artifact <フォルダ>` で確認できる（CPG-011。合成プランの30秒交替は reject、固定は accept）。繰り返し見せる形は ED-15 の候補として残し、第1段階（一主視点）を優先する。
+- 12/22（U9、[CPG-019](../board/cards/CPG-019.md)、`6bb9659`・`e63fc0d`）: Drive から復元した両 MP4 の SHA-256 を各 `run_manifest` と照合し、S2-V は `reject`、ED-14-V は `bounded_repair` として `record-decision` で記録。両 Episode を判定記録ごと Drive の `shared` に送信。`pull-episode` で別の場所に復元し、復元先の `episodes/` の親を基準に `verify-decision --base-dir . --receipt episodes/<ID>/artifacts/decisions/editorial_<artifact id>.json` で両方 current。回答時刻は不明のため `reviewed_at` は回答記録 `288572e` の著者日時。
+
+### 2026-12-19〜20 進め方の決まり・参照
+
+- 2026-12-20 本人「区間設定など没頭化が見られる」への対処: `trace-clip-source --make` が説明欄の時刻→切り抜き字幕の照合（12/20 追加、動画を取得しない）→切り抜き音声の照合→よく再生された所→切り抜きそのもの、の順で区間を決めて記録し、モデルは固定 URL から取得する。
+- 2026-12-20 本人「採否は測れる基準で自動判定し、本人の採否を次へ進む条件にしないでください」: `judge-output` の仮判定で次へ進み、本人の判定が後から来れば覆りとして扱う。
+- 試しの一本（2026-12-19 仮の候補）: 切り抜き「【ホロ7DTDハード】銃ししろんの強さを間近で見て驚愕のスバルおかゆ」（https://www.youtube.com/watch?v=SNv1zRChA4o）。
+- [参考2作の通し視聴](recordinator://task/afa643d8-4117-553e-8cdc-eba741666a01)は、画と音を同時に等速で確かめる手段か試写者の所見が届くまで再調査しない。
