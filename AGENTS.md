@@ -3,8 +3,8 @@
 最初に [docs/INDEX.md](docs/INDEX.md) を読み、当たる行の先だけを開く。
 
 - 作業はかんばん（[board/README.md](board/README.md)）のカードを1枚ずつ取って進める（2026-12-20 本人）。Recordinator の Task への書き込みは 2026-12-19 に止めた。本人の判断待ちだけ Recordinator の問いにする（Project ID: `p6313bfe824`）。
-- 新しい作業は自分で始めず、`recordinator board add --kind <research|prep|implement|test|fetch|judge|design|accept>` でカードにしてから `board next` で振り分ける（2026-12-21 本人）。
-- Claude 向けは判断・設計・検収（`judge`・`design`・`accept`）だけ。手順の決まった作業（調べもの・下準備・実装・試験の追加・取得や配置）は Codex・Antigravity・Haiku 向けにする。
+- 新しい作業は自分で始めず、`recordinator board add` でカードにしてから `board next` で振り分ける（2026-12-21 本人）。
+- 担当AIと検収AIは名指ししない（本人 2026-12-25「他のカードもモデル指定はユニバーサルにしたい」）。書き方（AIの案）は `--for-agent claude,codex,antigravity,haiku --review peer`。要る端末は `--for-device`、画面・配備・clone外への保存などは `--needs` に書く。`--kind` と `--prefer` は名指しが入るので、REC-124（Recordinator）が済むまで付けない。
 - 共通の開発思想は `~/.claude/docs/ops/principles.md`（正本は Recordinator の `docs/PRINCIPLES.md`）。文書・作業場所を増やす前に読む。
 
 ## 動画・音声・画面の確認（2026-12-23 本人「動画の確認は音なし・ウィンドウを出さない形」）
