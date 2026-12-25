@@ -164,6 +164,15 @@
 - `publish_draft.json`：metadata 確定版
 - `upload_receipt.json`：YouTube video ID、upload status、visibility 状態
 
+### 非公開投稿までの方式の検証（2026-12-25、[CPG-044](../board/cards/CPG-044.md)）
+
+判定は妥当。目標は [1 Episode の非公開投稿と受領記録](../CONTINUATION.md)。YouTube Studio でも対象視聴者の指定と、現実らしく見える加工・生成コンテンツの開示が必要。Studio で手入力すると、同じ版の照合と受領記録を別途行う必要がある。既存の CLI で下書きから受領記録までつなぐ。
+
+- [YouTube の対象視聴者](https://support.google.com/youtube/answer/9527654)・[加工や生成の開示](https://support.google.com/youtube/answer/14328491)・[動画の status](https://developers.google.com/youtube/data/reference/rest/v3/videos) を照合した。API は `selfDeclaredMadeForKids` と `containsSyntheticMedia` を受け付ける。両方の明示入力を下書きの条件にするのは [CPG-027](../board/cards/CPG-027.md) の決まり。
+- [videos.insert](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) は公開設定の省略時に public が既定。既存の [投稿処理](../src/integrations/youtube/upload.py) は下書きの status を渡し、要求した設定と応答の公開状態を記録する。権利承諾は下書きの SHA-256 と照合する。
+- [CPG-029](../board/cards/CPG-029.md) の取得7回のうち6回は同じ短字幕の検査で返却。FFmpeg の [cropdetect](https://ffmpeg.org/ffmpeg-filters.html#cropdetect) は映像の有効領域を探す。字幕の検査には [描画位置に合わせた切り出しと元フレームとの差分](../src/integrations/render/production_render.py) を使う。[CPG-039](../board/cards/CPG-039.md) は閾値6を維持し、短字幕で35.459、字幕なしの再圧縮映像で1.186を記録した。7回目は仕上げの23項目が合格し、[CPG-040](../board/cards/CPG-040.md) の実コマのサムネも含めて7段中6段が ready。
+- 残るのは下書き。仕上げ版 `finish_029` の両申告は [最新の回答](../CONTINUATION.md) で保留。両方が確定したら `entry_004` から下書き作成・検証・通信なしの dry-run・pack 再作成・再同期へ進む。追加カード・問いはなし。
+
 ### 境界
 
 - **やる**：metadata 整形、upload、thumbnail 設定、visibility 更新、receipt 保存
@@ -184,7 +193,7 @@
 
 ### Editing / Thumbnail → Publishing
 
-- 動画ファイル・サムネ画像は YMM4／外部 NLE／future renderer から渡す
+- 仕上げ版と試写用の entry から [build-publish-draft](../src/cli/build_publish_draft.py) で非公開の下書きを作る。仕上げの検査結果と動画の SHA-256 を照合し、同じ entry の題名とサムネを使う。YMM4／外部 NLE の書き出しも指定できる。
 
 ### Publishing → 公開
 
