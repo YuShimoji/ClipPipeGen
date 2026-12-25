@@ -2,6 +2,8 @@
 
 最初に [docs/INDEX.md](docs/INDEX.md) を読み、当たる行の先だけを開く。
 
+- 作業範囲は ClipPipeGen。別リポは本人が明示した範囲だけ扱う。NLMYTGen は存在確認・場所の解決と CLI subprocess 経由の利用に限る。
+
 - 作業はかんばん（[board/README.md](board/README.md)）のカードを1枚ずつ取って進める（2026-12-20 本人）。Recordinator の Task への書き込みは 2026-12-19 に止めた。本人の判断待ちだけ Recordinator の問いにする（Project ID: `p6313bfe824`）。
 - 新しい作業は自分で始めず、`recordinator board add` でカードにしてから `board next` で振り分ける（2026-12-21 本人）。
 - 担当AIと検収AIは名指ししない（本人 2026-12-25「他のカードもモデル指定はユニバーサルにしたい」）。書き方（AIの案）は `--for-agent claude,codex,antigravity,haiku --review peer`。要る端末は `--for-device`、画面・配備・clone外への保存などは `--needs` に書く。`--kind` と `--prefer` は名指しが入るので、REC-124（Recordinator）が済むまで付けない。
@@ -42,7 +44,7 @@
 ## 完了報告と地図
 
 - 完了報告の構成と禁止事項は [docs/AGENT_OPERATION_CONTRACT.md](docs/AGENT_OPERATION_CONTRACT.md)「Report Format」「Prohibited Report Contents」に従う。
-- 報告は自然文で、変更の意味・根拠・残る不確実性・次の一手を論理鎖でつなぐ。複数項目は比較表にし、違う bottleneck を解く 2〜4 個の入口を示す。空ラベル（`summary` / `evidence` 等）や bare path list・test 名だけの説明は使わない。スライス区切りでは drift を内部確認し、発火時だけ自然文で触れる。cross-project 作業のみ冒頭に 1 行 `Scope: ...` を置く。
+- 報告は自然文で「実体ある内容」を書き、変更の意味・根拠・残る不確実性・次の一手を論理鎖でつなぐ。複数項目は比較表にし、違う bottleneck を解く 2〜4 個の入口を示す。空ラベル（`summary` / `evidence` 等）や bare path list・test 名だけの説明は使わない。スライス区切りでは drift を内部確認し、発火時だけ自然文で触れる。cross-project 作業のみ冒頭に 1 行 `Scope: ...` を置く。
 - 報告の最後に本人が次に送るとよい依頼があるときは、情報文字列 `next-prompt`（`.promptpalette/flow.json` の場面 id が分かれば `step=<場面id>` や `step=<ループid>/<場面id>`）のコードブロックに依頼文だけを書く（分岐時は最大3つ、無ければ書かない）。
 - 地図は `.promptpalette/flow.json`。2回以上または「毎回」「いつも」と言われた依頼は該当場面の `prompts` へ登録する（名前10文字前後、原文ベース、`global:<id>` 重複なし、`owner: user` 本文は変えず案を報告、秘密・個人情報・会話内容禁止）。編集後は `outputs/PromptPalette/PromptPalette.exe --check-flow .promptpalette/flow.json`（PowerShell は `| Out-String`、Bash は `| cat`）の終了コード0を確認して commit する。
 

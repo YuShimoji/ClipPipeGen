@@ -3,7 +3,7 @@ id: continuation
 title: Continuation - ClipPipeGen
 type: resume_surface
 status: active
-last_touched: 2026-12-24
+last_touched: 2026-12-26
 current_slice: final_goal_board_plan
 phase: editing_core_and_publish_preflight
 active_branch: main
@@ -22,7 +22,7 @@ next_action: resume_CPG-029_after_youtube_declarations
 
 - 入口・所在・決まり・直近の判断: [docs/INDEX.md](docs/INDEX.md)。作業は [board/README.md](board/README.md) のカードを取り進める。別端末の環境構築は [README.md](README.md)「別の端末で始める」。
 - 基準端末は U9（夜間ループ・試験）と J 端末（GPU 文字起こし・重い描画）。共有フォルダは Drive の `マイドライブ/video-generation/ClipPipeGen/shared`。
-- 権限欄はすべて未承認（rights / production / public / monetized / upload）。最終条件は1 episodeの YouTube **private** upload と receipt（2026-12-09 本人回答）。
+- 権限欄はすべて未承認（rights / production / public / monetized / upload）。最終条件は1 episodeの YouTube **private** upload と receipt（2026-12-09本人回答）。
 
 ## 次の一手
 
@@ -31,7 +31,7 @@ next_action: resume_CPG-029_after_youtube_declarations
 
 ### 最終目標までの工程（2026-12-23 本人承認）
 
-進み具合の正本は `board/cards/`。
+足りないのは「編集の中身」と「出力より後ろを実素材でつなぐこと」。進み具合の正本は `board/cards/`。実素材の区間・判定と U9 の取得設定は [履歴](docs/FEATURE_HISTORY.md)「2026-12-23 実素材と取得の記録」。
 
 | 流れ | カード（矢印は依存） | 終わると言えること |
 |---|---|---|
@@ -41,8 +41,8 @@ next_action: resume_CPG-029_after_youtube_declarations
 | D サムネ | 033 → 034 | 人物と文字の差し替えが実物で通る |
 
 - CPG-003（Python 3.12 試験）は端末 Thank が要る。編集案の設計は [GUI_MVP_SCOPE.md](docs/GUI_MVP_SCOPE.md)「単位3bの設計」（ED-22）、配信探しは INT-06。
-- 見直し条件: 023 の fail は 018・021 を直す（基準は緩めない）。028 で高画質不可のため共有済み Thank 版 1080p（`clip_snv1zrcha4o_v2`）を使う。
-- 等速・音ありの通し視聴は完了条件から除外（聴感は未確認、所見が届いたら覆り扱い）。取得の不調（U9 403 等）は止まる理由にせず通る端末へ回す。判定依頼は1日未回答で仮判定のまま進む（`expired`）。
+- 見直し条件: 023 で3本とも編集の判定を通らなければ 029 に進まず 018・021 を直す（基準は緩めない）。028 で高画質不可のため共有済み Thank 版 1080p（`clip_snv1zrcha4o_v2`）を使う。
+- 等速・音ありの通し視聴は完了条件から除外（016・018）。聴感は未確認。本人か試写者の所見が届いたら覆りとして扱う。
 
 ### 本人の一歩（029 の後。カードにしない）
 
@@ -51,23 +51,6 @@ next_action: resume_CPG-029_after_youtube_declarations
 | 1 | OAuth クライアント作成と `youtube-auth` | 本人の YouTube チャンネル |
 | 2 | 権利承諾（`record-decision --kind rights_acceptance`、scope=private_upload） | `clip_snv1zrcha4o_v2`・`finish_029` SHA-256 `def8f0f0902ec7e6e4c07792902ea8d984bf104d0a1d3e881b48ab96e4d62b45` |
 | 3 | 非公開投稿の指示 | 同上 |
-
-### 使っている実素材
-
-| Episode（`shared/episodes/`） | 元配信と区間 | 自動判定 |
-|---|---|---|
-| `clip_snv1zrcha4o_v2`（Thank、1080p、MP4 `d90d1d47…`） | Kfu13pGNAms 2:00:30〜2:10:30 | accept（一致 0.717・発話 0.968） |
-| `clip_snv1zrcha4o_v2_360p`（U9、MP4 `dbbef51f…`） | 同上 | accept（0.767・0.975） |
-| `clip_cb0o_w4_jvm` | SO4RGesjHjc 0:47:30〜0:57:30 | accept（0.950・0.987） |
-| `clip_wrlxhqdfj_4` | o0v7SG5zbQc 0:00:40〜0:10:40 | accept（0.717・0.832） |
-| `clip_zvr8ltv8uco` | aQgq0DC5DEE 0:26:20〜0:36:10 | accept（0.797・0.985） |
-
-- `clip_snv1zrcha4o`（0:25:00〜0:36:00）と `beats_20261220` は無関係・場面一致 0.0 で不採用。区間決定は `caption_match`（`trace-clip-source --clip-url <URL> --decide` で作り直せる）。
-
-### U9 の取得
-
-- 403 対策: 動画取得時のみ `XDG_CONFIG_HOME=D:\AI-Runs\tools\ytdlp-u9`（player_client=mweb）と `TOKEN_TTL=0` を渡す（`D:\AI-Runs\tools\bgutil\server` 2.0.2）。字幕・メタデータには渡さない。
-- `CPG-028`（2026-12-23）で web_safari は画像のみ、mweb は format 18（360p）のみ。Thank では `CLIPPIPE_YTDLP` で 2026.12.06 以降を指定。
 
 ## ブロッカー
 

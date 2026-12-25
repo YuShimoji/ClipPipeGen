@@ -72,7 +72,7 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
 | ED-05b | text_measure bridge migration | proposed | NLMYTGen 側で `measure-text` standalone CLI が採用された段階で ClipPipeGen 側の `text_measure.py` を bridge に縮約する。詳細: `docs/proposals/0002` |
-| ED-21 | 本番字幕スタイル profile v1 | in_progress | 追跡 JSON 1 件（family・期待 font sha256・サイズ/縁/影の比率・位置・最大行数・safe-area）を ASS writer が読む。テキスト正規化（絵文字・「、 」の空白）。libass readback で期待 family 以外なら render 失敗。絵文字の扱いと見た目確認は本人。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `b6ebf5d`）、残: 本人の見た目確認と受け入れ記録 |
+| ED-21 | 本番字幕スタイル profile v1 | in_progress | 追跡 JSON 1 件（family・期待 font sha256・サイズ/縁/影の比率・位置・最大行数・safe-area）を ASS writer が読む。テキスト正規化（絵文字・「、 」の空白）。libass readback で期待 family 以外なら render 失敗。絵文字は取り除く（本人決定、`adf410c`）。見た目確認は本人。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `b6ebf5d`）、残: 対象版の見た目確認と受け入れ記録。OUT-13 全 6 cut の技術品質の受け入れは [履歴](FEATURE_HISTORY.md)「2026-12-09 本番字幕と OUT-13」参照 |
 | ED-22 | 一場面の編集案（作成・一括適用・判定） | approved | 文字起こしから発端・反応・返し・余韻の区間と除外理由を持つ編集案を作り、一つの選択版として適用し、`judge-output` の `edit_verdict` で測る。受入: 実素材3本で旧新の出力と判定が残り、作品固有の時刻・台詞をコードに持たない。設計: [GUI_MVP_SCOPE](GUI_MVP_SCOPE.md) の単位3b。根拠: 本人の計画承認 2026-12-23 |
 
 ### Thumbnail
