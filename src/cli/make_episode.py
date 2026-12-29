@@ -141,6 +141,8 @@ def run(argv: list[str]) -> int:
     video_id, audio_id = f"src_video_{args.episode_id}", f"src_audio_{args.episode_id}"
 
     def step(name: str, argv_: list[str], *, ok_codes: tuple[int, ...] = (0,)) -> Any:
+        if name in _PROGRESS:  # stdout stays one JSON document
+            print(_PROGRESS[name], file=sys.stderr, flush=True)
         code, payload, err = _call(commands[argv_[0]], argv_[1:])
         log["steps"].append({"step": name, "argv": argv_, "exit_code": code, "output": payload, "stderr": err})
         if code not in ok_codes:
@@ -251,6 +253,17 @@ def run(argv: list[str]) -> int:
 
 
 _VIDEO_ID = re.compile(r"(?:[?&]v=|youtu\.be/|/live/|/shorts/)([A-Za-z0-9_-]{11})")
+
+
+_PROGRESS = {
+    "fetch-source-video": "映像を取得しています…",
+    "fetch-source-audio": "音声を取り出しています…",
+    "transcribe-audio": "文字起こしをしています…（長さに応じて数分）",
+    "generate-subtitles": "字幕の下書きを作っています…",
+    "render-selected-output": "字幕つきの動画を書き出しています…",
+    "judge-output": "出力を測っています…",
+    "push-episode": "共有フォルダへ送っています…",
+}
 
 
 def judge_argv(epd: str, output_id: str, reference: str | None, source_url: str | None) -> list[str]:

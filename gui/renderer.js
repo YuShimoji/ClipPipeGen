@@ -390,6 +390,18 @@ function expandTemplate(template, ctx) {
   return String(template ?? "").replace(/\{(\w+)\}/g, (_m, key) => (ctx[key] ?? ""));
 }
 
+// Shown instead of the CLI's option values; the value sent stays the same.
+const OPTION_LABELS = {
+  "": "選んでください", yes: "はい", no: "いいえ",
+  "local-media-video": "この端末の動画を使う", "yt-dlp-video": "YouTube から取得",
+  "local-media-audio": "取得済みの映像から取り出す", "yt-dlp-audio": "YouTube から取得",
+  "whisper-cpp": "whisper.cpp（標準）", vosk: "Vosk", fake: "試験用",
+  auto: "確認用（標準）", uses: "使う区間だけ", production: "仕上げ（本番の字幕と画質）", tiny: "冒頭だけ",
+  diagnostic: "焼き込む", off: "なし", native: "動画に焼き込む", sidecar: "別ファイル", none: "なし",
+  private: "非公開", unlisted: "限定公開",
+  "set-range": "範囲を変える", "cut-gap": "途中を切る", "restore-gap": "切った所を戻す",
+};
+
 function fieldControl(field, value) {
   let control;
   const choices = field.choices ? materialChoices(field.choices) : [];
@@ -402,7 +414,7 @@ function fieldControl(field, value) {
     field.options.forEach((option) => {
       const opt = document.createElement("option");
       opt.value = option;
-      opt.textContent = option;
+      opt.textContent = OPTION_LABELS[option] ?? option;
       control.append(opt);
     });
     control.value = value || field.options[0];
@@ -439,7 +451,7 @@ function fieldRow(field, control) {
   if (field.required) {
     const req = document.createElement("span");
     req.className = "muted small";
-    req.textContent = " (required)";
+    req.textContent = "（必須）";
     label.append(req);
   }
   control.id = `stage-field-${field.name}`;
@@ -472,10 +484,10 @@ function openStageAction(spec, overrides = {}, preset = {}) {
     stageActionForm.append(fieldRow(field, fieldControl(field, value)));
   });
   if (spec.fixed.length > 0 || (spec.fixedFlags || []).length > 0) {
-    const fixed = document.createElement("p");
-    fixed.className = "muted small";
-    fixed.textContent =
-      "Fixed: " +
+    const fixed = document.createElement("details");
+    fixed.className = "muted small action-fixed";
+    fixed.innerHTML = "<summary>自動で入る値</summary><p></p>";
+    fixed.lastElementChild.textContent =
       [...spec.fixed.map(([flag, tpl]) => `${flag} ${expandTemplate(tpl, ctx)}`), ...(spec.fixedFlags || [])].join("  ");
     stageActionForm.append(fixed);
   }
@@ -570,13 +582,6 @@ function renderStreamResults(report) {
   }
   const labels = { found: "候補あり", empty: "調べた範囲に該当なし", failed: "取得失敗", partial: "一部取得失敗" };
   line(`${labels[report.status]} · 候補 ${report.candidates.length}件 · 除外 ${report.excluded.length}件`);
-  for (const scope of report.scopes) {
-    const range = scope.status === "searched" ? `${scope.count}件（上限${scope.limit}件）` :
-      scope.status === "failed" ? "取得失敗" : "未検索";
-    line(`${scope.target} — ${range}`);
-  }
-  for (const failure of report.failures) line(failure);
-  line(`条件・結果・除外理由の保存先　${report.path}`);
   for (const item of report.candidates) {
     const row = document.createElement("article");
     row.className = "selection-block";
@@ -608,6 +613,17 @@ function renderStreamResults(report) {
     row.append(make, " ", pick);
     streamResults.append(row);
   }
+  const range = document.createElement("details");
+  range.className = "muted small";
+  range.append(node("summary", "", "調べた範囲と取得できなかった所"));
+  for (const scope of report.scopes) {
+    const result = scope.status === "searched" ? `${scope.count}件（上限${scope.limit}件）` :
+      scope.status === "failed" ? "取得失敗" : "未検索";
+    line(`${scope.target} — ${result}`, range);
+  }
+  for (const failure of report.failures) line(failure, range);
+  line(`条件・結果・除外理由の保存先　${report.path}`, range);
+  streamResults.append(range);
   streamResults.scrollIntoView({ block: "start" });
 }
 
@@ -630,24 +646,24 @@ async function runActiveAction() {
   if (activeAction.type === "stage") {
     const { spec, ctx } = activeAction;
     if (ctx.epDir !== episodeContext().epDir) {
-      return showLocalError("Episode changed. Reopen the action for the selected episode.");
+      return showLocalError("選んでいる Episode が変わりました。操作を開き直してください。");
     }
     if (spec.id === "edit-episode-uses" && values.op === "cut-gap") {
       if (!values.start || !values.end || !(Number(values.start) < Number(values.end))) {
-        return showLocalError("bad_range: Enter source seconds with start < end.");
+        return showLocalError("bad_range: 開始と終了を秒で入れ、開始を終了より前にしてください。");
       }
     }
     const fixedValues = Object.fromEntries(spec.fixed.map(([flag, tpl]) => [flag, expandTemplate(tpl, ctx)]));
     const missing = spec.fields.filter((f) => f.required && f.type !== "checkbox" && !values[f.name]).map((f) => f.name);
-    if (missing.length > 0) return showLocalError(`missing required fields: ${missing.join(", ")}`);
+    if (missing.length > 0) return showLocalError(`未入力の必須欄: ${spec.fields.filter((f) => missing.includes(f.name)).map((f) => f.label || f.name).join("、")}`);
     summaryLines = [
       ...Object.entries(fixedValues).map(([k, v]) => `  ${k} ${v}`),
       ...(spec.fixedFlags || []).map((flag) => `  ${flag}`),
       ...summarisePayload(values).split("\n"),
     ];
     commandLine = `python -m src.cli.main ${spec.command}`;
-    title = `Run ${spec.command}`;
-    reason = `${spec.reason} Network: ${spec.network}.`;
+    title = spec.label;
+    reason = spec.reason;
     invoke = () => window.clipPipe.runStageAction({ runId, actionId: spec.id, values, fixedValues });
   } else {
     const kind = activeAction.kind;
@@ -691,7 +707,7 @@ async function runActiveAction() {
     }
     if (pending !== activeAction || ctx.epDir !== episodeContext().epDir) return;
     if (JSON.stringify(values) !== JSON.stringify(collectFormValues())) {
-      return showLocalError("Fields changed during preview. Run again to check the new values.");
+      return showLocalError("確認中に入力が変わりました。もう一度実行してください。");
     }
     let data = null;
     try {
@@ -701,15 +717,16 @@ async function runActiveAction() {
     }
     if (!preview.ok || !data || data.ok === false) {
       const code = data?.code ? `${data.code}: ` : "";
-      return showLocalError(`Preview failed, nothing was changed: ${code}${data?.error || preview.error || preview.stderr || "unknown error"}`);
+      return showLocalError(`確認で止まりました。何も変わっていません。${code}${data?.error || preview.error || preview.stderr || "unknown error"}`);
     }
     impactText = describeImpact(data);
   }
 
-  const ok = await showConfirm({
+  // A search only reads public metadata and saves its own result file.
+  const ok = searching || await showConfirm({
     title,
     summary:
-      (activeAction.type === "stage" ? `About to run this CLI in the workspace. ${activeAction.spec.network}.` : "About to record your decision locally. No network call.") +
+      (activeAction.type === "stage" ? `次の内容で実行します。通信: ${activeAction.spec.network}` : "About to record your decision locally. No network call.") +
       (impactText ? `\n\n${impactText}` : ""),
     command: `${commandLine}\n${summaryLines.join("\n")}`,
     reason,
@@ -727,6 +744,11 @@ async function runActiveAction() {
   stageActionLog.hidden = false;
   stageActionLog.classList.remove("ok", "fail");
   stageActionLog.textContent = "";
+  const startedAt = Date.now();
+  const idleLabel = stageActionRun.textContent;
+  const showElapsed = () => { stageActionRun.textContent = `実行中… ${clockLabel(Math.floor((Date.now() - startedAt) / 1000))}`; };
+  showElapsed();
+  const ticker = setInterval(showElapsed, 1000);
   try {
     const result = await invoke();
     if (searching) {
@@ -756,12 +778,16 @@ async function runActiveAction() {
     // The command, exit code and verdict sit at the top; show them first.
     stageActionLog.scrollTop = 0;
   } finally {
+    clearInterval(ticker);
+    stageActionRun.textContent = idleLabel;
+    const took = clockLabel(Math.round((Date.now() - startedAt) / 1000));
     activeRunId = null;
     stageActionRun.disabled = false;
     stageActionCancel.hidden = true;
     if (!searching) {
       await Promise.all([loadEpisodeList(), refreshStatus()]);
       if (succeeded && pendingAction.spec) showFollowUp(pendingAction.spec, values);
+      followUp.prepend(node("p", `run-result ${succeeded ? "ok" : "fail"}`, succeeded ? `できました（${took}）` : `止まりました（${took}）。理由は下の記録にあります。`));
     }
   }
 }
@@ -772,17 +798,17 @@ function describeImpact(data) {
   const version = data.version || {};
   const media = version.media || {};
   const lines = [
-    `New version ${version.version_id} (from ${data.previous_version || "none"}): video ${media.video?.material_id}, audio ${media.audio?.material_id}.`,
+    `新しい版 ${version.version_id}（元: ${data.previous_version || "なし"}） 映像 ${media.video?.material_id}・音声 ${media.audio?.material_id}`,
   ];
   lines.push(
     impact.current_output_leaves
-      ? `Current output ${impact.current_output_leaves.output_id} leaves "current" and stays openable in history.`
-      : "No current output is replaced.",
+      ? `いまの出力 ${impact.current_output_leaves.output_id} は履歴へ移ります（いつでも開けます）。`
+      : "入れ替わる出力はありません。",
   );
-  if (impact.current_output_after) lines.push(`Output ${impact.current_output_after.output_id} becomes current again.`);
-  if ((impact.decisions_no_longer_current || []).length) lines.push(`Decisions no longer on the current output: ${impact.decisions_no_longer_current.join(", ")}.`);
-  if (impact.publish_draft_leaves) lines.push("publish_draft.json points at the leaving output; rebuild it before any upload.");
-  if ((impact.uses_to_recheck || []).length) lines.push(`Uses to re-check: ${impact.uses_to_recheck.join(", ")}.`);
+  if (impact.current_output_after) lines.push(`出力 ${impact.current_output_after.output_id} が、いまの出力に戻ります。`);
+  if ((impact.decisions_no_longer_current || []).length) lines.push(`いまの出力の判定ではなくなるもの: ${impact.decisions_no_longer_current.join("、")}`);
+  if (impact.publish_draft_leaves) lines.push("投稿の下書きは前の出力を指します。投稿の前に作り直してください。");
+  if ((impact.uses_to_recheck || []).length) lines.push(`確かめ直す区間: ${impact.uses_to_recheck.join("、")}`);
   return lines.join("\n");
 }
 
@@ -902,7 +928,7 @@ function selectionLine(label, text, stateWord) {
   if (stateWord) {
     const badge = document.createElement("span");
     badge.className = `badge ${({ verified: "ok", current: "ok" })[stateWord] || "blocked"}`;
-    badge.textContent = stateWord;
+    badge.textContent = { verified: "確認済み", current: "いまの出力", missing: "見つからない", changed: "変わっている" }[stateWord] || stateWord;
     value.append(" ", badge);
   }
   return row;
@@ -921,28 +947,28 @@ function renderSelection(selection) {
   if (version) {
     current.append(
       selectionLine(
-        "version",
-        `${version.version_id}${version.parent ? ` (parent ${version.parent})` : ""}${version.branched_from ? `, branched from ${version.branched_from}` : ""} · ${version.created_by}${version.reason ? ` · ${version.reason}` : ""}`,
+        "いまの版",
+        `${version.version_id}${version.parent ? `（元 ${version.parent}）` : ""}${version.branched_from ? `・${version.branched_from} から分岐` : ""} · ${version.created_by}${version.reason ? ` · ${version.reason}` : ""}`,
       ),
     );
     ["video", "audio"].forEach((role) => {
       const m = version.media?.[role] || {};
-      current.append(selectionLine(role, `${m.material_id} · sha ${short(m.sha256)}`, m.state));
+      current.append(selectionLine({ video: "映像", audio: "音声" }[role], `${m.material_id} · sha ${short(m.sha256)}`, m.state));
     });
     (version.uses || []).forEach((use) => {
-      current.append(selectionLine("use", `${use.use_id} · ${use.source_range ? JSON.stringify(use.source_range) : "whole range"}${use.recheck ? ` · re-check (${use.recheck})` : ""}`));
+      current.append(selectionLine("使う区間", `${use.use_id} · ${use.source_range ? rangeLabel(use.source_range) : "全体"}${use.recheck ? ` · 要確認（${use.recheck}）` : ""}`));
     });
     const out = sel.current_output;
     current.append(
       out
-        ? selectionLine("current output", `${out.output_id} · ${out.path} · sha ${short(out.sha256)}`, "current")
-        : selectionLine("current output", "none rendered from this adoption yet"),
+        ? selectionLine("いまの出力", `${out.output_id} · ${out.path} · sha ${short(out.sha256)}`, "current")
+        : selectionLine("いまの出力", "この版の出力はまだありません"),
     );
     const review = sel.current_review_target;
     current.append(
       selectionLine(
-        "review target",
-        review ? `${review.review_id} · title ${review.title_version || "not set"} · image ${review.image_version || "not set"}` : "none (needs a current output)",
+        "判定の対象",
+        review ? `${review.review_id} · 題名 ${review.title_version || "未設定"} · 画像 ${review.image_version || "未設定"}` : "なし（いまの出力が要ります）",
       ),
     );
   }
@@ -954,12 +980,12 @@ function renderSelection(selection) {
   const unbound = sel.unbound_outputs || [];
   if (candidates.length || unbound.length) {
     const head = document.createElement("h4");
-    head.textContent = "Not adopted / not matched (未照合)";
+    head.textContent = "採用していない素材・版と結びつかない動画";
     unadopted.append(head);
     candidates.forEach((m) => {
-      unadopted.append(selectionLine(m.kind, `${m.material_id} · ${m.path}`));
+      unadopted.append(selectionLine({ source_video: "映像", source_audio: "音声" }[m.kind] || m.kind, `${m.material_id} · ${m.path}`));
     });
-    unbound.forEach((path) => unadopted.append(selectionLine("unmatched video", path)));
+    unbound.forEach((path) => unadopted.append(selectionLine("結びつかない動画", path)));
   }
 
   const history = document.querySelector("#selection-history");
@@ -970,13 +996,13 @@ function renderSelection(selection) {
   const interrupted = sel.interrupted || [];
   if (versions.length || outputs.length || interrupted.length) {
     const head = document.createElement("h4");
-    head.textContent = "History";
+    head.textContent = "履歴";
     history.append(head);
   }
   versions.forEach((v) => {
     const row = selectionLine(
-      "version",
-      `${v.version_id} · video ${v.media.video.material_id} · audio ${v.media.audio.material_id} · ${v.created_by}${v.reason ? ` · ${v.reason}` : ""}`,
+      "版",
+      `${v.version_id} · 映像 ${v.media.video.material_id} · 音声 ${v.media.audio.material_id} · ${v.created_by}${v.reason ? ` · ${v.reason}` : ""}`,
     );
     const button = document.createElement("button");
     button.type = "button";
@@ -990,9 +1016,9 @@ function renderSelection(selection) {
     history.append(row);
   });
   outputs.forEach((o) => {
-    history.append(selectionLine("output", `${o.output_id} · ${o.path} · from ${o.selection_version} · ${o.why_not_current}`));
+    history.append(selectionLine("出力", `${o.output_id} · ${o.path} · ${o.selection_version} から`));
   });
-  interrupted.forEach((path) => history.append(selectionLine("interrupted", path)));
+  interrupted.forEach((path) => history.append(selectionLine("途中で止まった出力", path)));
 }
 
 document.querySelector("#selection-adopt").addEventListener("click", () => {
@@ -1035,7 +1061,7 @@ async function showEpisodeVideo(clip, comparison) {
       if (request !== playbackRequest) return;
       const latest = response.status?.selection?.join_reviews?.[gap.gap_id];
       if (!response.ok || JSON.stringify(latest) !== JSON.stringify(review)) {
-        note.textContent = latest?.reason || "比較対象が変わったか確認できません。Refresh で更新してください。";
+        note.textContent = latest?.reason || "比較対象が変わったか確認できません。「読み直す」で更新してください。";
         return;
       }
       note.textContent = `${label} · ${clockLabel(clip.range[1])} で自動停止`;
@@ -1069,7 +1095,7 @@ function renderPlayback(outputs) {
   const error = document.querySelector("#output-error");
   document.querySelector("#selection-playback").hidden = !outputs.length;
   choice.replaceChildren(...outputs.map((o) => new Option(
-    `${o.selection_version} · ${o.output_id} · ${o.why_not_current || "current"}`, o.path,
+    `${o.selection_version} · ${o.output_id} · ${o.why_not_current ? "前の出力" : "いまの出力"}`, o.path,
   )));
   choice.onchange = () => { playbackCaption(""); showEpisodeVideo(choice.value && { path: choice.value }); };
   video.onerror = () => { error.hidden = false; };
@@ -1144,11 +1170,13 @@ function renderUseTimeline(timeline) {
   const box = document.querySelector("#selection-timeline");
   box.replaceChildren();
   const tl = timeline || { state: "missing" };
+  // Nothing to edit before media is adopted; the next step says what to do.
+  box.closest(".panel").hidden = !state.status?.selection?.current_version_id;
   const head = document.createElement("h4");
   head.textContent = `使う区間と切れ目（${tl.current_version_id || "版なし"}）`;
   box.append(head);
   if (tl.state !== "ok") {
-    box.append(selectionLine("state", tl.reason || tl.state));
+    box.append(selectionLine("状態", tl.reason || tl.state));
     return;
   }
   (tl.uses || []).forEach((u) => {
@@ -1167,24 +1195,24 @@ function renderUseTimeline(timeline) {
       box.append(renderJoin(gap, selection?.current_version_id === tl.current_version_id && selection.join_reviews?.[gap.gap_id]));
     }
   }
-  if (typeof tl.output_duration === "number") box.append(selectionLine("output length", clockLabel(tl.output_duration)));
+  if (typeof tl.output_duration === "number") box.append(selectionLine("出力の長さ", clockLabel(tl.output_duration)));
   const subs = tl.subtitles;
   if (!subs) {
-    box.append(selectionLine("subtitles", "none in edit_pack"));
+    box.append(selectionLine("字幕", "まだありません"));
     return;
   }
   const counts = subs.state_counts || {};
   box.append(
     selectionLine(
-      "subtitles",
-      `whole ${counts.whole || 0} · partially cut ${counts.partially_excluded || 0} · cut ${counts.excluded || 0} · overlaps ${subs.output_overlap_count || 0} · zero length ${subs.zero_length_count || 0}`,
+      "字幕",
+      `そのまま ${counts.whole || 0}・一部が外れる ${counts.partially_excluded || 0}・外れる ${counts.excluded || 0}・重なり ${subs.output_overlap_count || 0}・長さなし ${subs.zero_length_count || 0}`,
     ),
   );
   (subs.partially_excluded || []).forEach((c) => {
-    box.append(selectionLine("partially cut", `${c.subtitle_id} · ${rangeLabel(c.source_range)} · gap ${(c.gaps || []).join(", ")}`));
+    box.append(selectionLine("一部が外れる字幕", `${c.subtitle_id} · ${rangeLabel(c.source_range)} · 切れ目 ${(c.gaps || []).join(", ")}`));
   });
   (subs.boundary_listen || []).forEach((b) => {
-    box.append(selectionLine("listen at cut", `output ${clockLabel(b.output_time)} after ${b.after_use_id} · ${(b.subtitle_ids || []).join(", ")}`));
+    box.append(selectionLine("耳で確かめる切れ目", `出力 ${clockLabel(b.output_time)}・${b.after_use_id} の後 · ${(b.subtitle_ids || []).join(", ")}`));
   });
 }
 

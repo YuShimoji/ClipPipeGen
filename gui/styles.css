@@ -838,9 +838,14 @@ details .status-grid { margin-top: 12px; }
 
 .action-drawer { position: fixed; z-index: 50; inset: 0 0 0 auto; width: min(460px, 92vw); overflow-y: auto; border-width: 0 0 0 1px; border-radius: 0; padding: 18px 20px; box-shadow: -14px 0 34px rgba(20, 24, 30, 0.18); }
 .action-drawer.hidden { display: none; }
+.action-drawer { overflow-x: hidden; overflow-wrap: anywhere; }
+.action-drawer .action-form { grid-template-columns: minmax(0, 1fr); }
+.modal-box { max-height: 88vh; overflow-y: auto; }
 .action-drawer > p { margin-top: 6px; line-height: 1.5; }
 #follow-up:not(:empty) { margin-top: 12px; }
 
 @media (max-width: 1100px) {
   .edit-desk { grid-template-columns: minmax(0, 1fr); }
 }
+.run-result { font-weight: 600; margin: 0 0 8px; }
+.run-result.fail { color: var(--blocked); }

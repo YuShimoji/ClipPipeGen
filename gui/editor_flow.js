@@ -210,7 +210,8 @@ function renderEntries(entries) {
 function widerSection(section, seconds = 15) {
   const parts = String(section || "").split("-").map((part) => part.split(":").reduce((sum, n) => sum * 60 + Number(n), 0));
   if (parts.length !== 2 || !parts.every(Number.isFinite) || parts[0] >= parts[1]) return "";
-  return `${Math.max(0, parts[0] - seconds)}-${parts[1] + seconds}`;
+  const clock = (total) => [Math.floor(total / 3600), Math.floor(total / 60) % 60, Math.floor(total % 60)].map((n, i) => (i ? String(n).padStart(2, "0") : n)).join(":");
+  return `${clock(Math.max(0, parts[0] - seconds))}-${clock(Math.ceil(parts[1] + seconds))}`;
 }
 
 document.querySelector("#retake").addEventListener("click", () => {
