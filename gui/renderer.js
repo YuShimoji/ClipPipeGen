@@ -334,7 +334,7 @@ function stageActionsCell(stage) {
     const decide = document.createElement("button");
     decide.type = "button";
     decide.className = "btn-small btn-decision";
-    decide.textContent = "Record decision";
+    decide.textContent = "判定を記録…";
     decide.addEventListener("click", () => openDecisionForm(stage.id));
     cell.append(decide);
   }
@@ -392,7 +392,12 @@ function expandTemplate(template, ctx) {
 
 function fieldControl(field, value) {
   let control;
-  if (field.type === "select") {
+  const choices = field.choices ? materialChoices(field.choices) : [];
+  if (choices.length) {
+    control = document.createElement("select");
+    control.append(new Option("選んでください", ""), ...choices.map((id) => new Option(id, id)));
+    control.value = value || "";
+  } else if (field.type === "select") {
     control = document.createElement("select");
     field.options.forEach((option) => {
       const opt = document.createElement("option");
@@ -451,15 +456,19 @@ function showActionPanel(title, reason) {
   stageActionLog.textContent = "";
   stageActionLog.classList.remove("ok", "fail");
   stageActionPanel.classList.remove("hidden");
-  stageActionPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+  stageActionPanel.scrollTop = 0;
+  followUp.replaceChildren();
+  (stageActionForm.querySelector("input:not([type=checkbox]), select, textarea") || stageActionRun).focus();
 }
 
-function openStageAction(spec, overrides = {}) {
+function openStageAction(spec, overrides = {}, preset = {}) {
   const ctx = { ...episodeContext(), ...overrides };
   activeAction = { type: "stage", spec, ctx };
   stageActionForm.replaceChildren();
   spec.fields.forEach((field) => {
-    const value = field.type === "checkbox" ? field.default === true : expandTemplate(field.default, ctx);
+    const remembered = field.remember ? localStorage.getItem("clippipe.actor") : "";
+    const value = field.name in preset ? preset[field.name]
+      : field.type === "checkbox" ? field.default === true : expandTemplate(field.default, ctx) || remembered;
     stageActionForm.append(fieldRow(field, fieldControl(field, value)));
   });
   if (spec.fixed.length > 0 || (spec.fixedFlags || []).length > 0) {
@@ -470,8 +479,8 @@ function openStageAction(spec, overrides = {}) {
       [...spec.fixed.map(([flag, tpl]) => `${flag} ${expandTemplate(tpl, ctx)}`), ...(spec.fixedFlags || [])].join("  ");
     stageActionForm.append(fixed);
   }
-  stageActionRun.textContent = spec.id === "search-streams" ? "配信を検索" : `Run ${spec.command}`;
-  showActionPanel(spec.label, `${spec.reason} Network: ${spec.network}.`);
+  stageActionRun.textContent = spec.id === "search-streams" ? "配信を検索" : "内容を確かめて実行";
+  showActionPanel(spec.label, `${spec.reason} 通信: ${spec.network}`);
 }
 
 async function openDecisionForm(stageId) {
@@ -576,8 +585,8 @@ function renderStreamResults(report) {
     line(`${item.reason}　${item.url}`, row);
     const pick = document.createElement("button");
     pick.type = "button";
-    pick.className = "btn-action";
-    pick.textContent = "この配信を取得フォームへ";
+    pick.className = "btn-plain";
+    pick.textContent = "映像だけ取得する…";
     pick.onclick = () => {
       if (activeRunId) return;
       if (!episodeDirInput.value.trim() || /^(samples\/)|preview_manifest\.json$/i.test(episodeContext().epDir)) {
@@ -587,7 +596,16 @@ function renderStreamResults(report) {
       stageActionForm.querySelector('[data-field="mode"]').value = "yt-dlp-video";
       stageActionForm.querySelector('[data-field="source_url"]').value = item.url;
     };
-    row.append(pick);
+    const make = document.createElement("button");
+    make.type = "button";
+    make.className = "btn-action";
+    make.textContent = "この配信から一本作る…";
+    make.onclick = () => {
+      if (activeRunId) return;
+      episodeDirInput.value = `episodes/stream_${item.video_id}`;
+      openStageAction(state.actionSpecs.find((spec) => spec.id === "make-episode"), {}, { source_url: item.url });
+    };
+    row.append(make, " ", pick);
     streamResults.append(row);
   }
   streamResults.scrollIntoView({ block: "start" });
@@ -698,6 +716,10 @@ async function runActiveAction() {
   });
   if (!ok) return;
 
+  const actor = activeAction.spec?.fields.find((field) => field.remember);
+  if (actor && values[actor.name]) localStorage.setItem("clippipe.actor", values[actor.name]);
+  let succeeded = false;
+  followUp.replaceChildren();
   activeRunId = runId;
   streamResults.replaceChildren();
   stageActionRun.disabled = true;
@@ -730,13 +752,17 @@ async function runActiveAction() {
     if (result.stderr) lines.push("--- stderr ---", tail(result.stderr, 40));
     stageActionLog.textContent = lines.join("\n");
     stageActionLog.classList.add(result.ok ? "ok" : "fail");
+    succeeded = result.ok;
     // The command, exit code and verdict sit at the top; show them first.
     stageActionLog.scrollTop = 0;
   } finally {
     activeRunId = null;
     stageActionRun.disabled = false;
     stageActionCancel.hidden = true;
-    if (!searching) await Promise.all([loadEpisodeList(), refreshStatus()]);
+    if (!searching) {
+      await Promise.all([loadEpisodeList(), refreshStatus()]);
+      if (succeeded && pendingAction.spec) showFollowUp(pendingAction.spec, values);
+    }
   }
 }
 
@@ -789,10 +815,18 @@ stageActionRun.addEventListener("click", runActiveAction);
 stageActionCancel.addEventListener("click", async () => {
   if (activeRunId) await window.clipPipe.cancelAction(activeRunId);
 });
-document.querySelector("#stage-action-close").addEventListener("click", () => {
+function closeActionPanel() {
   if (activeRunId) return;
   stageActionPanel.classList.add("hidden");
   activeAction = null;
+}
+document.querySelector("#stage-action-close").addEventListener("click", closeActionPanel);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && confirmModal.classList.contains("hidden")) closeActionPanel();
+});
+stageActionForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  runActiveAction();
 });
 document.querySelector("#pack-build").addEventListener("click", () => {
   const spec = (state.actionSpecs || []).find((s) => s.id === "build-episode-pack");
@@ -947,7 +981,7 @@ function renderSelection(selection) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn-small";
-    button.textContent = "Reselect this version";
+    button.textContent = "この版に戻す…";
     button.addEventListener("click", () => {
       const spec = (state.actionSpecs || []).find((s) => s.id === "reselect-episode-version");
       if (spec) openStageAction(spec, { reselectVersionId: v.version_id });
@@ -1037,7 +1071,7 @@ function renderPlayback(outputs) {
   choice.replaceChildren(...outputs.map((o) => new Option(
     `${o.selection_version} · ${o.output_id} · ${o.why_not_current || "current"}`, o.path,
   )));
-  choice.onchange = () => showEpisodeVideo(choice.value && { path: choice.value });
+  choice.onchange = () => { playbackCaption(""); showEpisodeVideo(choice.value && { path: choice.value }); };
   video.onerror = () => { error.hidden = false; };
   choice.onchange();
 }
@@ -1111,7 +1145,7 @@ function renderUseTimeline(timeline) {
   box.replaceChildren();
   const tl = timeline || { state: "missing" };
   const head = document.createElement("h4");
-  head.textContent = `Uses and subtitles (${tl.current_version_id || "no version"} · ${tl.state})`;
+  head.textContent = `使う区間と切れ目（${tl.current_version_id || "版なし"}）`;
   box.append(head);
   if (tl.state !== "ok") {
     box.append(selectionLine("state", tl.reason || tl.state));
@@ -1121,10 +1155,10 @@ function renderUseTimeline(timeline) {
     box.append(
       selectionLine(
         u.use_id,
-        `source ${clockLabel(u.source_start)}–${clockLabel(u.source_end)} → output ${clockLabel(u.output_start)}–${clockLabel(u.output_end)} (${clockLabel(u.length)})`,
+        `素材 ${clockLabel(u.source_start)}–${clockLabel(u.source_end)} → 出力 ${clockLabel(u.output_start)}–${clockLabel(u.output_end)}（長さ ${clockLabel(u.length)}）`,
       ),
     );
-    addIntervalAction(box.lastElementChild, "Cut gap…", { op: "cut-gap", use_id: u.use_id });
+    addIntervalAction(box.lastElementChild, "間を切る…", { op: "cut-gap", use_id: u.use_id });
   });
   if (tl.excluded?.length) {
     box.append(selectionLine("切れ目の前後3秒", "切った区間は無音とは限りません。字幕の変化は表示時間についての情報です。"));
@@ -1155,6 +1189,7 @@ function renderUseTimeline(timeline) {
 }
 
 function renderEpisode(status) {
+  renderEditorFlow(status);
   renderSelection(status.selection);
   renderUseTimeline(status.use_timeline);
   renderPipeline(status.pipeline);
@@ -1504,6 +1539,7 @@ const confirmCancel = document.querySelector("#confirm-cancel");
 const confirmOk = document.querySelector("#confirm-ok");
 
 function showConfirm({ title, summary, command, reason }) {
+  const opener = document.activeElement;
   return new Promise((resolve) => {
     confirmTitle.textContent = title;
     confirmSummary.textContent = summary;
@@ -1515,18 +1551,22 @@ function showConfirm({ title, summary, command, reason }) {
       confirmModal.classList.add("hidden");
       confirmCancel.removeEventListener("click", onCancel);
       confirmOk.removeEventListener("click", onOk);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
+      if (opener?.isConnected) opener.focus();
       resolve(result);
     }
     function onCancel() { cleanup(false); }
     function onOk() { cleanup(true); }
+    // Enter belongs to the focused button, so Enter on Cancel never confirms.
     function onKey(e) {
-      if (e.key === "Escape") cleanup(false);
-      if (e.key === "Enter") cleanup(true);
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      cleanup(false);
     }
     confirmCancel.addEventListener("click", onCancel);
     confirmOk.addEventListener("click", onOk);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
+    confirmOk.focus();
   });
 }
 

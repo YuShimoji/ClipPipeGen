@@ -38,10 +38,9 @@
             <h2 id="view-title">Episode</h2>
           </div>
           <form id="episode-form" class="episode-form">
-            <label for="episode-dir">Episode directory or preview_manifest.json</label>
-            <input id="episode-dir" value="samples/episode_example" spellcheck="false" />
-            <p class="input-help">Example: episodes/my_episode or episodes/my_episode/preview_manifest.json</p>
-            <button type="submit">Refresh</button>
+            <label for="episode-dir">Episodeのフォルダ</label>
+            <input id="episode-dir" value="samples/episode_example" spellcheck="false" title="episodes/my_episode または episodes/my_episode/preview_manifest.json" />
+            <button type="submit">読み直す</button>
           </form>
         </header>
 
@@ -54,79 +53,76 @@
                 <h3>Episodes</h3>
                 <span id="episode-count" class="muted small"></span>
               </div>
-              <button id="search-streams" type="button" class="btn-action" disabled>元配信を探す</button>
+              <button id="search-streams" type="button" class="btn-action" disabled>元配信を探す…</button>
               <div id="episode-list" class="episode-list" role="listbox" aria-label="Episodes"></div>
             </section>
 
             <div class="episode-main">
+              <section class="panel flow-panel" aria-label="いまの工程と次の一手">
+                <div class="flow-head">
+                  <h3 id="flow-episode"></h3>
+                  <span id="flow-target" class="muted small"></span>
+                </div>
+                <ol id="flow-steps" class="flow-steps"></ol>
+                <div id="flow-next" class="flow-next"></div>
+              </section>
+
+              <div class="edit-desk">
+                <section class="panel player-panel">
+                  <div class="panel-head"><h3>出力と試写</h3></div>
+                  <p id="player-empty" class="muted small">まだ出力がありません。</p>
+                  <div id="selection-playback" hidden>
+                    <label class="muted small">見る版 <select id="output-choice"></select></label>
+                    <video id="output-video" controls preload="metadata" aria-label="Episode output"></video>
+                    <p id="playback-caption" class="small muted" role="status"></p>
+                    <p id="output-error" role="alert" hidden>この動画を再生できません。</p>
+                  </div>
+                  <div id="viewing-entries"></div>
+                </section>
+                <section id="plan-panel" class="panel plan-panel" tabindex="-1">
+                  <div class="panel-head"><h3>編集案</h3><span id="plan-state" class="badge missing">なし</span></div>
+                  <div id="plan-body"></div>
+                </section>
+              </div>
+
               <section class="panel selection-panel" id="selection-panel">
-                <div class="panel-head">
-                  <h3>Adopted media &amp; output</h3>
-                  <span id="selection-state" class="badge">unknown</span>
-                </div>
-                <p id="selection-reason" class="muted small"></p>
-                <div id="selection-current" class="detail-list"></div>
-                <div id="selection-playback" hidden>
-                  <label>Preview output <select id="output-choice"></select></label>
-                  <video id="output-video" controls preload="metadata" aria-label="Episode output"></video>
-                  <p id="output-error" role="alert" hidden>Cannot play this workspace MP4.</p>
-                </div>
                 <div id="selection-timeline" class="selection-block"></div>
                 <div class="stage-action-buttons">
-                  <button id="selection-adopt" type="button" class="btn-action">Adopt media…</button>
-                  <button id="selection-render" type="button" class="btn-plain">Render from adoption…</button>
+                  <button id="selection-render" type="button" class="btn-plain">この編集で出力…</button>
+                  <button id="retake" type="button" class="btn-plain">前後を広げて取り直す…</button>
+                </div>
+              </section>
+
+              <details class="panel selection-panel">
+                <summary><h3>素材と版の履歴</h3><span id="selection-state" class="badge">unknown</span></summary>
+                <p id="selection-reason" class="muted small"></p>
+                <div id="selection-current" class="detail-list"></div>
+                <div class="stage-action-buttons">
+                  <button id="selection-adopt" type="button" class="btn-plain">素材を採用…</button>
                 </div>
                 <div id="selection-unadopted" class="selection-block"></div>
                 <div id="selection-history" class="selection-block"></div>
-              </section>
+              </details>
 
-              <section class="panel">
-                <div class="panel-head">
-                  <h3>Pipeline</h3>
-                  <span id="pipeline-summary" class="badge">unknown</span>
-                </div>
+              <details class="panel">
+                <summary><h3>全工程と個別の操作</h3><span id="pipeline-summary" class="badge">unknown</span></summary>
                 <p id="pipeline-target" class="muted small"></p>
                 <div id="pipeline-stages" class="stage-list"></div>
-              </section>
+                <div class="panel-head lane-head"><h3>記録の不足</h3><span id="next-owner" class="badge">unknown</span></div>
+                <p id="next-action"></p>
+                <p id="next-reason" class="muted small"></p>
+                <div class="status-grid" id="status-grid"></div>
+              </details>
 
-              <section id="stage-action-panel" class="panel action-panel hidden" aria-live="polite">
-                <div class="panel-head">
-                  <h3 id="stage-action-title">Stage action</h3>
-                  <button id="stage-action-close" type="button" class="btn-plain">Close</button>
-                </div>
-                <p id="stage-action-reason" class="muted small"></p>
-                <form id="stage-action-form" class="action-form"></form>
-                <div class="stage-action-buttons">
-                  <button id="stage-action-run" type="button" class="btn-action">Run</button>
-                  <button id="stage-action-cancel" type="button" class="btn-plain" hidden>Cancel run</button>
-                </div>
-                <div id="stream-results"></div>
-                <pre id="stage-action-log" class="action-result" hidden></pre>
-              </section>
-
-              <section class="panel">
-                <div class="panel-head">
-                  <h3>Episode pack and decisions</h3>
-                  <span id="pack-state" class="badge">unknown</span>
-                </div>
+              <details class="panel">
+                <summary><h3>判定の記録と episode_pack</h3><span id="pack-state" class="badge">unknown</span></summary>
                 <p id="pack-detail" class="muted small"></p>
                 <div class="stage-action-buttons">
-                  <button id="pack-build" type="button" class="btn-action">Build episode_pack</button>
+                  <button id="pack-build" type="button" class="btn-action">episode_packを作る…</button>
                 </div>
                 <div id="decision-list" class="decision-list"></div>
                 <p id="review-surface" class="muted small"></p>
-              </section>
-
-              <section class="panel">
-                <div class="panel-head">
-                  <h3>Next Action</h3>
-                  <span id="next-owner" class="badge">unknown</span>
-                </div>
-                <p id="next-action" class="next-action">Loading...</p>
-                <p id="next-reason" class="muted"></p>
-              </section>
-
-              <div class="status-grid" id="status-grid"></div>
+              </details>
             </div>
           </div>
         </section>
@@ -450,6 +446,22 @@
       </main>
     </div>
 
+              <section id="stage-action-panel" class="panel action-drawer hidden" aria-live="polite">
+                <div class="panel-head">
+                  <h3 id="stage-action-title">Stage action</h3>
+                  <button id="stage-action-close" type="button" class="btn-plain">閉じる</button>
+                </div>
+                <p id="stage-action-reason" class="muted small"></p>
+                <form id="stage-action-form" class="action-form"></form>
+                <div class="stage-action-buttons">
+                  <button id="stage-action-run" type="button" class="btn-action">Run</button>
+                  <button id="stage-action-cancel" type="button" class="btn-plain" hidden>実行を中止</button>
+                </div>
+                <div id="follow-up"></div>
+                <div id="stream-results"></div>
+                <pre id="stage-action-log" class="action-result" hidden></pre>
+              </section>
+
     <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
       <div class="modal-box">
         <h3 id="confirm-title">Confirm action</h3>
@@ -457,12 +469,13 @@
         <pre id="confirm-command" class="confirm-command"></pre>
         <p id="confirm-reason" class="muted small"></p>
         <div class="modal-actions">
-          <button id="confirm-cancel" type="button">Cancel</button>
-          <button id="confirm-ok" type="button" class="btn-action">Confirm and run</button>
+          <button id="confirm-cancel" type="button">やめる</button>
+          <button id="confirm-ok" type="button" class="btn-action">実行する</button>
         </div>
       </div>
     </div>
 
+    <script src="./editor_flow.js"></script>
     <script src="./renderer.js"></script>
   </body>
 </html>

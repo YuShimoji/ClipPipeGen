@@ -10,6 +10,7 @@ const required = [
   "gui/preview_reader.cjs",
   "gui/renderer.html",
   "gui/renderer.js",
+  "gui/editor_flow.js",
   "gui/styles.css",
   "package.json",
 ];
@@ -108,6 +109,14 @@ for (const marker of [
     if (!["ready", "blocked", "manual_needed", "missing"].includes(stage.state)) {
       throw new Error(`pipeline stage ${stage.id} uses unknown state ${stage.state}`);
     }
+  }
+  // Every next step the CLI can name must open something in the Episode tab.
+  const flow = status.editor_flow;
+  if (!flow || flow.steps.length !== 7) throw new Error("status-episode must carry editor_flow for the Episode tab");
+  const ids = require("./stage_actions.cjs").STAGE_ACTIONS.map((spec) => spec.id);
+  const python = fs.readFileSync(path.join(root, "src/pipeline/editor_flow.py"), "utf8");
+  for (const [, id] of python.matchAll(/\("([a-z]+(?:-[a-z]+)+)", "/g)) {
+    if (!ids.includes(id) && !["review-plan", "render-production"].includes(id)) throw new Error(`editor_flow names unknown action ${id}`);
   }
   // Unit 3a readback shown in the Episode tab (#selection-timeline).
   if (!status.use_timeline || typeof status.use_timeline.state !== "string") {

@@ -381,7 +381,7 @@ h2 {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
-.action-form input,
+.action-form input:not([type="checkbox"]),
 .action-form select {
   border: 1px solid var(--line);
   background: var(--surface);
@@ -769,4 +769,78 @@ h2 {
 /* .detail-row span is the muted label colour; badges inside a row keep white text. */
 .detail-row .badge {
   color: white;
+}
+
+/* ---------- Episode tab: steps, player beside the edit plan, action drawer ---------- */
+
+.app-shell { grid-template-columns: 168px minmax(0, 1fr); }
+.rail { padding: 18px 12px; }
+.brand { grid-template-columns: 36px 1fr; gap: 10px; margin-bottom: 20px; }
+.mark { width: 36px; height: 36px; }
+h1 { font-size: 15px; }
+.brand p { font-size: 11px; }
+.tab { padding: 9px 12px; }
+.workspace { padding: 16px 20px; }
+.topbar { grid-template-columns: minmax(0, 1fr) minmax(360px, 520px); align-items: center; margin-bottom: 12px; }
+.topbar h2 { font-size: 20px; }
+.topbar .eyebrow { margin: 0; text-transform: none; font-size: 11px; overflow-wrap: anywhere; }
+.episode-form { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.episode-form label { grid-column: auto; }
+.episode-form input, .episode-form button { height: 32px; }
+.small { font-size: 12px; }
+.episode-layout { grid-template-columns: 200px minmax(0, 1fr); }
+.episode-list-panel { padding: 12px; }
+#search-streams { width: 100%; margin-top: 8px; padding: 7px 8px; }
+.episode-main { min-width: 0; }
+
+:is(button, input, select, textarea, summary, .plan-panel):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.plan-panel:focus { outline: 2px solid var(--accent); }
+
+.flow-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.flow-steps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+.flow-step { display: flex; gap: 6px; align-items: baseline; border-top: 3px solid var(--line); padding-top: 6px; color: var(--muted); font-size: 13px; }
+.flow-step.done { border-color: var(--ok); color: var(--ink); }
+.flow-step.next { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.flow-mark { font-size: 11px; color: var(--ok); }
+.flow-step.next .flow-mark { color: inherit; }
+.flow-next { display: flex; gap: 16px; align-items: center; justify-content: space-between; margin-top: 12px; }
+.flow-next strong { font-size: 16px; }
+.flow-next button { flex: none; }
+
+.edit-desk { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.player-panel label { display: flex; gap: 8px; align-items: center; margin-top: 8px; white-space: nowrap; }
+#output-choice { min-width: 0; flex: 1; }
+.plan-event { margin: 8px 0 4px; font-weight: 600; line-height: 1.5; }
+.plan-row { border-top: 1px solid var(--line); padding: 7px 0; }
+.plan-row-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.plan-cues { margin-top: 4px; font-size: 12px; }
+.plan-cues > summary { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.plan-cues[open] > summary { overflow: visible; font-size: 0; }
+.plan-cues[open] > summary::before { content: "字幕を閉じる"; font-size: 12px; }
+.plan-cues p { margin: 4px 0 6px; line-height: 1.6; white-space: pre-line; }
+.plan-missing { margin: 6px 0; border-left: 4px solid var(--manual); padding: 6px 10px; background: #fffaf0; color: #684b14; font-size: 13px; }
+.plan-excluded { margin-top: 10px; font-size: 13px; }
+.plan-excluded > summary { cursor: pointer; color: var(--accent); }
+.entry-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; font-size: 13px; }
+.entry-note { grid-column: 1 / -1; line-height: 1.5; }
+
+details.panel > summary { display: flex; gap: 10px; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
+details.panel > summary h3::before { content: "▸ "; color: var(--muted); }
+details.panel[open] > summary h3::before { content: "▾ "; }
+.lane-head { margin-top: 18px; }
+.lane-head + p { margin-top: 6px; }
+details .status-grid { margin-top: 12px; }
+.status-card { min-height: 0; min-width: 0; }
+.status-card .card-top { flex-wrap: wrap; }
+
+.action-drawer { position: fixed; z-index: 50; inset: 0 0 0 auto; width: min(460px, 92vw); overflow-y: auto; border-width: 0 0 0 1px; border-radius: 0; padding: 18px 20px; box-shadow: -14px 0 34px rgba(20, 24, 30, 0.18); }
+.action-drawer.hidden { display: none; }
+.action-drawer > p { margin-top: 6px; line-height: 1.5; }
+#follow-up:not(:empty) { margin-top: 12px; }
+
+@media (max-width: 1100px) {
+  .edit-desk { grid-template-columns: minmax(0, 1fr); }
 }

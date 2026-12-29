@@ -429,10 +429,11 @@ def run_propose_plan(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="propose-edit-plan", description="Save one subtitle-based proposal without changing the selection.")
     parser.add_argument("--episode-dir", required=True)
     parser.add_argument("--base-dir", default=".")
+    parser.add_argument("--candidate", type=int, default=1, help="ranked candidate to lay out (1 = top)")
     args = parser.parse_args(argv)
     try:
         base = Path(args.base_dir).resolve()
-        path, plan = write_plan(base / args.episode_dir, base_dir=base, probe_duration=probe_duration)
+        path, plan = write_plan(base / args.episode_dir, base_dir=base, probe_duration=probe_duration, choose=args.candidate)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return _fail(parser.prog, SelectionError("bad_plan_input", str(exc)))
     _emit({"ok": True, "path": str(path), "event": plan["event"],

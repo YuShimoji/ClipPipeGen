@@ -25,6 +25,7 @@ from .thumbnail_patch import (
 )
 from .edit_pack import load_edit_pack, validate_edit_pack
 from .episode_pipeline import build_pipeline_status
+from .editor_flow import build_editor_flow
 from .episode_selection import build_selection_status, summarize_use_timeline
 from .preview_entry import ENTRIES
 from .publish_draft import preview_source
@@ -106,6 +107,7 @@ def build_episode_status(
     if include_pack:
         status["episode_pack"] = _episode_pack_status(ep_dir, base)
     status["next_action"] = _choose_next_action(status)
+    status["editor_flow"] = build_editor_flow(ep_dir, base, status)
     return status
 
 

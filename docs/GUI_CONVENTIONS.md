@@ -58,7 +58,8 @@ NLMYTGen 側にも同じ語彙を提案する（lane / readback 状態表示の�
   - **reason**（何を更新・生成・readback するか）
 - 確認 dialog を経て実行した結果は、各 form 直下の `action-result` 領域に `$ command / exit / stdout tail / stderr tail` の形で出す。stack trace を出さない、長い出力は末尾 N 行に丸める
 - 実行後は自動で `status-episode` を refresh して lane state badge を更新する
-- Episode タブの stage ボタン（SH-03d）は共通の stage 実行パネルを開く。入力欄・固定引数・通信の有無を出し、確認 dialog を経て実行し、出力を逐次表示し、Cancel で止められる。ボタンの定義は `gui/stage_actions.cjs` に集め、main は whitelist 外の command を受け付けない
+- Episode タブの並びは、工程と次の一手 → 出力と試写・編集案 → 使う区間、の順。素材と版の履歴・全工程・判定の記録は折りたたむ。次の一手は `status-episode` の `editor_flow` が決め、画面は決めない（2026-12-30）。
+- Episode タブの stage ボタン（SH-03d）は共通の stage 実行パネル（右側に重ねる）を開く。入力欄・固定引数・通信の有無を出し、確認 dialog を経て実行し、出力を逐次表示し、Cancel で止められる。ボタンの定義は `gui/stage_actions.cjs` に集め、main は whitelist 外の command を受け付けない
 - 判定の記録（SH-11）は同じパネルのフォームで行い、`record-decision` を呼ぶ。reviewer と verdict は本人が入力し、GUI は既定値で埋めない。receipt は上書きせず、対象ファイルが変わると stale と表示する
 
 ## 6. レイアウト原則

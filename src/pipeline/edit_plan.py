@@ -129,7 +129,7 @@ def _candidates(cues, all_cues):
     return _rank_windows(windows, topic="", target_duration_seconds=90)
 
 
-def propose_plan(version, subtitles, *, duration=math.inf):
+def propose_plan(version, subtitles, *, duration=math.inf, choose=1):
     cues = []
     ids = set()
     for sub in subtitles:
@@ -159,6 +159,7 @@ def propose_plan(version, subtitles, *, duration=math.inf):
         return plan
 
     best = ranked[0]
+    distinct = []
     for w in ranked:
         start, end = w["start_seconds"], w["end_seconds"]
         if any(start < c["source_range"][1] and end > c["source_range"][0] for c in plan["candidates"]):
@@ -180,8 +181,15 @@ def propose_plan(version, subtitles, *, duration=math.inf):
             "score": w["score"], "speech_seconds": w["speech_seconds"],
             "reason": reason,
         })
+        distinct.append(w)
         if rank == 5:
             break
+    if not 1 <= choose <= len(distinct):
+        raise ValueError(f"candidate {choose} is not in 1..{len(distinct)}")
+    # Ranking and its reasons stay as measured; a person may still take a lower candidate.
+    best = distinct[choose - 1]
+    for item in plan["candidates"]:
+        item["selected"] = item["rank"] == choose
 
     setup = best["turns"][0][1][-1]["text"]
     reaction = best["turns"][1][1][0]
@@ -222,7 +230,7 @@ def propose_plan(version, subtitles, *, duration=math.inf):
     return plan
 
 
-def write_plan(ep_dir: Path, *, base_dir: Path, probe_duration):
+def write_plan(ep_dir: Path, *, base_dir: Path, probe_duration, choose=1):
     version = current_version(load_selection(ep_dir))
     if not version:
         raise ValueError("no current selection")
@@ -232,7 +240,7 @@ def write_plan(ep_dir: Path, *, base_dir: Path, probe_duration):
     lengths = [probe_duration(base_dir / version["media"][role]["path"]) for role in ("video", "audio")]
     if any(n is None or not math.isfinite(n) or n <= 0 for n in lengths):
         raise ValueError("cannot determine selected media duration")
-    plan = propose_plan(version, pack["subtitles"], duration=min(lengths))
+    plan = propose_plan(version, pack["subtitles"], duration=min(lengths), choose=choose)
     path = ep_dir / "edit_plans" / (plan["plan_id"] + ".json")
     path.parent.mkdir(exist_ok=True)
     with path.open("x", encoding="utf-8") as out:

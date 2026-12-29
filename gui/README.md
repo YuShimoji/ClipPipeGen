@@ -9,6 +9,7 @@ gui/
 ├── main.cjs       # Electron main process（作業領域ルートで `src.cli.main` を spawn、episode 一覧）
 ├── preload.cjs    # contextBridge（window.clipPipe.*）
 ├── renderer.html  # 単一ページ・7 タブ（Episode / Rights / Materials / Editing / Preview Pack / Thumbnail / Settings）
+├── editor_flow.js # 工程と次の一手・編集案・試写ページ・次の操作への値の引き継ぎ（Episode タブ）
 ├── renderer.js    # タブ切替・status カード・detail レンダリング・stage 実行パネル・判定フォーム
 ├── stage_actions.cjs # stage 実行ボタンの定義（CLI 名・固定引数・入力欄）と引数組立て。main と smoke が共用
 ├── styles.css     # warm light scheme（docs/GUI_CONVENTIONS.md §1 が正本）

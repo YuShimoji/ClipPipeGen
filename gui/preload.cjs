@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld("clipPipe", {
   workspaceInfo: () => ipcRenderer.invoke("workspace:info"),
   listEpisodes: () => ipcRenderer.invoke("episodes:list"),
   outputUrl: (file) => ipcRenderer.invoke("episode:outputUrl", file),
+  openEntry: (page) => ipcRenderer.invoke("entry:open", page),
+  onEntryNotes: (callback) => ipcRenderer.on("entry:notes", (_event, file) => callback(file)),
   stageActionSpecs: () => ipcRenderer.invoke("actions:specs"),
   decisionKinds: () => ipcRenderer.invoke("decision:kinds"),
   runStageAction: (request) => ipcRenderer.invoke("action:runStage", request),

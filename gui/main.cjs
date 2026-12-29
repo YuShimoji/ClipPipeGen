@@ -69,6 +69,42 @@ ipcMain.handle("episode:outputUrl", (_event, relativePath) => {
   return pathToFileURL(file).href;
 });
 
+// The viewing page an entry already writes, in its own window. Its notes download is
+// saved beside the page, and the main window is told where, so nobody copies a path.
+ipcMain.handle("entry:open", async (event, relativePath) => {
+  const root = fs.realpathSync(workspaceRoot);
+  const file = fs.realpathSync(path.resolve(root, relativePath));
+  const relative = toSlash(path.relative(root, file));
+  if (path.isAbsolute(relative) || relative.startsWith("../") || !/\/review\/entries\/[^/]+\/index\.html$/.test(relative)) {
+    throw new Error("Expected a workspace viewing page");
+  }
+  const win = new BrowserWindow({
+    width: 900,
+    height: 760,
+    show: !quietMode,
+    skipTaskbar: quietMode,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: quietMode },
+  });
+  if (quietMode) win.webContents.setAudioMuted(true);
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (navigation) => navigation.preventDefault());
+  const { session } = win.webContents;
+  const saveNotes = (_event, item, source) => {
+    if (source !== win.webContents) return;
+    const name = `notes_${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}.json`;
+    item.setSavePath(path.join(path.dirname(file), name));
+    item.once("done", (_done, result) => {
+      if (result === "completed" && !event.sender.isDestroyed()) {
+        event.sender.send("entry:notes", `${path.posix.dirname(relative)}/${name}`);
+      }
+    });
+  };
+  session.on("will-download", saveNotes);
+  win.once("closed", () => session.removeListener("will-download", saveNotes));
+  await win.loadFile(file);
+  return true;
+});
+
 // ---------- SH-03d stage actions / SH-11 decision form ----------
 
 const runningChildren = new Map();
