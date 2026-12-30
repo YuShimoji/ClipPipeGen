@@ -4,6 +4,7 @@ const state = {
   workspace: null,
   episodes: [],
   status: null,
+  statusDir: null,
   preview: null,
   currentTab: "episode",
   errors: {
@@ -50,6 +51,8 @@ function selectTab(tabName) {
   views.forEach((view) => view.classList.toggle("active", view.id === `view-${tabName}`));
   title.textContent = tabTitles[tabName] || "Episode";
   renderFeedbackPanel();
+  // The Preview Pack tab reads only its own manifest, so another Episode may be waiting here.
+  if (tabName !== "preview" && !state.loading.status && state.statusDir !== normalizeDir(episodeDirInput.value)) refreshStatus();
 }
 
 async function refreshStatus() {
@@ -59,6 +62,7 @@ async function refreshStatus() {
   const shouldRunStatus = state.currentTab !== "preview" && !manifestOnlyInput;
   if (shouldRunStatus) {
     state.loading.status = true;
+    state.statusDir = normalizeDir(episodeDirInput.value);
     state.errors.status = null;
   }
   state.loading.preview = true;
@@ -110,23 +114,6 @@ function renderStatus(status) {
   prefillActionForms(status);
 }
 
-function renderEditing(editing, edit_pack_artifact) {
-  document.querySelector("#editing-state").textContent = editing.state || "missing";
-  document.querySelector("#editing-state").className = `badge ${stateClass(editing.state)}`;
-  const rows = [
-    ["edit_pack", edit_pack_artifact.path || "(missing)"],
-    ["cut_candidates_count", editing.cut_candidates_count ?? 0],
-    ["selected_cuts_count", editing.selected_cuts_count ?? 0],
-    ["subtitles_count", editing.subtitles_count ?? 0],
-    ["context_passed_count", editing.context_checks?.passed_count ?? 0],
-    ["context_needs_review_count", editing.context_checks?.needs_review_count ?? 0],
-    ["context_failed_count", editing.context_checks?.failed_count ?? 0],
-    ["context_not_checked_count", editing.context_checks?.not_checked_count ?? 0],
-    ["schema_issues_count", editing.schema_issues_count ?? 0],
-  ];
-  renderDetails("#editing-content", rows, editing.schema_issues || []);
-}
-
 // ---------- workspace and episode list ----------
 
 async function loadWorkspace() {
@@ -137,14 +124,9 @@ async function loadWorkspace() {
   }
   const ws = state.workspace || {};
   document.querySelector("#workspace-eyebrow").textContent = ws.workspaceRoot
-    ? `Operator console · workspace ${ws.workspaceRoot}`
-    : "Operator console";
-  renderDetails("#workspace-content", [
-    ["workspace_root", ws.workspaceRoot || "(unknown)"],
-    ["source", ws.source || "(unknown)"],
-    ["repo_root", ws.repoRoot || "(unknown)"],
-    ["python", ws.python || "(unknown)"],
-  ]);
+    ? `作業フォルダ ${ws.workspaceRoot}`
+    : "";
+  renderWorkspace(ws);
 }
 
 async function loadEpisodeList() {
@@ -166,7 +148,7 @@ function renderEpisodeList() {
   const container = document.querySelector("#episode-list");
   const current = normalizeDir(episodeDirInput.value || "");
   container.replaceChildren();
-  document.querySelector("#episode-count").textContent = `${state.episodes.length} found`;
+  document.querySelector("#episode-count").textContent = `${state.episodes.length}件`;
   if (state.episodes.length === 0) {
     const empty = document.createElement("p");
     empty.className = "muted small";
@@ -213,16 +195,15 @@ function renderPipeline(pipeline) {
     summary.textContent = "unknown";
     summary.className = "badge missing";
     document.querySelector("#pipeline-target").textContent =
-      "status-episode did not return pipeline stages (older CLI?).";
+      "工程の一覧を読めませんでした。";
     return;
   }
-  summary.textContent = `${pipeline.ready_count}/${pipeline.stage_count} ready`;
+  summary.textContent = `${pipeline.stage_count}工程のうち ${pipeline.ready_count}`;
   summary.className = `badge ${pipeline.end_to_end_ready ? "ok" : "manual"}`;
   const first = pipeline.first_incomplete_stage;
   document.querySelector("#pipeline-target").textContent =
-    `Goal: ${pipeline.completion_target}. ` +
-    (first ? `First incomplete stage: ${first}.` : "Every stage is present.") +
-    " Readback only; states do not approve rights, production, or publishing.";
+    (first ? `まだそろっていない最初の工程: ${STAGE_WORDS[first] || first}。` : "すべての工程がそろっています。") +
+    "ファイルの有無を示すだけで、権利や投稿を承認するものではありません。";
   pipeline.stages.forEach((stage, index) => {
     const row = document.createElement("div");
     row.className = "stage-row";
@@ -234,17 +215,17 @@ function renderPipeline(pipeline) {
 
     const badge = document.createElement("span");
     badge.className = `badge ${stateClass(stage.state)}`;
-    badge.textContent = stage.state;
+    badge.textContent = stateWord(stage.state);
 
     const body = document.createElement("div");
     body.className = "stage-body";
     const head = document.createElement("div");
     head.className = "stage-head";
     const label = document.createElement("strong");
-    label.textContent = stage.label;
+    label.textContent = STAGE_WORDS[stage.id] || stage.label;
     const ids = document.createElement("span");
     ids.className = "muted small";
-    ids.textContent = (stage.feature_ids || []).join(" / ") + (stage.implemented ? "" : " · not implemented yet");
+    ids.textContent = (stage.feature_ids || []).join(" / ") + (stage.implemented ? "" : " · 未実装");
     head.append(label, ids);
     body.append(head);
     if (stage.detail) {
@@ -414,7 +395,7 @@ function fieldControl(field, value) {
     field.options.forEach((option) => {
       const opt = document.createElement("option");
       opt.value = option;
-      opt.textContent = OPTION_LABELS[option] ?? option;
+      opt.textContent = OPTION_LABELS[option] ?? DECISION_WORDS[option] ?? option;
       control.append(opt);
     });
     control.value = value || field.options[0];
@@ -500,17 +481,17 @@ async function openDecisionForm(stageId) {
   try {
     kinds = await loadDecisionKinds();
   } catch (error) {
-    showActionPanel("Record decision", String(error.message || error));
+    showActionPanel("判定を記録", String(error.message || error));
     stageActionForm.replaceChildren();
     return;
   }
   const ctx = episodeContext();
   activeAction = { type: "decision", ctx, stageId };
   renderDecisionForm(kinds, DECISION_KIND_BY_STAGE[stageId] || kinds[0].kind, ctx, {});
-  stageActionRun.textContent = "Record decision";
+  stageActionRun.textContent = "内容を確かめて記録";
   showActionPanel(
-    "Record decision",
-    "Records your verdict bound to the SHA-256 of the files below (record-decision). Only a person fills this in; the receipt is never overwritten and goes stale if the files change.",
+    "判定を記録",
+    "下のファイルの、いまの中身に対する判定を残します。人が自分で記入します。記録は上書きされず、ファイルが変わると古い判定になります。",
   );
 }
 
@@ -525,7 +506,7 @@ function renderDecisionForm(kinds, kindName, ctx, keep) {
   const kind = kinds.find((k) => k.kind === kindName) || kinds[0];
   activeAction.kind = kind;
   stageActionForm.replaceChildren();
-  const kindField = { name: "kind", type: "select", options: kinds.map((k) => k.kind), label: "kind", required: true };
+  const kindField = { name: "kind", type: "select", options: kinds.map((k) => k.kind), label: "判定の種類", required: true };
   const kindControl = fieldControl(kindField, kind.kind);
   kindControl.addEventListener("change", () => {
     renderDecisionForm(kinds, kindControl.value, ctx, collectDecisionValues());
@@ -536,29 +517,29 @@ function renderDecisionForm(kinds, kindName, ctx, keep) {
   desc.textContent = `${kind.feature_id}: ${kind.description}`;
   stageActionForm.append(desc);
   stageActionForm.append(
-    fieldRow({ name: "verdict", label: "verdict", required: true }, fieldControl({ name: "verdict", type: "select", options: kind.verdicts }, keep.verdict)),
+    fieldRow({ name: "verdict", label: "判定", required: true }, fieldControl({ name: "verdict", type: "select", options: ["", ...kind.verdicts] }, keep.verdict)),
   );
   if ((kind.scopes || []).length > 0) {
     stageActionForm.append(
-      fieldRow({ name: "scope", label: "scope", required: true }, fieldControl({ name: "scope", type: "select", options: kind.scopes }, keep.scope)),
+      fieldRow({ name: "scope", label: "範囲", required: true }, fieldControl({ name: "scope", type: "select", options: ["", ...kind.scopes] }, keep.scope)),
     );
   }
   stageActionForm.append(
     fieldRow(
-      { name: "reviewer", label: "reviewer (your name)", required: true },
+      { name: "reviewer", label: "判定した人", required: true },
       fieldControl({ name: "reviewer", type: "text", placeholder: "user:yourname" }, keep.reviewer || ""),
     ),
   );
-  stageActionForm.append(fieldRow({ name: "notes", label: "notes" }, fieldControl({ name: "notes", type: "textarea" }, keep.notes || "")));
+  stageActionForm.append(fieldRow({ name: "notes", label: "メモ" }, fieldControl({ name: "notes", type: "textarea" }, keep.notes || "")));
   const roles = kind.required_roles.length > 0 ? kind.required_roles : ["artifact"];
   roles.forEach((role) => {
     const name = `subject:${role}`;
     stageActionForm.append(
-      fieldRow({ name, label: `subject ${role} (file path)`, required: true }, fieldControl({ name, type: "text" }, decisionSubjectDefault(role, ctx))),
+      fieldRow({ name, label: `対象: ${DECISION_WORDS[role] || role}`, required: true }, fieldControl({ name, type: "text" }, decisionSubjectDefault(role, ctx))),
     );
   });
   const output = `${ctx.epDir}/review/decisions/${kind.kind}_${ctx.stamp}.json`;
-  stageActionForm.append(fieldRow({ name: "output", label: "receipt path", required: true }, fieldControl({ name: "output", type: "text" }, output)));
+  stageActionForm.append(fieldRow({ name: "output", label: "記録の保存先", required: true }, fieldControl({ name: "output", type: "text" }, output)));
 }
 
 function collectFormValues() {
@@ -683,11 +664,11 @@ async function runActiveAction() {
     const missing = ["verdict", "reviewer", "output"].filter((k) => !payload[k]);
     if (subjects.some((s) => !s.path)) missing.push("subject path");
     if ((kind.scopes || []).length > 0 && !payload.scope) missing.push("scope");
-    if (missing.length > 0) return showLocalError(`missing required fields: ${missing.join(", ")}`);
+    if (missing.length > 0) return showLocalError(`未入力の必須欄: ${missing.map((k) => ({ verdict: "判定", reviewer: "判定した人", output: "記録の保存先", scope: "範囲", "subject path": "対象のファイル" })[k]).join("、")}`);
     summaryLines = summarisePayload({ ...payload, subjects: subjects.map((s) => `${s.role}=${s.path}`) }).split("\n");
     commandLine = "python -m src.cli.main record-decision";
-    title = "Record decision";
-    reason = "Writes an immutable decision receipt bound to the SHA-256 of each subject file. It does not approve anything outside its kind and scope.";
+    title = "判定を記録";
+    reason = "選んだ種類と範囲だけの判定です。ほかの承認にはなりません。";
     invoke = () => window.clipPipe.recordDecision({ runId, payload });
   }
 
@@ -726,7 +707,7 @@ async function runActiveAction() {
   const ok = searching || await showConfirm({
     title,
     summary:
-      (activeAction.type === "stage" ? `次の内容で実行します。通信: ${activeAction.spec.network}` : "About to record your decision locally. No network call.") +
+      (activeAction.type === "stage" ? `次の内容で実行します。通信: ${activeAction.spec.network}` : "次の判定を記録します。通信: なし") +
       (impactText ? `\n\n${impactText}` : ""),
     command: `${commandLine}\n${summaryLines.join("\n")}`,
     reason,
@@ -862,7 +843,7 @@ document.querySelector("#pack-build").addEventListener("click", () => {
 function renderReviewSurface(operator) {
   const el = document.querySelector("#review-surface");
   if (!operator || !operator.surface_present) {
-    el.textContent = "Review surface: none under review/ (cut review reports appear here once generated).";
+    el.textContent = "カットの確認ページはまだありません。";
     return;
   }
   const missing = (operator.missing_review_artifacts || []).length;
@@ -883,7 +864,7 @@ function renderPackAndDecisions(status) {
   const changes = (pack.changes || []).map((c) => `${c.slot} ${c.change}`).join("; ");
   document.querySelector("#pack-detail").textContent =
     pack.state === "missing"
-      ? "No episode_pack.json yet. Build it to link every artifact and decision by SHA-256."
+      ? "まだ作っていません。作ると、成果物と判定を一つの一覧に結び付けます。"
       : `${pack.path} · built ${pack.generated_at || "?"} · linked ${done.linked_count ?? "?"}/${done.slot_count ?? "?"} · north star ${done.north_star_linked ? "linked" : "not linked"}` +
         (changes ? ` · changed since build: ${changes}` : "");
   const list = document.querySelector("#decision-list");
@@ -892,7 +873,7 @@ function renderPackAndDecisions(status) {
   if (decisions.length === 0) {
     const empty = document.createElement("p");
     empty.className = "muted small";
-    empty.textContent = "No decision receipts under review/decisions/ yet. Use Record decision on a stage.";
+    empty.textContent = "判定の記録はまだありません。";
     list.append(empty);
     return;
   }
@@ -1247,176 +1228,12 @@ function statusCard(label, cardState, path) {
   h3.textContent = label;
   const badge = document.createElement("span");
   badge.className = `badge ${stateClass(cardState)}`;
-  badge.textContent = cardState || "unknown";
+  badge.textContent = stateWord(cardState);
   top.append(h3, badge);
   const p = document.createElement("p");
   p.textContent = path || "";
   article.append(top, p);
   return article;
-}
-
-function renderRights(rights) {
-  document.querySelector("#rights-state").textContent = rights.state || "unknown";
-  document.querySelector("#rights-state").className = `badge ${stateClass(rights.state)}`;
-  const rows = [
-    ["compliance_status", rights.compliance_status || "(none)"],
-    ["schema_issues", (rights.schema_issues || []).length],
-    ["review_notes", (rights.review_notes || []).length],
-  ];
-  renderDetails("#rights-content", rows, [...(rights.schema_issues || []), ...(rights.review_notes || [])]);
-}
-
-function renderMaterials(materials) {
-  document.querySelector("#materials-state").textContent = materials.state || "unknown";
-  document.querySelector("#materials-state").className = `badge ${stateClass(materials.state)}`;
-  const rows = [
-    ["materials_count", materials.materials_count ?? 0],
-    ["audit_issues_count", materials.audit_issues_count ?? 0],
-  ];
-  renderDetails("#materials-content", rows, materials.audit_issues || []);
-}
-
-function renderThumbnail(thumbnail) {
-  document.querySelector("#thumbnail-state").textContent = thumbnail.state || "unknown";
-  document.querySelector("#thumbnail-state").className = `badge ${stateClass(thumbnail.state)}`;
-  const rows = [
-    ["slots_count", thumbnail.slots_count ?? 0],
-    ["input_schema_issues", (thumbnail.input_schema_issues || []).length],
-    ["result_errors", (thumbnail.result_errors || []).length],
-  ];
-  renderDetails("#thumbnail-content", rows, thumbnail.input_schema_issues || []);
-}
-
-function renderSettings(settings) {
-  const bridge = settings.bridge_config || {};
-  document.querySelector("#settings-state").textContent = bridge.ready ? "ready" : "missing";
-  document.querySelector("#settings-state").className = `badge ${stateClass(bridge.ready ? "ready" : "missing")}`;
-  renderDetails("#settings-content", [
-    ["path", bridge.path || ""],
-    ["exists", bridge.exists ? "yes" : "no"],
-    ["ready", bridge.ready ? "yes" : "no"],
-    ["message", bridge.message || ""],
-  ]);
-}
-
-function renderPreview(preview) {
-  const stateBadge = document.querySelector("#preview-state");
-  if (!stateBadge) return;
-  const previewState = preview?.state || "missing";
-  stateBadge.textContent = previewState;
-  stateBadge.className = `badge ${stateClass(previewState)}`;
-
-  if (!preview?.ok) {
-    renderDetails(
-      "#preview-summary",
-      previewReadbackRows(preview, [["state", previewState], ["error", preview?.error || "preview pack read failed"]]),
-      preview?.validationIssues || [],
-    );
-    renderWarningList([preview?.error || "preview pack read failed"]);
-    renderArtifactLinks([]);
-    return;
-  }
-
-  const manifest = preview.manifest || {};
-  const contextCounts = manifest.cuts?.context_counts || {};
-  const rows = previewReadbackRows(preview, [
-    ["manifest", relativePath(preview.manifestPath || "")],
-    ["validation_issues", (preview.validationIssues || []).length],
-    ["episode_id", manifest.episode_id || "(missing)"],
-    ["input_kind", manifest.input?.kind || "(missing)"],
-    ["input_path", manifest.input?.path || "(missing)"],
-    ["material_id", manifest.material?.material_id || "(missing)"],
-    ["transcript_source", manifest.transcript?.source || "(missing)"],
-    ["not_for_acceptance", manifest.transcript?.not_for_acceptance === true ? "yes" : "no"],
-    ["transcript_segments", manifest.transcript?.segment_count ?? 0],
-    ["cut_candidate_count", manifest.cuts?.candidate_count ?? 0],
-    [
-      "context_status",
-      `passed=${contextCounts.passed ?? 0}, needs_review=${contextCounts.needs_review ?? 0}, failed=${contextCounts.failed ?? 0}, not_checked=${contextCounts.not_checked ?? 0}`,
-    ],
-    ["subtitle_count", manifest.subtitles?.subtitle_count ?? 0],
-    ["report", manifest.report?.path || "(missing)"],
-  ]);
-  renderDetails("#preview-summary", rows, (preview.validationIssues || []).map((message) => ({ code: "SCHEMA", field: "preview_manifest", message })));
-  renderWarningList(previewWarnings(preview));
-  renderArtifactLinks(preview.artifacts || []);
-}
-
-function previewReadbackRows(preview, rows) {
-  const out = [...rows];
-  if (preview?.repoRoot) out.push(["repoRoot", relativePath(preview.repoRoot)]);
-  if (preview?.selectedPath) out.push(["selectedPath", relativePath(preview.selectedPath)]);
-  if (preview?.relativePath) out.push(["relativePath", preview.relativePath]);
-  if (preview?.expectedManifestPath) out.push(["expected_manifest", relativePath(preview.expectedManifestPath)]);
-  (preview?.candidateManifests || []).slice(0, 5).forEach((candidate, index) => {
-    out.push([`candidate_manifest_${index + 1}`, candidate.relativePath || relativePath(candidate.path)]);
-  });
-  return out;
-}
-
-function previewWarnings(preview) {
-  const warnings = new Set();
-  (preview.validationIssues || []).forEach((issue) => warnings.add(`Schema issue: ${issue}`));
-  (preview.warnings || []).forEach((warning) => warnings.add(String(warning)));
-  if (preview.expectedManifestPath && preview.state === "missing") {
-    warnings.add(`Expected preview_manifest.json at ${relativePath(preview.expectedManifestPath)}.`);
-  }
-  if (preview.error) {
-    warnings.add(preview.error);
-  }
-  if (preview.manifest?.transcript?.not_for_acceptance === true) {
-    warnings.add("Transcript is visible for review flow only and is not acceptance material.");
-  }
-  if ((preview.manifest?.warnings || []).some((warning) => String(warning).toLowerCase().includes("rights"))) {
-    warnings.add("Rights status is displayed as readback only; it is not a hard gate here.");
-  }
-  if (warnings.size === 0 && preview.state === "ready") {
-    warnings.add("No blocking preview pack issues were found.");
-  }
-  return Array.from(warnings);
-}
-
-function renderWarningList(warnings) {
-  const container = document.querySelector("#preview-warnings");
-  container.replaceChildren();
-  warnings.forEach((warning) => {
-    const row = document.createElement("div");
-    row.className = "warning-item";
-    row.textContent = warning;
-    container.append(row);
-  });
-}
-
-function renderArtifactLinks(artifacts) {
-  const container = document.querySelector("#preview-artifacts");
-  container.replaceChildren();
-  if (artifacts.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "muted small";
-    empty.textContent = "No preview artifacts are available.";
-    container.append(empty);
-    return;
-  }
-  artifacts.forEach((artifact) => {
-    const row = document.createElement("div");
-    row.className = "artifact-row";
-
-    const label = document.createElement("span");
-    label.textContent = artifact.label;
-
-    const link = document.createElement("a");
-    link.href = artifact.url || "#";
-    link.target = "_blank";
-    link.rel = "noreferrer";
-    link.textContent = artifact.path || artifact.fullPath || "(missing path)";
-
-    const badge = document.createElement("span");
-    badge.className = `badge ${artifact.exists ? "ok" : "missing"}`;
-    badge.textContent = artifact.exists ? "exists" : "missing";
-
-    row.append(label, link, badge);
-    container.append(row);
-  });
 }
 
 function relativePath(fullPath) {
@@ -1474,15 +1291,15 @@ function activeFeedbackGroup() {
 
 function renderFeedbackPanel() {
   const group = activeFeedbackGroup();
-  const loadingMessage = group === "preview" ? "Loading preview pack..." : "Loading episode status...";
-  const message = state.loading[group] ? loadingMessage : state.errors[group];
-  errorPanel.classList.toggle("loading", Boolean(state.loading[group]));
+  // Loading stays in the top bar so the page never moves under the pointer.
+  document.querySelector("#load-state").textContent = state.loading[group] ? "読み込み中…" : "";
+  const message = state.loading[group] ? "" : state.errors[group];
   if (!message) {
     errorPanel.textContent = "";
     errorPanel.classList.add("hidden");
     return;
   }
-  errorPanel.textContent = message;
+  errorPanel.textContent = `読み込めませんでした。フォルダの場所を確かめてください。\n${message}`;
   errorPanel.classList.remove("hidden");
 }
 
@@ -1492,7 +1309,6 @@ const actionForms = {
   "set-compliance": document.querySelector('[data-action-form="set-compliance"]'),
   "register-material": document.querySelector('[data-action-form="register-material"]'),
   "patch-thumbnail": document.querySelector('[data-action-form="patch-thumbnail"]'),
-  "init-edit-pack": document.querySelector('[data-action-form="init-edit-pack"]'),
   "validate-edit-pack": document.querySelector('[data-action-form="validate-edit-pack"]'),
   "add-cut-candidate": document.querySelector('[data-action-form="add-cut-candidate"]'),
 };
@@ -1501,7 +1317,6 @@ const actionResults = {
   "set-compliance": document.querySelector('[data-action-result="set-compliance"]'),
   "register-material": document.querySelector('[data-action-result="register-material"]'),
   "patch-thumbnail": document.querySelector('[data-action-result="patch-thumbnail"]'),
-  "init-edit-pack": document.querySelector('[data-action-result="init-edit-pack"]'),
   "validate-edit-pack": document.querySelector('[data-action-result="validate-edit-pack"]'),
   "add-cut-candidate": document.querySelector('[data-action-result="add-cut-candidate"]'),
 };
@@ -1523,16 +1338,15 @@ function setFieldValue(formEl, name, value) {
 
 function prefillActionForms(status) {
   const epDir = (episodeDirInput.value || "samples/episode_example").trim();
-  // CLI convention: episode_id == dir basename. Prefer the basename so init-edit-pack
-  // (which writes to <root>/<episode_id>/) lands inside epDir rather than next to it.
+  // CLI convention: episode_id == dir basename.
   const dirBase = epDir.split(/[\\/]/).pop() || "";
   const epId = dirBase || status.episode_id || "";
-  const epRoot = epDir.split(/[\\/]/).slice(0, -1).join("/") || ".";
   const rightsPath = status.artifacts?.rights_manifest?.path || `${epDir}/rights_manifest.json`;
   const editPackPath = status.artifacts?.edit_pack?.path || `${epDir}/edit_pack.json`;
   const thumbInputPath =
     status.artifacts?.thumbnail_patch_input?.path || `${epDir}/thumbnail_patch_input.json`;
   const thumbResultPath = `${epDir}/thumbnail_patch_result.json`;
+  document.querySelectorAll("[data-remember]").forEach((el) => { el.value ||= localStorage.getItem("clippipe.actor") || ""; });
 
   if (actionForms["set-compliance"]) {
     setFieldValue(actionForms["set-compliance"], "rights_manifest", rightsPath);
@@ -1543,10 +1357,6 @@ function prefillActionForms(status) {
   if (actionForms["patch-thumbnail"]) {
     setFieldValue(actionForms["patch-thumbnail"], "input", thumbInputPath);
     setFieldValue(actionForms["patch-thumbnail"], "output_result", thumbResultPath);
-  }
-  if (actionForms["init-edit-pack"]) {
-    setFieldValue(actionForms["init-edit-pack"], "episode_id", epId);
-    setFieldValue(actionForms["init-edit-pack"], "root", epRoot);
   }
   if (actionForms["validate-edit-pack"]) {
     setFieldValue(actionForms["validate-edit-pack"], "edit_pack", editPackPath);
@@ -1608,6 +1418,7 @@ function renderActionResult(actionKey, result) {
   pre.classList.add(result.ok ? "ok" : "fail");
   const cmd = (result.command || []).join(" ") || "(command not built)";
   const lines = [
+    result.ok ? "できました" : "止まりました。理由は下の記録にあります。",
     `$ ${cmd}`,
     `exit: ${result.code === null || result.code === undefined ? "(spawn error)" : result.code}`,
   ];
@@ -1642,9 +1453,8 @@ function tail(text, maxLines) {
 
 const actionMeta = {
   "set-compliance": {
-    title: "Run set-compliance",
-    reason:
-      "set-compliance records rights/compliance status for readback. It does not gate downstream local processing.",
+    title: "確認の状態を記録",
+    reason: "権利の確認状態を記録します。記録だけで、編集や出力は止まりません。",
     buildPayload(formEl) {
       return {
         rights_manifest: fieldValue(formEl, "rights_manifest"),
@@ -1655,9 +1465,8 @@ const actionMeta = {
     invoke: (payload) => window.clipPipe.setCompliance(payload),
   },
   "register-material": {
-    title: "Run register-material",
-    reason:
-      "register-material adds an entry to material_ledger.json. Sidecar is validated; hash must match; transparent_png subkind requires PNG color_type 4 or 6.",
+    title: "素材を登録",
+    reason: "素材を台帳に足します。出典の記録（sidecar）とファイルの中身、透過PNGの形式を確かめます。",
     buildPayload(formEl) {
       const usesRaw = fieldValue(formEl, "intended_uses");
       return {
@@ -1677,9 +1486,8 @@ const actionMeta = {
     invoke: (payload) => window.clipPipe.registerMaterial(payload),
   },
   "patch-thumbnail": {
-    title: "Run patch-thumbnail",
-    reason:
-      "patch-thumbnail reads rights/material records, audits slots, patches the template, and writes readback.",
+    title: "サムネに差し込む",
+    reason: "YMM4 のテンプレートに画像と文字を差し込み、どこに何が入ったかを保存します。",
     buildPayload(formEl) {
       return {
         input: fieldValue(formEl, "input"),
@@ -1688,32 +1496,17 @@ const actionMeta = {
     },
     invoke: (payload) => window.clipPipe.patchThumbnail(payload),
   },
-  "init-edit-pack": {
-    title: "Run init-edit-pack",
-    reason:
-      "init-edit-pack writes <root>/<episode_id>/edit_pack.json skeleton. Manual; auto cut detection (ED-02) is not in MVP.",
-    buildPayload(formEl) {
-      return {
-        episode_id: fieldValue(formEl, "episode_id"),
-        root: fieldValue(formEl, "root"),
-        force: formEl.querySelector('[data-field="force"]').checked,
-      };
-    },
-    invoke: (payload) => window.clipPipe.initEditPack(payload),
-  },
   "validate-edit-pack": {
-    title: "Run validate-edit-pack",
-    reason:
-      "validate-edit-pack is read-only schema check. exit 1 means schema/range/reference issues that block downstream Editing work.",
+    title: "編集データを検査",
+    reason: "編集データの不備を一覧にします。ファイルは変わりません。",
     buildPayload(formEl) {
       return { edit_pack: fieldValue(formEl, "edit_pack") };
     },
     invoke: (payload) => window.clipPipe.validateEditPack(payload),
   },
   "add-cut-candidate": {
-    title: "Run add-cut-candidate",
-    reason:
-      "add-cut-candidate appends one cut to edit_pack.json. context_status is recorded but not auto-checked here (manual judgement).",
+    title: "カットを足す",
+    reason: "編集データにカット候補を一つ足します。文脈の判断は、選んだ値をそのまま記録します。",
     buildPayload(formEl) {
       return {
         edit_pack: fieldValue(formEl, "edit_pack"),
@@ -1742,7 +1535,6 @@ const optionalFieldsByAction = {
   "set-compliance": new Set(),
   "register-material": new Set(["subkind", "material_id"]),
   "patch-thumbnail": new Set(),
-  "init-edit-pack": new Set(["root", "force"]),
   "validate-edit-pack": new Set(),
   "add-cut-candidate": new Set([
     "cut_id",
@@ -1776,22 +1568,25 @@ Object.entries(actionForms).forEach(([key, formEl]) => {
       pre.hidden = false;
       pre.classList.remove("ok");
       pre.classList.add("fail");
-      pre.textContent = `missing required fields: ${trulyMissing.join(", ")}`;
+      const labels = trulyMissing.map((name) => formEl.querySelector(`[data-field="${name}"], [data-field="${name}s"]`)?.closest(".field")?.querySelector("label")?.firstChild.textContent.trim() || name);
+      pre.textContent = `未入力の必須欄: ${labels.join("、")}`;
       return;
     }
 
     const ok = await showConfirm({
       title: meta.title,
-      summary: "About to run the following CLI in the repo. This is a local action only; no network calls.",
+      summary: "次の内容で実行します。通信: なし",
       command: `python -m src.cli.main ${key}\n${summarisePayload(payload)}`,
       reason: meta.reason,
     });
     if (!ok) return;
 
+    const actor = formEl.querySelector("[data-remember]")?.value.trim();
+    if (actor) localStorage.setItem("clippipe.actor", actor);
     const submit = formEl.querySelector("button[type=submit]");
     submit.disabled = true;
     const original = submit.textContent;
-    submit.textContent = "Running…";
+    submit.textContent = "実行中…";
     try {
       const result = await meta.invoke(payload);
       renderActionResult(key, result);

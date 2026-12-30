@@ -724,10 +724,10 @@ def _publish_draft_link(ep_dir: Path, current: dict[str, Any] | None) -> dict[st
 
 def _render_dirs(ep_dir: Path, base: Path) -> dict[str, list[str]]:
     renders = ep_dir / "renders"
-    bound: set[str] = set()
+    bound: dict[str, dict[str, Any]] = {}
     try:
         doc = load_selection(ep_dir)
-        bound = {o["path"] for o in (doc or {}).get("outputs") or []}
+        bound = {o["path"]: o for o in (doc or {}).get("outputs") or []}
     except SelectionError:
         pass
     unbound, interrupted = [], []
@@ -741,10 +741,22 @@ def _render_dirs(ep_dir: Path, base: Path) -> dict[str, list[str]]:
             if (child / IN_PROGRESS_MARKER).is_file():
                 interrupted.append(_display(child, base))
                 continue
-            for mp4 in sorted(child.glob("*.mp4")):
-                if _display(mp4, base) not in bound:
+            videos = sorted(child.glob("*.mp4"))
+            known = [(v, bound[_display(v, base)]) for v in videos if _display(v, base) in bound]
+            for mp4 in videos:
+                if _display(mp4, base) not in bound and not any(_same_video(mp4, v, out) for v, out in known):
                     unbound.append(_display(mp4, base))
     return {"unbound": unbound, "interrupted": interrupted}
+
+
+def _same_video(path: Path, bound: Path, output: dict[str, Any]) -> bool:
+    """A second name for a bound output: the finish render leaves final_video.mp4 next to rendered_video.mp4.
+
+    It is a hard link when made here; after a sync it is a copy, so the recorded hash decides.
+    """
+    if os.path.samefile(path, bound):
+        return True
+    return path.stat().st_size == output.get("byte_size") and _sha256_file(path) == output.get("sha256")
 
 
 def _version_summary(v: dict[str, Any]) -> dict[str, Any]:

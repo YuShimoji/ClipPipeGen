@@ -34,8 +34,8 @@
       <main class="workspace">
         <header class="topbar">
           <div>
-            <p class="eyebrow" id="workspace-eyebrow">Operator console</p>
-            <h2 id="view-title">Episode</h2>
+            <p class="eyebrow" id="workspace-eyebrow"></p>
+            <h2><span id="view-title">Episode</span> <span id="load-state" class="muted small" role="status"></span></h2>
           </div>
           <form id="episode-form" class="episode-form">
             <label for="episode-dir">Episodeのフォルダ</label>
@@ -44,7 +44,7 @@
           </form>
         </header>
 
-        <section id="error-panel" class="notice hidden"></section>
+        <section id="error-panel" class="notice hidden" role="alert"></section>
 
         <section id="view-episode" class="view active">
           <div class="episode-layout">
@@ -129,318 +129,225 @@
 
         <section id="view-rights" class="view">
           <section class="panel">
-            <div class="panel-head">
-              <h3>Rights Manifest</h3>
-              <span id="rights-state" class="badge">unknown</span>
-            </div>
+            <div class="panel-head"><h3>元配信と権利の記録</h3><span id="rights-state" class="badge">…</span></div>
+            <p id="rights-says" class="lane-says"></p>
+            <div id="rights-issues" class="lane-issues"></div>
             <div id="rights-content" class="detail-list"></div>
+            <div id="rights-actions" class="stage-action-buttons"></div>
           </section>
 
-          <section class="panel action-panel" data-action="set-compliance">
-            <div class="panel-head">
-              <h3>Run set-compliance</h3>
-              <span class="muted small">records rights/compliance status</span>
-            </div>
-            <p class="muted small">
-              VOD status and third-party IP flags are kept as review notes.
-              They do not block downstream local actions.
-            </p>
+          <details class="panel" data-action="set-compliance">
+            <summary><h3>確認の状態を記録する</h3></summary>
+            <p class="muted small lane-says">記録だけです。編集や出力は止まりません。投稿の承諾は、上の「権利の承諾を記録…」で行います。</p>
             <form class="action-form" data-action-form="set-compliance">
-              <div class="field">
-                <label>rights_manifest <span class="muted small">(from current episode)</span></label>
-                <input data-field="rights_manifest" readonly />
-              </div>
+              <input type="hidden" data-field="rights_manifest" />
               <div class="field-row">
                 <div class="field">
-                  <label>status</label>
-                  <select data-field="status">
-                    <option value="passed">passed</option>
-                    <option value="pending">pending</option>
-                    <option value="failed">failed</option>
+                  <label for="sc-status">確認の状態</label>
+                  <select id="sc-status" data-field="status">
+                    <option value="">選んでください</option>
+                    <option value="passed">問題なし</option>
+                    <option value="pending">確認中</option>
+                    <option value="failed">問題あり</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label>checked_by</label>
-                  <input data-field="checked_by" placeholder="user:yourname" />
+                  <label for="sc-by">確認した人</label>
+                  <input id="sc-by" data-field="checked_by" placeholder="user:yourname" spellcheck="false" />
                 </div>
               </div>
-              <button type="submit" class="btn-action">Run</button>
+              <button type="submit" class="btn-action">内容を確かめて記録</button>
             </form>
             <pre class="action-result" data-action-result="set-compliance" hidden></pre>
-          </section>
+          </details>
         </section>
 
         <section id="view-materials" class="view">
           <section class="panel">
-            <div class="panel-head">
-              <h3>Material Ledger</h3>
-              <span id="materials-state" class="badge">unknown</span>
-            </div>
+            <div class="panel-head"><h3>この Episode の素材</h3><span id="materials-state" class="badge">…</span></div>
+            <p id="materials-says" class="lane-says"></p>
+            <div id="materials-issues" class="lane-issues"></div>
             <div id="materials-content" class="detail-list"></div>
+            <div id="materials-actions" class="stage-action-buttons"></div>
           </section>
 
-          <section class="panel action-panel" data-action="register-material">
-            <div class="panel-head">
-              <h3>Run register-material</h3>
-              <span class="muted small">sidecar required, hash + PNG transparency checked</span>
-            </div>
-            <p class="muted small">
-              Files must already be on disk. Sidecar is validated against schema v1.
-              Source/license/restriction fields are retained as metadata, not execution blockers.
-            </p>
+          <details class="panel" data-action="register-material">
+            <summary><h3>画像や音を手で登録する</h3><span class="muted small">人物・背景・ロゴ・BGM など</span></summary>
+            <p class="muted small lane-says">先にファイルと、出典を書いた sidecar.json を Episode のフォルダに置きます。元の映像と音声は、上の取得を使います。</p>
             <form class="action-form" data-action-form="register-material">
-              <div class="field">
-                <label>episode_id <span class="muted small">(derived)</span></label>
-                <input data-field="episode_id" readonly />
-              </div>
+              <input type="hidden" data-field="episode_id" />
               <div class="field-row">
                 <div class="field">
-                  <label>kind</label>
-                  <select data-field="kind">
-                    <option value="character_image">character_image</option>
-                    <option value="background_image">background_image</option>
-                    <option value="logo">logo</option>
-                    <option value="bgm">bgm</option>
-                    <option value="se">se</option>
-                    <option value="other">other</option>
+                  <label for="rm-kind">種類</label>
+                  <select id="rm-kind" data-field="kind">
+                    <option value="character_image">人物の画像</option>
+                    <option value="background_image">背景の画像</option>
+                    <option value="logo">ロゴ</option>
+                    <option value="bgm">BGM</option>
+                    <option value="se">効果音</option>
+                    <option value="other">その他</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label>subkind <span class="muted small">(optional)</span></label>
-                  <input data-field="subkind" placeholder="e.g. transparent_png" />
+                  <label for="rm-by">記録に残す名前</label>
+                  <input id="rm-by" data-field="registered_by" data-remember placeholder="user:yourname" spellcheck="false" />
                 </div>
               </div>
               <div class="field">
-                <label>file</label>
-                <input data-field="file" placeholder="materials/mat_001/x.png" spellcheck="false" />
+                <label for="rm-file">素材のファイル</label>
+                <input id="rm-file" data-field="file" placeholder="materials/mat_001/x.png" spellcheck="false" />
               </div>
               <div class="field">
-                <label>sidecar</label>
-                <input data-field="sidecar" placeholder="materials/mat_001/sidecar.json" spellcheck="false" />
+                <label for="rm-sidecar">出典の記録（sidecar.json）</label>
+                <input id="rm-sidecar" data-field="sidecar" placeholder="materials/mat_001/sidecar.json" spellcheck="false" />
+              </div>
+              <div class="field">
+                <label for="rm-uses">使い道（複数はカンマ区切り）</label>
+                <input id="rm-uses" data-field="intended_uses" value="thumbnail" spellcheck="false" />
               </div>
               <div class="field-row">
                 <div class="field">
-                  <label>intended_use(s) <span class="muted small">(comma-separated)</span></label>
-                  <input data-field="intended_uses" value="thumbnail" spellcheck="false" />
+                  <label for="rm-sub">細かい種類（任意。透過PNGは transparent_png）</label>
+                  <input id="rm-sub" data-field="subkind" spellcheck="false" />
                 </div>
                 <div class="field">
-                  <label>registered_by</label>
-                  <input data-field="registered_by" placeholder="user:yourname" />
+                  <label for="rm-id">素材の名前（任意。空なら自動）</label>
+                  <input id="rm-id" data-field="material_id" placeholder="mat_001" spellcheck="false" />
                 </div>
               </div>
-              <div class="field">
-                <label>material_id <span class="muted small">(optional, override auto-id)</span></label>
-                <input data-field="material_id" placeholder="mat_001" spellcheck="false" />
-              </div>
-              <button type="submit" class="btn-action">Run</button>
+              <button type="submit" class="btn-action">内容を確かめて登録</button>
             </form>
             <pre class="action-result" data-action-result="register-material" hidden></pre>
-          </section>
+          </details>
         </section>
 
         <section id="view-editing" class="view">
           <section class="panel">
-            <div class="panel-head">
-              <h3>Edit Pack</h3>
-              <span id="editing-state" class="badge">unknown</span>
-            </div>
+            <div class="panel-head"><h3>文字起こし・字幕・カット</h3><span id="editing-state" class="badge">…</span></div>
+            <p id="editing-says" class="lane-says"></p>
+            <div id="editing-issues" class="lane-issues"></div>
             <div id="editing-content" class="detail-list"></div>
+            <div id="editing-actions" class="stage-action-buttons"></div>
           </section>
 
-          <section class="panel action-panel" data-action="init-edit-pack">
-            <div class="panel-head">
-              <h3>Run init-edit-pack</h3>
-              <span class="muted small">creates episodes/&lt;id&gt;/edit_pack.json skeleton</span>
-            </div>
-            <p class="muted small">
-              Skeleton has empty <code>cut_candidates</code> / <code>subtitles</code> / <code>review</code>.
-              Use Add cut candidate below to populate. Auto cut/subtitle generation is CLI-only for now.
-            </p>
-            <form class="action-form" data-action-form="init-edit-pack">
-              <div class="field-row">
-                <div class="field">
-                  <label>episode_id <span class="muted small">(derived)</span></label>
-                  <input data-field="episode_id" readonly />
-                </div>
-                <div class="field">
-                  <label>root</label>
-                  <input data-field="root" placeholder="episodes" spellcheck="false" />
-                </div>
-              </div>
-              <div class="field">
-                <label><input type="checkbox" data-field="force" /> overwrite if exists</label>
-              </div>
-              <button type="submit" class="btn-action">Run</button>
-            </form>
-            <pre class="action-result" data-action-result="init-edit-pack" hidden></pre>
-          </section>
-
-          <section class="panel action-panel" data-action="add-cut-candidate">
-            <div class="panel-head">
-              <h3>Run add-cut-candidate</h3>
-              <span class="muted small">manual cut entry; --select adds it to selected_cut_ids</span>
-            </div>
+          <details class="panel" data-action="add-cut-candidate">
+            <summary><h3>カットを手で足す</h3></summary>
             <form class="action-form" data-action-form="add-cut-candidate">
-              <div class="field">
-                <label>edit_pack <span class="muted small">(derived)</span></label>
-                <input data-field="edit_pack" readonly />
-              </div>
+              <input type="hidden" data-field="edit_pack" />
               <div class="field-row">
                 <div class="field">
-                  <label>start_seconds</label>
-                  <input data-field="start_seconds" type="number" step="0.01" min="0" placeholder="65.0" />
+                  <label for="ac-start">開始（秒）</label>
+                  <input id="ac-start" data-field="start_seconds" type="number" step="0.01" min="0" placeholder="65.0" />
                 </div>
                 <div class="field">
-                  <label>end_seconds</label>
-                  <input data-field="end_seconds" type="number" step="0.01" min="0" placeholder="110.0" />
-                </div>
-              </div>
-              <div class="field-row">
-                <div class="field">
-                  <label>cut id <span class="muted small">(optional)</span></label>
-                  <input data-field="cut_id" placeholder="cut_001" spellcheck="false" />
-                </div>
-                <div class="field">
-                  <label>source</label>
-                  <select data-field="source">
-                    <option value="manual">manual</option>
-                    <option value="auto">auto</option>
-                    <option value="imported">imported</option>
-                  </select>
-                </div>
-              </div>
-              <div class="field-row">
-                <div class="field">
-                  <label>confidence <span class="muted small">(0.0–1.0, optional)</span></label>
-                  <input data-field="confidence" type="number" step="0.01" min="0" max="1" placeholder="0.7" />
-                </div>
-                <div class="field">
-                  <label>context_status</label>
-                  <select data-field="context_status">
-                    <option value="not_checked">not_checked</option>
-                    <option value="passed">passed</option>
-                    <option value="needs_review">needs_review</option>
-                    <option value="failed">failed</option>
-                  </select>
+                  <label for="ac-end">終了（秒）</label>
+                  <input id="ac-end" data-field="end_seconds" type="number" step="0.01" min="0" placeholder="110.0" />
                 </div>
               </div>
               <div class="field">
-                <label>reason <span class="muted small">(optional)</span></label>
-                <input data-field="reason" placeholder="why this cut" spellcheck="false" />
+                <label for="ac-reason">選んだ理由（任意）</label>
+                <input id="ac-reason" data-field="reason" spellcheck="false" />
               </div>
               <div class="field">
-                <label><input type="checkbox" data-field="select" /> add to selected_cut_ids</label>
+                <label><input type="checkbox" data-field="select" /> 選んだカットに入れる</label>
               </div>
-              <button type="submit" class="btn-action">Run</button>
+              <details class="small">
+                <summary>名前・出どころ・文脈の判断</summary>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="ac-id">カットの名前（任意。空なら自動）</label>
+                    <input id="ac-id" data-field="cut_id" placeholder="cut_001" spellcheck="false" />
+                  </div>
+                  <div class="field">
+                    <label for="ac-source">出どころ</label>
+                    <select id="ac-source" data-field="source">
+                      <option value="manual">手で選んだ</option>
+                      <option value="auto">自動</option>
+                      <option value="imported">取り込み</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="ac-conf">確からしさ（0〜1、任意）</label>
+                    <input id="ac-conf" data-field="confidence" type="number" step="0.01" min="0" max="1" />
+                  </div>
+                  <div class="field">
+                    <label for="ac-context">前後の文脈</label>
+                    <select id="ac-context" data-field="context_status">
+                      <option value="not_checked">未確認</option>
+                      <option value="passed">問題なし</option>
+                      <option value="needs_review">要確認</option>
+                      <option value="failed">問題あり</option>
+                    </select>
+                  </div>
+                </div>
+              </details>
+              <button type="submit" class="btn-action">内容を確かめて足す</button>
             </form>
             <pre class="action-result" data-action-result="add-cut-candidate" hidden></pre>
-          </section>
+          </details>
 
-          <section class="panel action-panel" data-action="validate-edit-pack">
-            <div class="panel-head">
-              <h3>Run validate-edit-pack</h3>
-              <span class="muted small">read-only schema check</span>
-            </div>
+          <details class="panel" data-action="validate-edit-pack">
+            <summary><h3>編集データを検査する</h3><span class="muted small">ファイルは変わりません</span></summary>
             <form class="action-form" data-action-form="validate-edit-pack">
-              <div class="field">
-                <label>edit_pack <span class="muted small">(derived)</span></label>
-                <input data-field="edit_pack" readonly />
-              </div>
-              <button type="submit" class="btn-action">Run</button>
+              <input type="hidden" data-field="edit_pack" />
+              <button type="submit" class="btn-action">検査する</button>
             </form>
             <pre class="action-result" data-action-result="validate-edit-pack" hidden></pre>
-          </section>
+          </details>
         </section>
 
         <section id="view-preview" class="view">
           <section class="panel">
-            <div class="panel-head">
-              <h3>Status Summary</h3>
-              <span id="preview-state" class="badge">unknown</span>
-            </div>
-            <p class="muted small preview-intro">
-              Read-only ingest of an existing preview pack. This panel opens no fetch, build, or output workflow.
-            </p>
-            <div id="preview-summary" class="detail-list"></div>
-          </section>
-
-          <section class="panel preview-panel">
-            <div class="panel-head">
-              <h3>Decision Warnings</h3>
-              <span class="muted small">readback only; not acceptance</span>
-            </div>
+            <div class="panel-head"><h3>試写パック（動作確認用）</h3><span id="preview-state" class="badge">…</span></div>
+            <p id="preview-says" class="lane-says"></p>
             <div id="preview-warnings" class="warning-list"></div>
+            <div id="preview-summary" class="detail-list"></div>
+            <div id="preview-actions" class="stage-action-buttons"></div>
           </section>
-
-          <section class="panel preview-panel">
-            <div class="panel-head">
-              <h3>Artifact Links</h3>
-              <span class="muted small">local files only</span>
-            </div>
+          <details id="preview-details" class="panel" open>
+            <summary><h3>パックに入っているファイル</h3></summary>
             <div id="preview-artifacts" class="artifact-list"></div>
-          </section>
+          </details>
         </section>
 
         <section id="view-thumbnail" class="view">
           <section class="panel">
-            <div class="panel-head">
-              <h3>Thumbnail Patch</h3>
-              <span id="thumbnail-state" class="badge">unknown</span>
-            </div>
+            <div class="panel-head"><h3>いまのサムネイル</h3><span id="thumbnail-state" class="badge">…</span></div>
+            <p id="thumbnail-says" class="lane-says"></p>
+            <img id="thumbnail-image" class="thumb-now" alt="いまのサムネイル" hidden />
+            <div id="thumbnail-issues" class="lane-issues"></div>
             <div id="thumbnail-content" class="detail-list"></div>
+            <div id="thumbnail-actions" class="stage-action-buttons"></div>
           </section>
 
-          <section class="panel action-panel" data-action="patch-thumbnail">
-            <div class="panel-head">
-              <h3>Run patch-thumbnail</h3>
-              <span class="muted small">rights readback → material → audit → patch → readback</span>
-            </div>
-            <p class="muted small">
-              Requires a YMM4 base template with <code>thumb.*</code> Remarks and a
-              <code>thumbnail_patch_input.json</code> in the episode directory.
-              See <code>docs/walkthrough/SLICE1_WALKTHROUGH.md</code>.
-            </p>
+          <details class="panel" data-action="patch-thumbnail">
+            <summary><h3>YMM4 のテンプレートに画像と文字を差し込む</h3></summary>
+            <p class="muted small lane-says">Episode のフォルダに <code>thumbnail_patch_input.json</code>（どこに何を入れるか）と、<code>thumb.*</code> の印をつけた YMM4 テンプレートが要ります。</p>
             <form class="action-form" data-action-form="patch-thumbnail">
               <div class="field">
-                <label>input <span class="muted small">(thumbnail_patch_input.json)</span></label>
-                <input data-field="input" readonly />
+                <label for="pt-input">差し込みの指定</label>
+                <input id="pt-input" data-field="input" readonly />
               </div>
               <div class="field">
-                <label>output_result</label>
-                <input data-field="output_result" readonly />
+                <label for="pt-output">結果の保存先</label>
+                <input id="pt-output" data-field="output_result" readonly />
               </div>
-              <button type="submit" class="btn-action">Run</button>
+              <button type="submit" class="btn-action">内容を確かめて差し込む</button>
             </form>
             <pre class="action-result" data-action-result="patch-thumbnail" hidden></pre>
-          </section>
+          </details>
         </section>
 
         <section id="view-settings" class="view">
           <section class="panel">
-            <div class="panel-head">
-              <h3>Workspace</h3>
-              <span class="muted small">episodes/ and local config are read from here</span>
-            </div>
+            <div class="panel-head"><h3>作業フォルダ</h3></div>
+            <p class="lane-says">Episode と設定は、この場所から読みます。</p>
             <div id="workspace-content" class="detail-list"></div>
           </section>
-
           <section class="panel">
-            <div class="panel-head">
-              <h3>NLMYTGen Bridge</h3>
-              <span id="settings-state" class="badge">unknown</span>
-            </div>
+            <div class="panel-head"><h3>NLMYTGen との連携</h3><span id="settings-state" class="badge">…</span></div>
+            <p id="settings-says" class="lane-says"></p>
             <div id="settings-content" class="detail-list"></div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-head">
-              <h3>Phase 2 (SH-03b) action policy</h3>
-            </div>
-            <ul class="muted small">
-              <li>set-compliance / register-material / patch-thumbnail are local CLI calls; each opens a confirmation dialog before running.</li>
-              <li>Upload, asset fetch, and bg-removal API actions are normal future integrations once their CLIs exist.</li>
-              <li>YMM4 base template authoring stays in YMM4.</li>
-            </ul>
           </section>
         </section>
       </main>
@@ -464,7 +371,7 @@
 
     <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
       <div class="modal-box">
-        <h3 id="confirm-title">Confirm action</h3>
+        <h3 id="confirm-title">実行の確認</h3>
         <p id="confirm-summary"></p>
         <pre id="confirm-command" class="confirm-command"></pre>
         <p id="confirm-reason" class="muted small"></p>
@@ -476,6 +383,7 @@
     </div>
 
     <script src="./editor_flow.js"></script>
+    <script src="./lane_tabs.js"></script>
     <script src="./renderer.js"></script>
   </body>
 </html>

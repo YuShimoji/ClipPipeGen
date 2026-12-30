@@ -11,6 +11,7 @@ const required = [
   "gui/renderer.html",
   "gui/renderer.js",
   "gui/editor_flow.js",
+  "gui/lane_tabs.js",
   "gui/styles.css",
   "package.json",
 ];
@@ -41,7 +42,6 @@ for (const marker of [
   'data-action-form="set-compliance"',
   'data-action-form="register-material"',
   'data-action-form="patch-thumbnail"',
-  'data-action-form="init-edit-pack"',
   'data-action-form="validate-edit-pack"',
   'data-action-form="add-cut-candidate"',
   'id="confirm-modal"',
@@ -207,7 +207,7 @@ if (!pkg.devDependencies || !pkg.devDependencies.electron) {
 
 const main = fs.readFileSync(path.join(root, "gui/main.cjs"), "utf8");
 const preload = fs.readFileSync(path.join(root, "gui/preload.cjs"), "utf8");
-const renderer = fs.readFileSync(path.join(root, "gui/renderer.js"), "utf8");
+const renderer = ["renderer.js", "lane_tabs.js"].map((file) => fs.readFileSync(path.join(__dirname, file), "utf8")).join("\n");
 const previewReaderSource = fs.readFileSync(path.join(root, "gui/preview_reader.cjs"), "utf8");
 for (const marker of ["preview:read", "createPreviewReader", "readPreviewPack"]) {
   if (!main.includes(marker)) {
@@ -237,7 +237,7 @@ for (const marker of [
   "errors: {",
   "loading: {",
   'return state.currentTab === "preview" ? "preview" : "status"',
-  "Transcript is visible for review flow only",
+  "試験用の文字起こし",
   'state.currentTab !== "preview"',
 ]) {
   if (!renderer.includes(marker)) {
@@ -370,15 +370,6 @@ try {
 if (!threwOnMissing) throw new Error("set-compliance args should fail on missing fields");
 
 // ED action argv builders
-const initPack = argsBuilders.buildInitEditPackArgs({
-  episode_id: "ep_t",
-  root: "samples",
-  force: true,
-});
-if (!initPack.includes("--episode-id") || !initPack.includes("--root") || !initPack.includes("--force")) {
-  throw new Error("init-edit-pack args missing expected flags");
-}
-
 assertEqual(
   argsBuilders.buildValidateEditPackArgs({ edit_pack: "p.json" }),
   ["validate-edit-pack", "--edit-pack", "p.json"]

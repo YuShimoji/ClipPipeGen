@@ -215,6 +215,7 @@ def _fill_rights_status(status: dict[str, Any], rights_path: Path) -> None:
     schema_issues = validate_rights_manifest(manifest)
     review_notes = evaluate_compliance_auto_fail(manifest)
     compliance = manifest.get("compliance_check") or {}
+    source = manifest.get("source_video") if isinstance(manifest.get("source_video"), dict) else {}
     state = "ready"
     if schema_issues:
         state = "blocked"
@@ -224,6 +225,10 @@ def _fill_rights_status(status: dict[str, Any], rights_path: Path) -> None:
         "compliance_status": compliance.get("status"),
         "schema_issues": [i.to_dict() for i in schema_issues],
         "review_notes": [i.to_dict() for i in review_notes],
+        "source_video": {k: source.get(k) for k in ("title", "channel", "url", "vod_status", "membership_only")},
+        "talents": [t.get("name") for t in manifest.get("talents") or [] if isinstance(t, dict)],
+        "checked_by": compliance.get("checked_by"),
+        "checked_at": compliance.get("checked_at"),
     }
 
 
@@ -242,6 +247,19 @@ def _fill_material_status(status: dict[str, Any], ledger_path: Path, base: Path)
         "materials_count": len(materials),
         "audit_issues_count": len(issues),
         "audit_issues": [i.to_dict() for i in issues],
+        "items": [_material_view(m, base) for m in materials if isinstance(m, dict)],
+    }
+
+
+def _material_view(material: dict[str, Any], base: Path) -> dict[str, Any]:
+    path = material.get("file_path")
+    return {
+        "id": material.get("id"),
+        "kind": material.get("kind"),
+        "path": path,
+        "exists": isinstance(path, str) and bool(path) and _resolve_report_path(path, base).is_file(),
+        "byte_size": material.get("byte_size"),
+        "intended_uses": material.get("intended_uses") or [],
     }
 
 

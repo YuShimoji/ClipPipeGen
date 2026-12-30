@@ -257,6 +257,19 @@ def test_tampered_selection_is_blocked_not_trusted(base: Path) -> None:
     assert status["state"] == "blocked" and status["code"] == "tampered"
 
 
+@pytest.mark.parametrize("link", [True, False])
+def test_second_name_of_a_bound_output_is_not_unmatched(base: Path, link: bool) -> None:
+    _adopt(base, "vid_a", "aud_a")
+    _render(base, "out_a")
+    video = base / EP / "renders" / "out_a" / "rendered_video.mp4"
+    twin = video.with_name("final_video.mp4")
+    twin.hardlink_to(video) if link else twin.write_bytes(video.read_bytes())
+    assert _status(base)["unbound_outputs"] == []
+    twin.unlink()
+    twin.write_bytes(video.read_bytes()[::-1])
+    assert _status(base)["unbound_outputs"] == ["episodes/ep1/renders/out_a/final_video.mp4"]
+
+
 def test_legacy_outputs_are_unmatched_until_adopted(base: Path) -> None:
     legacy = base / EP / "renders" / "old"
     legacy.mkdir(parents=True)

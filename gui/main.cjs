@@ -63,8 +63,8 @@ ipcMain.handle("episode:outputUrl", (_event, relativePath) => {
   const file = fs.realpathSync(path.resolve(root, relativePath));
   const relative = path.relative(root, file);
   if (path.isAbsolute(relative) || relative.startsWith(".." + path.sep) ||
-      path.extname(file).toLowerCase() !== ".mp4" || !fs.statSync(file).isFile()) {
-    throw new Error("Expected a workspace MP4");
+      ![".mp4", ".jpg", ".jpeg", ".png"].includes(path.extname(file).toLowerCase()) || !fs.statSync(file).isFile()) {
+    throw new Error("Expected a workspace video or image");
   }
   return pathToFileURL(file).href;
 });
@@ -160,10 +160,6 @@ ipcMain.handle("action:registerMaterial", async (_event, payload) =>
 
 ipcMain.handle("action:patchThumbnail", async (_event, payload) =>
   safeRunCli(() => argsBuilders.buildPatchThumbnailArgs(payload || {}))
-);
-
-ipcMain.handle("action:initEditPack", async (_event, payload) =>
-  safeRunCli(() => argsBuilders.buildInitEditPackArgs(payload || {}))
 );
 
 ipcMain.handle("action:validateEditPack", async (_event, payload) =>

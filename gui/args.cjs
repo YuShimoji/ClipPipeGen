@@ -63,17 +63,6 @@ function buildPatchThumbnailArgs(payload) {
   return args;
 }
 
-function buildInitEditPackArgs(payload) {
-  const args = [
-    "init-edit-pack",
-    "--episode-id",
-    requireField(payload, "episode_id"),
-  ];
-  if (payload.root) args.push("--root", String(payload.root));
-  if (payload.force) args.push("--force");
-  return args;
-}
-
 function buildValidateEditPackArgs(payload) {
   return [
     "validate-edit-pack",
@@ -107,7 +96,6 @@ module.exports = {
   buildSetComplianceArgs,
   buildRegisterMaterialArgs,
   buildPatchThumbnailArgs,
-  buildInitEditPackArgs,
   buildValidateEditPackArgs,
   buildAddCutCandidateArgs,
 };

@@ -343,11 +343,7 @@ h2 {
   padding: 12px 14px;
   color: #68302e;
   background: #fff6f3;
-}
-
-.notice.loading {
-  color: #285170;
-  background: #f2f8fc;
+  white-space: pre-line;
 }
 
 .hidden {
@@ -849,3 +845,20 @@ details .status-grid { margin-top: 12px; }
 }
 .run-result { font-weight: 600; margin: 0 0 8px; }
 .run-result.fail { color: var(--blocked); }
+
+/* ---------- Lane tabs: verdict, then the things themselves, then actions; manual forms folded ---------- */
+
+.view > .panel + .panel { margin-top: 14px; }
+.lane-says { margin-top: 8px; line-height: 1.55; }
+.lane-issues { display: grid; gap: 6px; margin-top: 10px; }
+.issue-row code { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+.stage-action-buttons:empty { display: none; }
+.stage-action-buttons { flex-wrap: wrap; }
+.material-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; border-top: 1px solid var(--line); padding-top: 8px; font-size: 13px; }
+.material-row .path { grid-column: 2; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.material-row strong { overflow-wrap: anywhere; }
+.thumb-now { display: block; width: min(480px, 100%); margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; }
+details.panel > summary .muted { margin-left: auto; font-weight: 400; }
+#preview-details[hidden], .thumb-now[hidden] { display: none; }
+.view:not(#view-episode) .stage-action-buttons button { padding: 7px 14px; font-size: 13px; }
+.detail-list:empty { display: none; }
