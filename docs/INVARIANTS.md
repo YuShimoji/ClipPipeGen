@@ -61,6 +61,7 @@ Python/CLI may own reviewable generated output for diagnostic and representative
 - **rights / sidecar の値だけで実行を止めない**。理由: 本ツールは記録と接続を担い、最終判断をデータ値に過剰委譲しない。
 - **外部 integration を pipeline 本体に直書きしない**。理由: 認証・課金・provider 固有差分を integration 境界で交換可能にする。
 - **NLMYTGen の docs／runtime-state／INVARIANTS／コードを編集しない**。再利用は CLI 経由のみ。理由: NLMYTGen は別リポであり、本リポの変更範囲外。
+- **本人へ動画の全編を渡さない**。見た目・所見を本人に求めるときは、判断点ごとの数秒の抜粋をつないだ2分以内の1本と、コマ一覧だけを渡す。全編の確認（音量・字幕の重なり・黒コマ・字幕と声のずれ）は担当が機械で行い、通し視聴を完了条件・次工程の前提・受入条件にしない。新しい機能の受入条件を書くときもこれに従う。理由: 本人へ数十分の確認が繰り返し戻った（2026-12-21〜23 の CPG-016・018、2027-01-02 の CPG-049 の12分47秒）。
 - **shared package を先回しで作らない**。理由: 再利用パターンが固まる前の抽象化は死荷重になる。CLI subprocess で 2-3 個の実例が出てから判断する。
 
 ## Rights Readback（非ブロック仕様）
