@@ -79,7 +79,7 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
-| TH-02 | `finalize-thumbnail`（サムネ画像の整形と検査） | in_progress | 1280x720 / 16:9 / 2MB 未満 / PNG・JPEG・GIF を検査し ffmpeg で整形、readback を残す。実装済み、試験 pass、実 ffmpeg で 1080p→720p 確認。実 YMM4 テンプレでの E2E は未確認。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `4578a03`）、残: 実 YMM4 テンプレでの E2E |
+| TH-02 | `finalize-thumbnail`（サムネ画像の整形と検査） | in_progress | 1280x720 / 16:9 / 2MB 未満 / PNG・JPEG・GIF を検査し ffmpeg で整形、readback を残す。実装済み、試験 pass、実 ffmpeg で 1080p→720p 確認。CPG-034（c8c0131）で実YMM4の人物・文字3枠を照合、書き出しから整形まで確認（JPEG 1280×720、25,370 B）。見た目の採否は未決。 |
 
 ### Publishing 系
 

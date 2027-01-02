@@ -334,8 +334,8 @@ function latestDecisionPath(kind) {
   return current[0]?.path || "";
 }
 
-function episodeContext() {
-  const raw = stripPairedQuotes(episodeDirInput.value || "samples/episode_example").replace(/\\/g, "/").replace(/\/+$/, "");
+function episodeContext(dir = episodeDirInput.value) {
+  const raw = stripPairedQuotes(dir || "samples/episode_example").replace(/\\/g, "/").replace(/\/+$/, "");
   const parts = raw.split("/");
   const epId = parts[parts.length - 1] || "";
   const epRoot = parts.slice(0, -1).join("/") || ".";
@@ -454,9 +454,9 @@ function showActionPanel(title, reason) {
   (stageActionForm.querySelector("input:not([type=checkbox]), select, textarea") || stageActionRun).focus();
 }
 
-function openStageAction(spec, overrides = {}, preset = {}) {
-  const ctx = { ...episodeContext(), ...overrides };
-  activeAction = { type: "stage", spec, ctx };
+function openStageAction(spec, overrides = {}, preset = {}, targetDir) {
+  const ctx = { ...episodeContext(targetDir), ...overrides };
+  activeAction = { type: "stage", spec, ctx, selectedDir: episodeContext().epDir, targetDir };
   stageActionForm.replaceChildren();
   spec.fields.forEach((field) => {
     const remembered = field.remember ? localStorage.getItem("clippipe.actor") : "";
@@ -575,10 +575,9 @@ function renderStreamResults(report) {
     pick.textContent = "映像だけ取得する…";
     pick.onclick = () => {
       if (activeRunId) return;
-      if (!episodeDirInput.value.trim() || /^(samples\/)|preview_manifest\.json$/i.test(episodeContext().epDir)) {
-        episodeDirInput.value = `episodes/stream_${item.video_id}`;
-      }
-      openStageAction(state.actionSpecs.find((spec) => spec.id === "fetch-source-video"));
+      const needsDir = !episodeDirInput.value.trim() || /^(samples\/)|preview_manifest\.json$/i.test(episodeContext().epDir);
+      openStageAction(state.actionSpecs.find((spec) => spec.id === "fetch-source-video"), {}, {},
+        needsDir ? `episodes/stream_${item.video_id}` : undefined);
       stageActionForm.querySelector('[data-field="mode"]').value = "yt-dlp-video";
       stageActionForm.querySelector('[data-field="source_url"]').value = item.url;
     };
@@ -588,8 +587,8 @@ function renderStreamResults(report) {
     make.textContent = "この配信から一本作る…";
     make.onclick = () => {
       if (activeRunId) return;
-      episodeDirInput.value = `episodes/stream_${item.video_id}`;
-      openStageAction(state.actionSpecs.find((spec) => spec.id === "make-episode"), {}, { source_url: item.url });
+      openStageAction(state.actionSpecs.find((spec) => spec.id === "make-episode"), {},
+        { source_url: item.url }, `episodes/stream_${item.video_id}`);
     };
     row.append(make, " ", pick);
     streamResults.append(row);
@@ -626,7 +625,7 @@ async function runActiveAction() {
   const runId = `run_${Date.now()}`;
   if (activeAction.type === "stage") {
     const { spec, ctx } = activeAction;
-    if (ctx.epDir !== episodeContext().epDir) {
+    if (activeAction.selectedDir !== episodeContext().epDir) {
       return showLocalError("選んでいる Episode が変わりました。操作を開き直してください。");
     }
     if (spec.id === "edit-episode-uses" && values.op === "cut-gap") {
@@ -686,7 +685,7 @@ async function runActiveAction() {
     } finally {
       stageActionRun.disabled = false;
     }
-    if (pending !== activeAction || ctx.epDir !== episodeContext().epDir) return;
+    if (pending !== activeAction || pending.selectedDir !== episodeContext().epDir) return;
     if (JSON.stringify(values) !== JSON.stringify(collectFormValues())) {
       return showLocalError("確認中に入力が変わりました。もう一度実行してください。");
     }
@@ -714,6 +713,10 @@ async function runActiveAction() {
   });
   if (!ok) return;
 
+  if (pendingAction !== activeAction) return;
+  if (pendingAction.type === "stage" && pendingAction.selectedDir !== episodeContext().epDir) {
+    return showLocalError("選んでいる Episode が変わりました。操作を開き直してください。");
+  }
   const actor = activeAction.spec?.fields.find((field) => field.remember);
   if (actor && values[actor.name]) localStorage.setItem("clippipe.actor", values[actor.name]);
   let succeeded = false;
@@ -756,6 +759,10 @@ async function runActiveAction() {
     stageActionLog.textContent = lines.join("\n");
     stageActionLog.classList.add(result.ok ? "ok" : "fail");
     succeeded = result.ok;
+    if (succeeded && pendingAction.targetDir && pendingAction.selectedDir === episodeContext().epDir) {
+      episodeDirInput.value = pendingAction.targetDir;
+      pendingAction.selectedDir = pendingAction.targetDir;
+    }
     // The command, exit code and verdict sit at the top; show them first.
     stageActionLog.scrollTop = 0;
   } finally {
