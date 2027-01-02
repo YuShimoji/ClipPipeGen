@@ -13,7 +13,7 @@ rights_approval: not_granted
 production_acceptance: false
 public_use: false
 upload_attempted: false
-next_action: review_CPG-045_and_run_CPG-047
+next_action: person_judges_CPG-048_look_then_CPG-049
 ---
 
 # CONTINUATION — ClipPipeGen
@@ -39,6 +39,13 @@ next_action: review_CPG-045_and_run_CPG-047
 
 - 2026-12-24: `CPG-029` は `clip_snv1zrcha4o_v2`（sel_0005・edit_036）の `finish_029`（1080p・23項目合格）と実コマの `entry_004` を共有済み。指定7段中、投稿下書きだけ missing。候補 `clip_wrlxhqdfj_4` は360pのみで、720p以上の素材取得時に再選定。
 - `CPG-043`（12/24 JST）: 01:22 の回答（Q `01MAHKDW5WQXRT50K98Y9NM7AE`）は「子ども向けではない」「含まない」。07:44 に同じ選択の仕上げ版 `finish_029` を指定した回答（Q `01MAJFB5S71111XC0ZB5XKG451`）で両方「未入力のまま保留する」。この版には先の値を転記しない。両方の保留が解除され申告が確定したら、`entry_004` で非公開下書き作成 → 検証 → dry-run → pack 再作成・再同期。
+
+### 収益化に向けた形式（2027-01-02 調査。形式の採用と見た目は本人の判断待ち）
+
+- 条件（公式ヘルプ [変更](https://support.google.com/youtube/answer/12843009)・[資格](https://support.google.com/youtube/answer/72851)）: 2/1 から登録1,000人＋365日で8,000時間（または90日でショート2,000万回）。1/31 までは4,000時間。500人＋3,000時間の下位段（投げ銭など）は据え置き。審査は通常約1か月。申請中の扱いは記載なし。ショートの視聴は時間に入らない。
+- 推す形式（AIの案）: ホロライブの雑談配信を複数またぎ、一つの筋に編む10〜15分の切り抜き。[COVER規約](https://hololivepro.com/terms/)（2026-08-31改訂）は個人の収益化を認める。法人は不可、概要欄の冒頭に元URLと題名、Content ID 登録は禁止。雑談に絞る理由はゲーム会社の規約を避けるため。
+- 実測（検索上位から選んだ標本なので、伸びた側に偏る）: 投稿が31日以内だけの切り抜き7チャンネルで、合計再生11.6万〜94万・登録83〜1,140人。詰まるのは時間より登録者。10分・視聴維持35%（仮定）なら8,000時間は約14万再生。83秒の `finish_029` の形は維持60%と置いても約58万再生要る。
+- 不合格の条件: 一続きの切り出し、筋の無い寄せ集め、型だけ同じ量産。公式の[収益化ポリシー](https://support.google.com/youtube/answer/1311392?hl=ja)は、解説のほとんど無い切り抜きの寄せ集めと量産型を対象外とする。
 
 ### 最終目標までの工程（2026-12-23 本人承認）
 

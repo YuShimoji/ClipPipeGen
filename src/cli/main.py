@@ -116,6 +116,7 @@ Subcommands:
     export-transcript-review ED-09b: transcript.json -> review TSV (apply with review-transcript --tsv).
     render-tiny-proof        OUT-01: source video/audio + edit_pack -> diagnostic video.
     render-production        OUT-15: timeline + ED-21 subtitles -> YouTube-spec MP4 + receipt.
+    render-story             ED-23: multi-stream story plan (JSON) -> captioned MP4 + receipt.
     verify-production-render OUT-16: video vs receipt + latest human production_render decision.
     generate-cuts            ED-02: transcript.json -> edit_pack.cut_candidates[].
     check-cut-context        ED-03: review cut boundaries against transcript context.
@@ -132,6 +133,7 @@ from typing import Callable
 
 from . import episode_pack, episode_selection, episode_sync, judge_output, make_episode, preview_entry, record_decision, review_requests, search_streams, trace_clip_source
 from . import render_production
+from . import render_story
 from . import sync_multicam
 from . import verify_production_render
 from . import (
@@ -313,6 +315,7 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "export-transcript-review": export_transcript_review.run,
     "render-tiny-proof": render_tiny_proof.run,
     "render-production": render_production.run,
+    "render-story": render_story.run,
     "verify-production-render": verify_production_render.run,
     "generate-cuts": generate_cuts.run,
     "check-cut-context": check_cut_context.run,
