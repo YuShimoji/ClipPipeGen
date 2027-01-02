@@ -31,6 +31,14 @@ def test_captions_follow_their_range_onto_the_output_clock():
     assert [s["length"] for s in sc.segments(PLAN)] == [1.0, 1.0, 0.5, 1.0]
 
 
+def test_card_sound_is_generated_only_when_asked():
+    assert sc.card_audio(PLAN, 1.0).startswith("anullsrc")
+    plan = dict(PLAN, card_sound=True)
+    assert sc.card_audio(plan, 1.5).startswith("aevalsrc")
+    with pytest.raises(sc.StoryPlanError):
+        sc.validate_plan(dict(PLAN, card_sound="yes"))
+
+
 def test_long_emphasis_shrinks_to_stay_inside_the_frame():
     assert sc.emphasis_scale("見えるか！") == 100
     assert sc.emphasis_scale("雑談といえばこのサムネイル！") * 148 * 14 / 100 <= 1760
@@ -57,8 +65,8 @@ def test_two_sources_and_a_card_render_to_the_planned_length(tmp_path):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=4", "-f", "lavfi", "-i", "sine=d=4",
                         "-shortest", str(tmp_path / f"{name}.mp4")], check=True)
     plan = tmp_path / "plan.json"
-    plan.write_text(json.dumps(PLAN), encoding="utf-8")
+    plan.write_text(json.dumps(dict(PLAN, card_sound=True)), encoding="utf-8")
     receipt = sc.render(plan, tmp_path / "out")
-    assert receipt["problems"] == [] and receipt["counts"]["streams"] == 2
+    assert receipt["problems"] == [] and receipt["counts"]["streams"] == 2 and receipt["card_sound"] is True
     with pytest.raises(FileExistsError):
         sc.render(plan, tmp_path / "out")

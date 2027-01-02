@@ -46,6 +46,8 @@ def validate_plan(plan: Mapping[str, Any]) -> None:
         raise StoryPlanError(f"unsupported plan schema: {plan.get('schema_version')}")
     if not plan.get("items"):
         raise StoryPlanError("plan.items is empty")
+    if not isinstance(plan.get("card_sound", False), bool):
+        raise StoryPlanError("card_sound must be true or false")
     speakers = plan.get("speakers") or {}
     for name, colour in speakers.items():
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(colour)):
@@ -193,6 +195,16 @@ def build_filter(plan: Mapping[str, Any], segs: list[dict[str, Any]], ass_name: 
     return ";\n".join(parts)
 
 
+CHIME = "0.16*sin(2*PI*659*t)*exp(-5*t)+0.11*sin(2*PI*988*max(0,t-0.14))*exp(-5*max(0,t-0.14))*gt(t,0.14)"
+
+
+def card_audio(plan: Mapping[str, Any], length: float) -> str:
+    """Silence, or with ``card_sound`` a soft two-note chime generated here (no sound files are used)."""
+    if not plan.get("card_sound"):
+        return "anullsrc=r=48000:cl=stereo"
+    return f"aevalsrc=exprs='{CHIME}|{CHIME}':s=48000"  # endless like anullsrc; the input -t cuts it
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -217,7 +229,7 @@ def render(plan_path: Path, output_dir: Path, *, encoder: str = "libx264", ffmpe
     for seg in segs:
         if seg["card"]:
             command += ["-f", "lavfi", "-t", f"{seg['length']:.3f}", "-i",
-                        "color=c=black:s=1920x1080:r=60[out0];anullsrc=r=48000:cl=stereo[out1]"]
+                        f"color=c=black:s=1920x1080:r=60[out0];{card_audio(plan, seg['length'])}[out1]"]
         else:
             command += ["-ss", f"{seg['start']:.3f}", "-t", f"{seg['length']:.3f}", "-i", str(sources[seg["source"]])]
     quality = ["-preset", "p5", "-rc", "vbr", "-cq", "20", "-b:v", "0"] if encoder == "h264_nvenc" else ["-preset", "fast", "-crf", "19"]
@@ -249,6 +261,7 @@ def render(plan_path: Path, output_dir: Path, *, encoder: str = "libx264", ffmpe
         "counts": {"streams": len({plan["sources"][i["source"]].get("url") for i in clips}), "clips": len(clips),
                    "cards": len(plan["items"]) - len(clips), "captions": sum(len(i.get("captions") or []) for i in clips),
                    "zooms": sum(len(i.get("zooms") or []) for i in clips)},
+        "card_sound": bool(plan.get("card_sound")),
         "video_sha256": None if problems else _sha256(video),
         "readback_only": "no editorial, rights, production or publishing approval is implied",
     }

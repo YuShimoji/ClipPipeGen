@@ -74,7 +74,7 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 | ED-05b | text_measure bridge migration | proposed | NLMYTGen 側で `measure-text` standalone CLI が採用された段階で ClipPipeGen 側の `text_measure.py` を bridge に縮約する。詳細: `docs/proposals/0002` |
 | ED-21 | 本番字幕スタイル profile v1 | in_progress | 追跡 JSON 1 件（family・期待 font sha256・サイズ/縁/影の比率・位置・最大行数・safe-area）を ASS writer が読む。テキスト正規化（絵文字・「、 」の空白）。libass readback で期待 family 以外なら render 失敗。絵文字は取り除く（本人決定、`adf410c`）。見た目確認は本人。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `b6ebf5d`）、残: 対象版の見た目確認と受け入れ記録。OUT-13 全 6 cut の技術品質の受け入れは [履歴](FEATURE_HISTORY.md)「2026-12-09 本番字幕と OUT-13」参照 |
 | ED-22 | 一場面の編集案（作成・一括適用・判定） | approved | 文字起こしから発端・反応・返し・余韻の区間と除外理由を持つ編集案を作り、一つの選択版として適用し、`judge-output` の `edit_verdict` で測る。受入: 実素材3本で旧新の出力と判定が残り、作品固有の時刻・台詞をコードに持たない。設計: [GUI_MVP_SCOPE](GUI_MVP_SCOPE.md) の単位3b。根拠: 本人の計画承認 2026-12-23 |
-| ED-23 | 複数配信を一つの話に編む描画（`render-story`） | in_progress | 計画JSONから、話題札・出典日・話者色の字幕・強調字幕・説明カード・寄りを入れて複数配信の区間を1本にする。生成AIの映像と音声は使わない。受入: 10分級の1本で本人が見た目を採用する。根拠: 本人の依頼 2027-01-02（収益化に向く形式の調査と制作の証明）。実装: `src/integrations/render/story_compile.py`、試作は CPG-048。残: GUI 接続、判定 `judge-output` への接続、効果音 |
+| ED-23 | 複数配信を一つの話に編む描画（`render-story`） | in_progress | 計画JSONから、話題札・出典日・話者色の字幕・強調字幕・説明カード・寄りを入れて複数配信の区間を1本にする。生成AIの映像と音声は使わない。受入: 10分級の1本で本人が見た目を採用する。根拠: 本人の依頼 2027-01-02（収益化に向く形式の調査と制作の証明）。実装: `src/integrations/render/story_compile.py`、試作は CPG-048、12分47秒の一本は CPG-049。説明カードの音は `card_sound`（ffmpeg で生成するチャイム）。残: GUI 接続、判定 `judge-output` への接続 |
 
 ### Thumbnail
 
