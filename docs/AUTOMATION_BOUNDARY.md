@@ -25,7 +25,7 @@ Production/public operations are hard-gated beyond this boundary: upload, OAuth-
 | Local/External tool | OUT-13 caption-evidence editorial representative video | `src/cli/build_editorial_video_candidate.py` / `src/integrations/render/editorial_video_candidate.py` / `src/cli/serve_review.py` | 取得済み実sourceとhash-bound editorial plan、transcript、provider JSON3 sidecar、rights snapshotから、非連続・時系列保持のselected/omitted ranges、根拠segment、context、字幕presentation、H.264/AAC render、full validation、manifest、video-first localhost reviewをatomic packageにする。provider text/timingの取得receiptとexact hashを照合するが、公式著者性は主張しない。source-native対話captionのselected-range非存在を証拠化し、speaker未確認時はbadgeを描画しない。rights、human acceptance、production subtitle/design/render acceptance、thumbnail、public/publishing/uploadは推定・実行しない |
 | Local/External tool | ED-12 / S1 two-source common-context probe | `src/cli/build_common_context_probe.py` / `src/integrations/render/common_context_probe.py` | 取得済み実source二本をdistinct identity/media hash、caption/transcript/rights hash、source-namespaced direct evidenceへbindし、creator-authored thesis/commentaryをsource captionと別provenance trackに置いたbounded 4–6 cut internal probeを新規空directoryへatomic生成する。source内時系列、continuous output clock、one cut / one source/input/range mapping、closed manifest、full media/evidence validation、video-first reviewを持つ。generic N-source architecture、URL取得、network acquisition、human coherence verdict、rights approval、production/public/monetized use、uploadは実行・推定しない |
 | Local GUI | preview pack read-only ingest | `gui/preview_reader.cjs` / GUI Preview Pack tab | SH-05c 実装済み。既存 `preview_manifest.json` / `preview_report.html` を読み、validation / warning / artifact link を表示するだけ。build / fetch / render / upload は実行しない |
-| Local/Bridge | サムネ slot patch 適用（書き出し） | `src/cli/patch_thumbnail.py`（NLMYTGen CLI bridge 経由） | 実装済み。出力先は input で指定 |
+| Local/External tool | サムネ画像の検査・整形 | `src/cli/finalize_thumbnail.py` / `src/integrations/render/thumbnail_export.py` | TH-02 実装済み。YouTube 要件を検査し、必要なら FFmpeg で 1280x720 に整形する。画像の作り方は未定 |
 | Local/External tool | speech-to-text（ローカル音声 → transcript） | `src/cli/transcribe_audio.py` / `src/integrations/stt/` | ED-07 adapter surface 実装済み（fake engine）。ED-07b で optional `vosk` adapter を追加し、明示 model path の local STT で `real_transcript=true` を生成可能。provider / model 不在は preflight failure で、fixture fallback はしない。URL / VOD 取得は含めない |
 | External integration | source audio / video 取得 | `src/integrations/asset_fetch/` | INT-02a: `fetch-source-audio --mode fake` で source audio 契約は実装済み。INT-02b: yt-dlp / FFmpeg 境界仕様は固定済み。INT-02c: `local-media-audio` でローカル media の FFmpeg 正規化を実装済み。INT-02d: `yt-dlp-audio` spec only は完了。INT-02e: `yt-dlp-audio` source audio URL fetch は actual smoke まで完了。INT-02f: `fetch-source-video --mode local-media-video` で local source video 登録と FFprobe metadata readback を実装済み。INT-02g/INT-02h: `yt-dlp-video` source video URL fetch は boundary spec + actual smoke まで完了 |
 | External integration | 背景切り抜き API 呼び出し | `src/integrations/bg_removal/` | 通常の future integration |
@@ -35,8 +35,7 @@ Production/public operations are hard-gated beyond this boundary: upload, OAuth-
 
 - 元動画 URL に対する `rights_manifest` 構造化（整形と validate）
 - 素材の台帳化（`material_ledger`）と sidecar 強制
-- 透過PNG（人物画像）の受け入れと slot 配置
-- YMM4 サムネテンプレへの `thumb.image.*` / `thumb.text.*` slot patch（NLMYTGen CLI bridge 経由）
+- 透過PNG（人物画像）の受け入れ
 - rights / sidecar status の readback（値は記録し、local CLI の hard gate にはしない）
 - 後続スライスで段階的に追加（FEATURE_REGISTRY 参照）：
   - 元動画ダウンロード integration（`fetch-source-video --mode local-media-video` / `--mode yt-dlp-video` は実装済み）
@@ -81,7 +80,7 @@ Production/public operations are hard-gated beyond this boundary: upload, OAuth-
 3. `material_sidecar.source.kind`
 4. `material_sidecar.license.kind`
 5. `material_sidecar.restrictions.*`
-6. `thumbnail_patch_result.patch_result.errors[]`
+6. `thumbnail_export.errors[]` / `thumbnail_export.findings[]`
 
 ## Rights Readback の非ブロック機構
 
@@ -89,8 +88,7 @@ Production/public operations are hard-gated beyond this boundary: upload, OAuth-
 
 - `set-compliance --status passed` は VOD 状態や third_party_ip の値で失敗しない。
 - 旧 auto-fail 相当は warnings / review notes として保持する。
-- `patch-thumbnail` は rights status を readback に残すが、`pending` / `failed` だけでは停止しない。
-- material sidecar の `unverified` / `unknown` / `fair_use_claimed` / `thumbnail_use=denied` は metadata として保持し、thumbnail patch を止めない。
+- material sidecar の `unverified` / `unknown` / `fair_use_claimed` / `thumbnail_use=denied` は metadata として保持し、local CLI を止めない。
 
 ## Integrations 隔離方針
 
@@ -103,7 +101,7 @@ Production/public operations are hard-gated beyond this boundary: upload, OAuth-
 | `src/integrations/stt/` | STT engine wrapper、engine-specific args / output parse。現在は optional Vosk adapter | URL / VOD 取得、cut 候補抽出、字幕生成、render |
 | `src/integrations/render/` | OUT-01 tiny diagnostic render、OUT-04 bounded editorial sequence、OUT-05/06 vertical internal candidate、OUT-07 accepted-baseline operator package、OUT-08 unused-range minibatch、OUT-09 second-source repeatability、OUT-10 third-source candidate、OUT-11 endpoint evidence / source-adaptive candidate / five-source combined review、OUT-12 one-command real long-form automation、OUT-13 explicit caption-evidence editorial candidate。取得済みsource/caption/plan authority、Timeline IR、source-specific composition/caption policy、media/audio/frame/manifest/readbackを担当する | URL / VOD取得、STT、rights判断、human acceptance、winner選択、production subtitle/design/render acceptance、GUI action、upload、thumbnail upload、visibility、made-for-kids、publishing |
 | `src/integrations/bg_removal/` | 背景切り抜き API クライアント、結果ファイル受領 | 元動画への適用、サムネ合成 |
-| `src/pipeline/` | manifest／schema／slot patch／validate／transcript 構造変換 | 外部送信、課金、認証 |
+| `src/pipeline/` | manifest／schema／validate／transcript 構造変換 | 外部送信、課金、認証 |
 | `src/cli/` | コマンドライン entry points | 業務ロジック（pipeline 呼び出しのみ） |
 
 ## SH-05 local-preview-pack 境界
@@ -116,30 +114,6 @@ Production/public operations are hard-gated beyond this boundary: upload, OAuth-
 - `preview_report.html` は read-only。実行 button、GUI fetch button、編集確定 button は置かない。
 - SH-05 は rendered video preview、cut / concat、subtitle burn-in、render / encode を実装しない。
 - SH-05c GUI ingest は既存 preview pack を読むだけ。`build-local-preview-pack`、fetch、render、upload を GUI から起動しない。
-
-## NLMYTGen GUI との整合方針
-
-- **GUI アプリは共有しない**が、見た目・操作感・タブ構造・readback 表示パターンは NLMYTGen GUI に合わせる
-- 技術スタックは NLMYTGen と同じ Electron を第1候補（GUI 着手時に再検討）
-- ClipPipeGen で得た GUI 知見は **NLMYTGen 側への逆提案として doc／issue ベースで共有**できる。NLMYTGen 側ファイルの直接編集はしない
-- GUI（SH-03 / SH-03b / SH-03c）は実装済み。CLI と同じ artifact を読み書きする操作面として位置付ける
-
-## NLMYTGen CLI bridge 方針
-
-NLMYTGen は別リポ。以下の方針で再利用する：
-
-- 呼び出しは subprocess（Python の `subprocess.run`）
-- NLMYTGen の Python module を直接 import しない
-- NLMYTGen のソースコードをコピーしない
-- NLMYTGen の絶対パスは設定ファイル（`config/nlmytgen_path.json`）で管理。ハードコードしない
-- NLMYTGen が見つからない／バージョン不一致の場合はエラーで止める。silent fallback しない
-- NLMYTGen 側 CLI の出力（stdout/JSON）を本リポの schema に変換するのは pipeline 層の責務
-
-bridge する CLI 候補：
-
-- `patch-thumbnail-template`（Slice 1 で使用）
-- `audit-thumbnail-template`（Slice 1 で使用）
-- 字幕表示幅計測（後続スライスで Editing 用）
 
 ## INT-02b / INT-02c / INT-02d asset_fetch 境界
 

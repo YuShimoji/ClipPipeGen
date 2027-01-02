@@ -25,9 +25,6 @@ Thumbs.db
 .serena/
 .cursor/
 
-# Local config (NLMYTGen path 等の環境固有)
-config/nlmytgen_path.json
-
 # Claude Code local session permissions (assistant-specific Bash auto-allow list)
 .claude/settings.local.json
 .claude/worktrees/
@@ -38,10 +35,6 @@ episodes/
 
 # samples/episode_example/materials/ の placeholder（assistant 自作・第三者素材ではない）は同梱する
 !samples/episode_example/materials/
-
-# Local ymmp scratch
-templates/thumbnail/*_local.ymmp
-templates/thumbnail/_tmp/
 
 # Temporary
 _tmp/

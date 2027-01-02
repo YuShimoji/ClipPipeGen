@@ -298,7 +298,6 @@ def test_subtitle_style_spike_writes_png_json_and_html_readback(tmp_path: Path):
         "ASS/libass + FFmpeg",
         "HTML/CSS + Playwright screenshot",
         "Pillow / Skia / Pango image drawing",
-        "YMM4 .ymmp TextItem direct generation or patch",
         "Premiere MOGRT / Essential Graphics / image overlay",
     }
 

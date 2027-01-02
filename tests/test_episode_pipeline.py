@@ -92,6 +92,22 @@ def test_stage_readback_follows_files_left_by_each_step(tmp_path: Path):
     assert stages["transcript"]["state"] == "missing"
 
 
+def test_thumbnail_stage_follows_thumbnail_export(tmp_path: Path):
+    ep_dir = tmp_path / "episodes" / "ep_thumb"
+    ep_dir.mkdir(parents=True)
+    export = ep_dir / "thumbnail_export.json"
+
+    for payload, state in (
+        ('{"errors": [], "output_image": {"width": 1280, "height": 720}}', "ready"),
+        ('{"errors": ["FFMPEG_FAILED"], "output_image": null}', "blocked"),
+        ("{}", "blocked"),
+        ("not json", "blocked"),
+    ):
+        export.write_text(payload, encoding="utf-8")
+        stage = _stages(build_episode_status(episode_dir=ep_dir, base_dir=tmp_path))["thumbnail"]
+        assert stage["state"] == state, payload
+
+
 def test_source_media_is_blocked_when_ledger_file_is_absent(tmp_path: Path):
     ep_dir = tmp_path / "episodes" / "ep_gone"
     ep_dir.mkdir(parents=True)

@@ -14,9 +14,7 @@ Subcommands:
     upload-youtube           PB-02..04: private/unlisted upload + thumbnail + receipt.
     register-material        Register a material into the episode ledger (sidecar required).
     audit-material-ledger    Integrity check for an episode material_ledger.json.
-    audit-thumbnail          Audit YMM4 thumbnail template via NLMYTGen subprocess (read-only).
-    patch-thumbnail          Apply thumbnail_patch_input end-to-end (rights readback + material + NLMYTGen patch).
-    finalize-thumbnail       TH-02: validate/re-encode a YMM4-exported still to YouTube thumbnail requirements.
+    finalize-thumbnail       TH-02: validate/re-encode a still image to YouTube thumbnail requirements.
     status-episode           Summarize one episode's Slice 1 artifact status for the GUI MVP.
     record-decision          SH-11: bind one human verdict to exact subject SHA-256s in an immutable receipt.
     verify-decision          SH-11: re-hash a decision receipt's subjects (current / stale / invalid).
@@ -112,7 +110,6 @@ from . import (
     add_cut_candidate,
     apply_boundary_recommendation,
     audit_material_ledger,
-    audit_thumbnail,
     finalize_thumbnail,
     build_editorial_sequence,
     build_complete_narrative_short,
@@ -169,7 +166,6 @@ from . import (
     inspect_episode_workspace,
     list_materials,
     measure_subtitle_width,
-    patch_thumbnail,
     plan_source_fetch_prep,
     prepare_source_identity_decision,
     register_material,
@@ -209,8 +205,6 @@ SUBCOMMANDS: dict[str, Callable[[list[str]], int]] = {
     "upload-youtube": upload_youtube.run,
     "register-material": register_material.run,
     "audit-material-ledger": audit_material_ledger.run,
-    "audit-thumbnail": audit_thumbnail.run,
-    "patch-thumbnail": patch_thumbnail.run,
     "finalize-thumbnail": finalize_thumbnail.run,
     "status-episode": status_episode.run,
     "measure-subtitle-width": measure_subtitle_width.run,

@@ -47,7 +47,7 @@ Stop and ask the user before:
   unreviewed large deletion
 - public upload, OAuth, credential handling, payment, rights approval,
   visibility change, or production/public acceptance
-- reading or editing NLMYTGen files
+- reading or editing other repositories
 - mutating source-derived `episodes/` artifacts when the task is docs-only
 - filling a human decision template without a human answer
 - deleting the active retained `human_preview_session/`

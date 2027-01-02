@@ -93,10 +93,6 @@ ipcMain.handle("action:registerMaterial", async (_event, payload) =>
   safeRunCli(() => argsBuilders.buildRegisterMaterialArgs(payload || {}))
 );
 
-ipcMain.handle("action:patchThumbnail", async (_event, payload) =>
-  safeRunCli(() => argsBuilders.buildPatchThumbnailArgs(payload || {}))
-);
-
 ipcMain.handle("action:initEditPack", async (_event, payload) =>
   safeRunCli(() => argsBuilders.buildInitEditPackArgs(payload || {}))
 );

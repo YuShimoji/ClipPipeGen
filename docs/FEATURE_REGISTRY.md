@@ -45,8 +45,6 @@ main に入っていない系統。各ブランチ内では別 ID（ED-12 / ED-1
 | INT-* | Integrations（外部 API・AI サービス境界） |
 | SH-* | Shared infra（CLI runner・schema validator・config） |
 
-NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
-
 ## 状態
 
 - `proposed` — 提案中。実装着手不可。
@@ -69,14 +67,13 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
-| ED-05b | text_measure bridge migration | proposed | NLMYTGen 側で `measure-text` standalone CLI が採用された段階で ClipPipeGen 側の `text_measure.py` を bridge に縮約する。詳細: `docs/proposals/0002` |
 | ED-21 | 本番字幕スタイル profile v1 | in_progress | 追跡 JSON 1 件（family・期待 font sha256・サイズ/縁/影の比率・位置・最大行数・safe-area）を ASS writer が読む。テキスト正規化（絵文字・「、 」の空白）。libass readback で期待 family 以外なら render 失敗。絵文字の扱いと見た目確認は本人。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `b6ebf5d`）、残: 本人の見た目確認と受け入れ記録 |
 
 ### Thumbnail
 
 | ID | 機能 | 状態 | 概要・受け入れ条件 |
 |---|---|---|---|
-| TH-02 | `finalize-thumbnail`（サムネ画像の整形と検査） | in_progress | 1280x720 / 16:9 / 2MB 未満 / PNG・JPEG・GIF を検査し ffmpeg で整形、readback を残す。実装済み、試験 pass、実 ffmpeg で 1080p→720p 確認。実 YMM4 テンプレでの E2E は未確認。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `4578a03`）、残: 実 YMM4 テンプレでの E2E |
+| TH-02 | `finalize-thumbnail`（サムネ画像の整形と検査） | in_progress | 1280x720 / 16:9 / 2MB 未満 / PNG・JPEG・GIF を検査し ffmpeg で整形、readback を残す。実装済み、試験 pass、実 ffmpeg で 1080p→720p 確認。実際のサムネ画像での E2E は未確認。根拠: 本人回答 2026-12-09。実装済み（main da6ea64、commit `4578a03`）、残: 実際のサムネ画像での E2E（画像の作り方は未定） |
 
 ### Publishing 系
 
@@ -118,8 +115,6 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 | OUT-02 | 音声合成（TTS） | proposed | 未実装。必要になったら provider integration として設計 |
 | OUT-03 | visibility 更新（public 化含む） | proposed | 完成条件外（完成は private upload まで、本人回答 2026-12-09）。YouTube integration の一部として設計 |
 | OUT-04 | 完全自動サムネ合成 | proposed | 未実装。必要になったら thumbnail renderer として設計 |
-| OUT-05 | `.ymmp` ゼロ生成 | proposed | 未実装。必要になったら YMM4 schema readback を伴う generator として設計 |
-| OUT-06 | NLMYTGen 側ファイル編集 | rejected | cross-project 指示なしには編集しない。再利用は CLI subprocess 経由 |
 
 注: CLI help の `OUT-02`〜`OUT-13`（gap report・selected-cut proof・editorial builder 群など）は上表の OUT-02〜06 とは別の呼び名で、台帳行は履歴文書の該当行に残る。ID の付け替え整理は未実施。
 
@@ -135,14 +130,11 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 | MS-01 | material_ledger schema v1 と CRUD CLI |
 | MS-02 | material_sidecar schema v1 と validator |
 | MS-03 | 透過PNG 受け入れフロー |
-| TH-01 | YMM4 サムネ slot patch（NLMYTGen CLI bridge） |
-| SH-01 | CLI runner と config（NLMYTGen path 設定含む） |
 
 ### Walkthrough / docs
 
 | ID | 機能 |
 |---|---|
-| TH-W01 | Slice 1 walkthrough 補助 |
 | HoloEN-01 | Phase 0.5 publish-quality diagnostic pilot |
 | JP-STT-01 | Japanese STT via vosk-model-ja |
 | JP-Pilot-01 | Japanese public VOD diagnostic pilot |
@@ -250,7 +242,6 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。
 | SH-03 | GUI MVP Phase 1（read-only operator console） |
 | SH-03b | GUI Phase 2（action 導線） |
 | SH-03c | GUI Editing tab（ED-01 / ED-02a 範囲のみ） |
-| SH-04 | NLMYTGen GUI への逆提案運用 |
 | SH-05 | local-preview-pack orchestrator |
 | SH-05b | local-preview-pack report QA / polish |
 | SH-05b+ | local-preview-pack visual evidence hardening |

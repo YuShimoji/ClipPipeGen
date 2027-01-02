@@ -193,7 +193,7 @@ MS-01 validator が以下を強制する：
 | `fetch-source-audio` | source audio WAV を生成/取得し、sidecar・receipt・ledger entry をまとめて作成 |
 | `fetch-source-video` | source video file を取得/登録し、sidecar・receipt・ledger entry と FFprobe metadata をまとめて作成 |
 | `list-materials` | ledger を表示（MS-01b、2026-12-09）。`--kind` / `--intended-use` で絞り込み、ファイル有無と派生元を併記。archived は `--include-archived` のときだけ表示 |
-| `audit-material-ledger` | 整合性チェック（hash・sidecar・compliance_link）と transparent_png の alpha warning。NLMYTGen の `audit-*` 命名規則に揃える |
+| `audit-material-ledger` | 整合性チェック（hash・sidecar・compliance_link）と transparent_png の alpha warning |
 | `remove-material` | 物理削除はせず entry に `archived`（`archived_at` / `archived_by` / `reason` / `files_kept`）を付ける（MS-01b、2026-12-09）。派生素材が残る元素材を archive すると warning。`--restore` で戻す |
 
 ## 後続バージョンの予定

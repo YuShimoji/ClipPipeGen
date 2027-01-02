@@ -93,7 +93,7 @@
 - `transcript.json` からのカット候補抽出
 - 文脈チェック（`check-cut-context`。カット境界が話者の発話を不自然に切断していないかを review note 化）
 - 字幕案の生成（テキスト＋タイミング、burned-in は外部）
-- YMM4／外部 NLE への配置データ書き出し（cut EDL／字幕案／素材配置）
+- 外部 NLE への配置データ書き出し（cut EDL／字幕案／素材配置）
 
 ### Inputs
 
@@ -107,41 +107,33 @@
 - `transcript.json`：STT segment と engine readback
 - `edit_pack.json`：cut EDL、字幕案、配置プラン
 - 外部 NLE 用 export（EDL／XML／CSV など、対象 NLE による）
-- YMM4 用 base ymmp の slot patch input（必要な場合）
 
 ### 境界
 
 - **やる**：ローカル音声からの transcript 生成、カット候補・文脈チェック・字幕案・配置データ
 - **やる（診断・レビュー用）**：`render-tiny-proof`（OUT-01）以降の診断動画レンダリングと字幕焼き込み。実装は `src/integrations/render/`
-- **やらない**：production 品質の最終 render・concat（YMM4／外部 NLE／人手）。必要になれば通常 feature として起票する
+- **やらない**：production 品質の最終 render・concat（外部 NLE／人手）。必要になれば通常 feature として起票する
 - **分離する**：URL / VOD からの素材取得は INT-02 `asset_fetch`。`transcribe-audio` の内部に fetch を混ぜない
 - **分離する**：FFmpeg / yt-dlp は Editing から直接呼ばない。source audio は Material Sourcing から ledger 経由で受け取る
-- **NLMYTGen 共通化しない**：NLMYTGen の S-3 CSV／S-6 Production IR／skit_group は構造が違うので使わない。共通化候補は字幕表示幅計測のみ。
 
 ## 4. Thumbnail
 
 ### 責務
 
-- YMM4 サムネテンプレへの `thumb.image.*` / `thumb.text.*` slot patch 適用
-- 透過PNG（人物画像）の受け入れと slot 配置
-- patch 結果の readback（どの素材がどの slot に入ったか）
+- サムネ画像を YouTube 要件（1280x720・16:9・2MB 未満・PNG / JPEG / GIF）へ検査・整形する（`finalize-thumbnail`）
 
 ### Inputs
 
-- `material_ledger` の人物画像（透過PNG）／背景／ロゴ
-- ユーザー入力：テキスト案、対象テンプレ
-- YMM4 サムネ base template `.ymmp`（人手で authoring 済み）
+- サムネにする静止画。作り方は未定
 
 ### Outputs
 
-- patched `.ymmp`（YMM4 で開いて最終確認・調整・書き出し）
-- `thumbnail_patch.json`：どの material_id がどの slot に入ったか
+- 整形後の画像と `thumbnail_export.json`（sha256・寸法・容量）
 
 ### 境界
 
-- **やる**：slot patch、透過PNG 受け入れ、readback
-- **やらない**：現スライスではテンプレ authoring、文字＋立ち絵の自動合成、サムネ画像のレンダリングは未実装。必要になったら別 feature として起票
-- **再利用**：NLMYTGen の `patch-thumbnail-template` / `audit-thumbnail-template` を CLI subprocess で呼ぶ
+- **やる**：検査、整形、readback
+- **やらない**：画像の制作・自動合成は未実装。必要になったら別 feature として起票
 
 ## 5. Publishing
 
@@ -155,8 +147,8 @@
 ### Inputs
 
 - `rights_manifest`（status / warnings / disclosure 情報）
-- 動画ファイル（YMM4／外部 NLE で書き出し済み、人手で配置）
-- `thumbnail_patch` で生成したサムネ画像（YMM4 で書き出し済み）
+- 動画ファイル（外部 NLE で書き出し済み、人手で配置）
+- `finalize-thumbnail` で整えたサムネ画像
 - `edit_pack` の概要欄テキスト案＋Compliance の必須表記
 
 ### Outputs
@@ -184,7 +176,7 @@
 
 ### Editing / Thumbnail → Publishing
 
-- 動画ファイル・サムネ画像は YMM4／外部 NLE／future renderer から渡す
+- 動画ファイル・サムネ画像は外部 NLE／future renderer から渡す
 
 ### Publishing → 公開
 

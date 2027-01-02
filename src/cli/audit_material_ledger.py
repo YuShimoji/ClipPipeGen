@@ -1,6 +1,5 @@
 """audit-material-ledger subcommand: integrity check for material_ledger.
 
-NLMYTGen の audit-* 命名規則に揃える。
 """
 
 from __future__ import annotations

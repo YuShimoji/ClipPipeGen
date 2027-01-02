@@ -267,34 +267,20 @@ def _nle_export_stage(ep_dir: Path, base: Path) -> dict[str, Any]:
 
 def _thumbnail_stage(status: dict[str, Any], ep_dir: Path, base: Path) -> dict[str, Any]:
     thumb = status.get("thumbnail") or {}
-    artifacts = status.get("artifacts") or {}
-    result = artifacts.get("thumbnail_patch_result") or {}
-    inp = artifacts.get("thumbnail_patch_input") or {}
-    if result.get("exists"):
-        state = thumb.get("state") or "blocked"
-    elif inp.get("exists"):
-        state = "blocked" if thumb.get("state") == "blocked" else "manual_needed"
-    else:
-        state = "missing"
-    evidence = [a["path"] for a in (inp, result) if a.get("exists")]
-    detail = "patch result present" if result.get("exists") else ("input present; patch not run" if inp.get("exists") else "")
     export = ep_dir / "thumbnail_export.json"
-    if export.is_file():
-        evidence.append(_display(export, base))
-        exported = _load_json(export)
-        image = (exported.get("output_image") or {}) if isinstance(exported.get("output_image"), dict) else {}
-        if exported.get("errors"):
-            detail = f"{detail}; finalize-thumbnail reported errors".strip("; ")
-        elif image:
-            detail = f"{detail}; final image {image.get('width')}x{image.get('height')}".strip("; ")
+    detail = ""
+    if thumb.get("errors"):
+        detail = "finalize-thumbnail reported errors"
+    elif thumb.get("width"):
+        detail = f"final image {thumb['width']}x{thumb['height']}"
     return _stage(
         "thumbnail",
-        "Thumbnail patch",
-        state,
-        feature_ids=["TH-01", "TH-02"],
-        next_command="patch-thumbnail / finalize-thumbnail",
+        "Thumbnail",
+        thumb.get("state") or "missing",
+        feature_ids=["TH-02"],
+        next_command="finalize-thumbnail",
         detail=detail,
-        evidence=evidence,
+        evidence=[_display(export, base)] if export.is_file() else [],
     )
 
 

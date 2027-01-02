@@ -594,8 +594,7 @@
         "short_suffix_tail_control",
         "safe_area_pressure",
         "rapid_cue_replacement"
-      ],
-      "nlmytgen_portability_note": "Future sharing may be considered through an explicit boundary; ED-10v does not read, edit, or depend on NLMYTGen and does not extract a shared package."
+      ]
     },
     "review_card": {
       "status": "withheld_no_redundant_review_after_pass",

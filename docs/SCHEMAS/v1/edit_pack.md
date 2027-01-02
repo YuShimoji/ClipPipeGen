@@ -115,7 +115,7 @@ JSON。配置は `episodes/<episode_id>/edit_pack.json`。
 | `text` | string | ✓ | 字幕本文。空文字禁止 |
 | `source` | enum | ✓ | `manual` / `auto` / `imported` |
 | `source_type` | enum | optional | `real_transcript` / `transcript_segments` / `imported_subtitle_track`。`transcript.stt.real_transcript=true` 由来なら `real_transcript`、`transcript.stt.engine="subtitle_track"` 由来なら `imported_subtitle_track` |
-| `style_slot` | string | optional | 後段 YMM4/NLE 用の表示スタイル名 |
+| `style_slot` | string | optional | 後段 NLE 用の表示スタイル名 |
 | `source_segment_id` | string | optional | `transcript.segments[].id` 由来ならその ID。ED-04 が付与する |
 | `source_segment_ids` | string[] | optional | subtitle draft の元になった `transcript.segments[].id` 群。ED-08 では render readback へ渡す |
 | `draft` | boolean | optional | 自動生成 subtitle draft であり、人間 review / production acceptance 済みではないこと |

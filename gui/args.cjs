@@ -49,20 +49,6 @@ function buildRegisterMaterialArgs(payload) {
   return args;
 }
 
-function buildPatchThumbnailArgs(payload) {
-  const args = [
-    "patch-thumbnail",
-    "--input",
-    requireField(payload, "input"),
-    "--output-result",
-    requireField(payload, "output_result"),
-  ];
-  if (payload.base_dir) args.push("--base-dir", String(payload.base_dir));
-  if (payload.config) args.push("--config", String(payload.config));
-  if (payload.work_dir) args.push("--work-dir", String(payload.work_dir));
-  return args;
-}
-
 function buildInitEditPackArgs(payload) {
   const args = [
     "init-edit-pack",
@@ -106,7 +92,6 @@ function buildAddCutCandidateArgs(payload) {
 module.exports = {
   buildSetComplianceArgs,
   buildRegisterMaterialArgs,
-  buildPatchThumbnailArgs,
   buildInitEditPackArgs,
   buildValidateEditPackArgs,
   buildAddCutCandidateArgs,

@@ -152,7 +152,7 @@ ledger と一致する。改竄検出用。
 
 各値: `allowed` / `denied` / `guideline_dependent` / `allowed_minor_only` / `requires_explicit_permission`
 
-`restrictions.thumbnail_use == "denied"` は readback 用 metadata。slot patch input からは除外しない。
+`restrictions.thumbnail_use == "denied"` は readback 用 metadata。素材の利用は止めない。
 
 ### `attribution_text`（必須）
 
@@ -182,7 +182,7 @@ MS-02 validator が以下を強制する：
 2. `asset_hash_sha256` がファイルと一致
 3. `source.kind == "unverified"` または `license.kind in ["fair_use_claimed", "unknown"]` でも Thumbnail / Publishing 系 CLI は fail しない
 4. `usage_conditions[]` が空配列でない
-5. `restrictions.thumbnail_use == "denied"` の素材を thumbnail_patch_input に渡しても fail しない
+5. `restrictions.thumbnail_use == "denied"` の素材を サムネに使っても fail しない
 6. `derived_from` がある場合、`original_asset_id` の存在は audit する。restriction の強弱だけでは fail しない
 
 ## 後続バージョンの予定

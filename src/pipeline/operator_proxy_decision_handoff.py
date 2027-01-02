@@ -48,7 +48,6 @@ ANALYST_ACTION_VALUES = [
     "rewrite_display_script_layer",
     "create_render_plan",
     "regenerate_representative_diagnostic",
-    "create_nlmytgen_handoff",
     "request_operator_clarification",
 ]
 DOWNSTREAM_TARGET_VALUES = [
@@ -56,7 +55,6 @@ DOWNSTREAM_TARGET_VALUES = [
     "subtitle_drafts",
     "editorial_script",
     "render_plan",
-    "nlmytgen_handoff",
     "rights_review",
     "source_selection",
     "none",

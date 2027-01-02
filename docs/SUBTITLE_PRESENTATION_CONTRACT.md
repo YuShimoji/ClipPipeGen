@@ -224,7 +224,7 @@ This is a measurement and line-break authority only. Pillow
 `ImageDraw.multiline_textbbox` is the measurement renderer, while the burned-in
 proof is rendered through FFmpeg/libass. Reports must expose this
 `renderer_gap` and must not describe Pillow bbox measurement as final
-ASS/libass, YMM4, Premiere, or production typography readiness.
+ASS/libass, Premiere, or production typography readiness.
 
 ED-10v records the current line-break behavior as accepted diagnostic readback
 for the Keifont dense/stress proof. The reviewed evidence is `cut_008` /
@@ -322,7 +322,7 @@ contrasts, not a broad style gallery and not production subtitle design.
 
 The render-path readiness card in the pack is a diagnostic planning probe only.
 It may justify a later tiny render-path slice, but it does not approve
-ASS/libass, YMM4, Premiere, production render, publishing, or public use.
+ASS/libass, Premiere, production render, publishing, or public use.
 
 ## Current ED-10y Candidate 2 Carry-Forward
 
@@ -452,7 +452,7 @@ the same six semantic examples. Body subtitle text color remains
 backplate first.
 
 ED-10ae is L0 No Render. It does not create a video, audio, frame, ASS, or
-episode artifact, and it does not imply FFmpeg/libass, YMM4, Premiere, or final
+episode artifact, and it does not imply FFmpeg/libass, Premiere, or final
 production-render readiness. The later L2 tiny render-path probe trigger is a
 separate milestone. ED-10ae does not approve production subtitle design,
 production render, creative use, rights, publishing, or public use.
@@ -718,14 +718,6 @@ speaker badges, identity layers, diagnostic labels, and technical placeholders.
 This is one complete internal review candidate, not a new typography comparison,
 production-safe-area claim, production subtitle-design acceptance, or public-use
 approval.
-
-## Future Shared Line-Break Policy Note
-
-The subtitle line-break and layout policy should remain structured enough that a
-future slice can evaluate sharing it with NLMYTGen. ED-10v, ED-10w, ED-10y, and ED-10z
-do not read, edit, or depend on NLMYTGen files, and they do not extract a shared
-package. Any later reuse should happen through an explicit boundary, contract,
-or subprocess/API route rather than by mixing repository internals.
 
 The production/public boundary remains:
 

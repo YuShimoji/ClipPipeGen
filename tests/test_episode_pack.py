@@ -20,7 +20,7 @@ def _episode(tmp_path: Path, name: str = "ep1") -> Path:
     (ep / "exports" / "e1").mkdir(parents=True)
     (ep / "materials" / "src").mkdir(parents=True)
     (ep / "materials" / "src" / "source_video.mp4").write_bytes(b"source")
-    for filename in ("rights_manifest.json", "edit_pack.json", "thumbnail_patch_result.json"):
+    for filename in ("rights_manifest.json", "edit_pack.json", "thumbnail_export.json"):
         (ep / filename).write_text("{}", encoding="utf-8")
     (ep / "material_ledger.json").write_text(
         json.dumps(
@@ -135,7 +135,7 @@ def test_cli_build_then_validate_exit_codes(tmp_path: Path):
 
     built = cli("build-episode-pack", "--episode-dir", "episodes/ep1")
     assert built.returncode == 0, built.stderr
-    assert "linked: 6/11 slots" in built.stdout
+    assert "linked: 6/9 slots" in built.stdout
     assert cli("validate-episode-pack", "--episode-dir", "episodes/ep1").returncode == 0
     (ep / "edit_pack.json").write_text('{"changed": true}', encoding="utf-8")
     assert cli("validate-episode-pack", "--episode-dir", "episodes/ep1").returncode == 1

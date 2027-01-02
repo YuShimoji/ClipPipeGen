@@ -1,22 +1,10 @@
 """ED-05: subtitle width measurement (East Asian Width based).
 
-Why this lives in ClipPipeGen instead of bridging NLMYTGen
----------------------------------------------------------
-NLMYTGen has `EastAsianWidthMeasurer` / `WpfTextMeasurer` inside
-`src/pipeline/text_measure.py`, but no standalone CLI exposes them
-(measurement is embedded in `build-csv`). Until NLMYTGen exposes
-a `measure-text` CLI (see `docs/proposals/0002-...`), we keep a
-small stdlib-only EAW measurer here. This is intentional
-duplication, kept minimal so future replacement by a NLMYTGen
-bridge is straightforward.
-
 Scope
 -----
 - Subtitle planning side: how many EAW units does this text
   occupy? Will it overflow at a given wrap target?
-- Not pixel-perfect YMM4 layout. For that, the user still has
-  the option to run NLMYTGen's `build-csv --measure-backend wpf`
-  pipeline, and we propose a standalone CLI for closer bridging.
+- Not pixel-perfect layout; real glyph widths depend on the renderer.
 
 Conventions
 -----------

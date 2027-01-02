@@ -67,7 +67,6 @@ ANALYST_ACTION_VALUES = [
     "rewrite_display_script_layer",
     "create_render_plan",
     "regenerate_representative_diagnostic",
-    "create_nlmytgen_handoff",
     "escalate_rights_review",
     "mark_reject",
     "request_operator_clarification",
@@ -77,7 +76,6 @@ DOWNSTREAM_TARGET_VALUES = [
     "subtitle_drafts",
     "editorial_script",
     "render_plan",
-    "nlmytgen_handoff",
     "rights_review",
     "source_selection",
     "none",
@@ -830,7 +828,7 @@ def _downstream_impact_guide() -> list[dict[str, str]]:
     return [
         {
             "decision": "keep_as_candidate",
-            "affects": "render_plan / nlmytgen_handoff",
+            "affects": "render_plan",
             "next_step": "carry the chapter forward as a candidate seed after operator confirmation",
         },
         {

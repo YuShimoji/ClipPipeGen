@@ -21,7 +21,6 @@ def run(argv: list[str]) -> int:
         help="Explicit episode directory. Overrides --root/--episode-id.",
     )
     parser.add_argument("--base-dir", default=".")
-    parser.add_argument("--bridge-config", default="config/nlmytgen_path.json")
     parser.add_argument("--format", choices=("json", "text"), default="json")
     args = parser.parse_args(argv)
 
@@ -35,7 +34,6 @@ def run(argv: list[str]) -> int:
     status = build_episode_status(
         episode_dir=episode_dir,
         base_dir=args.base_dir,
-        bridge_config_path=args.bridge_config,
     )
 
     if args.format == "json":
@@ -93,8 +91,7 @@ def _print_text(status: dict) -> None:
         )
     print(
         "thumbnail: "
-        f"{status['thumbnail']['state']} "
-        f"({status['thumbnail'].get('slots_count', 0)} slots)"
+        f"{status['thumbnail']['state']}"
     )
     pipeline = status.get("pipeline") or {}
     if pipeline:

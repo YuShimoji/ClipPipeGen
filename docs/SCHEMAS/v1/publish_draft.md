@@ -9,7 +9,7 @@ YouTube へ送る metadata と、送る実ファイル・rights manifest の has
 ```powershell
 python -m src.cli.main update-rights-manifest --rights-manifest episodes\<id>\rights_manifest.json --from-info-json <yt-dlp info.json> --talent-name <名前> --talent-agency hololive --talent-guideline-url <公式URL> --add-disclosure "source_link=元動画: <URL>"
 python -m src.cli.main set-compliance --rights-manifest episodes\<id>\rights_manifest.json --status passed --checked-by user:<name>
-python -m src.cli.main finalize-thumbnail --image <YMM4 書き出し画像> --output episodes\<id>	humbnail.jpg --output-result episodes\<id>	humbnail_export.json
+python -m src.cli.main finalize-thumbnail --image <サムネ画像> --output episodes\<id>	humbnail.jpg --output-result episodes\<id>	humbnail_export.json
 python -m src.cli.main build-publish-draft --episode-dir episodes\<id> --production-render <render-production の出力フォルダ> --thumbnail-export episodes\<id>	humbnail_export.json --title "<タイトル>" --description-file <desc.txt> --made-for-kids no --synthetic-media no
 python -m src.cli.main record-decision --kind rights_acceptance --subject rights_manifest=episodes\<id>ights_manifest.json --subject publish_draft=episodes\<id>\publish_draft.json --decision-inline '{"verdict":"accept","reviewer":"user:<name>","reviewed_at":"<タイムゾーン付き ISO 8601>","scope":"private_upload"}' --output episodes\<id>\decisionsights_acceptance.json
 python -m src.cli.main upload-youtube --publish-draft episodes\<id>\publish_draft.json --rights-acceptance episodes\<id>\decisionsights_acceptance.json --dry-run

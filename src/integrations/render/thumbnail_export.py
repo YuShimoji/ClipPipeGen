@@ -1,8 +1,7 @@
-"""TH-02: YMM4 から書き出したサムネ画像を YouTube 要件へ整え、readback を残す。
+"""TH-02: サムネ画像を YouTube 要件へ整え、readback を残す。
 
-YMM4 は外部ツールで Python から操作しない。本人が YMM4 で書き出した静止画
-（PNG/JPEG）を受け取り、要件検査 → 必要なら ffmpeg で 1280x720 へ整形 →
-thumbnail_export.json に sha256 / 寸法 / 容量 / 元 .ymmp の sha256 を残す。
+渡された静止画（PNG/JPEG）を要件検査 → 必要なら ffmpeg で 1280x720 へ整形 →
+thumbnail_export.json に sha256 / 寸法 / 容量を残す。画像の作り方は問わない。
 
 YouTube 要件（support.google.com/youtube/answer/72431）:
   推奨 1280x720（幅 640 以上）、16:9、2MB 未満、JPG / GIF / PNG。
@@ -136,7 +135,6 @@ def finalize_thumbnail(
     source_image: str | Path,
     output_path: str | Path,
     *,
-    patch_result_path: str | Path | None = None,
     ffmpeg_path: str | None = None,
     runner: Runner = subprocess.run,
 ) -> dict[str, Any]:
@@ -150,7 +148,6 @@ def finalize_thumbnail(
         "output_image": None,
         "action": None,
         "findings": [],
-        "derived_from_patch_result": None,
         "errors": [],
     }
     if not src.is_file():
@@ -160,23 +157,6 @@ def finalize_thumbnail(
     src_info = inspect_image(src)
     result["source_image"] = src_info
     src_findings = check_requirements(src_info)
-
-    if patch_result_path:
-        pr = Path(patch_result_path)
-        if pr.is_file():
-            import json
-
-            data = json.loads(pr.read_text(encoding="utf-8"))
-            ymmp = (data.get("patch_result") or {}).get("output_ymmp_path")
-            ymmp_p = Path(ymmp) if ymmp else None
-            result["derived_from_patch_result"] = {
-                "patch_result_path": str(pr),
-                "output_ymmp_path": ymmp,
-                "output_ymmp_sha256": sha256_file(ymmp_p) if ymmp_p and ymmp_p.is_file() else None,
-                "applied_slots": [s.get("slot_id") for s in (data.get("patch_result") or {}).get("applied_slots", [])],
-            }
-        else:
-            result["errors"].append("PATCH_RESULT_NOT_FOUND")
 
     out.parent.mkdir(parents=True, exist_ok=True)
 

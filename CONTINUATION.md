@@ -49,9 +49,9 @@ VTuber 切り抜き動画の制作補助（rights・素材・編集・サムネ�
 ## 次の一手
 
 - Claude（調整役）: rights-publish の結合作業（CR-02 を実 verify_decision へ、本番 render receipt とサムネ readback を publish_draft へ接続、fixture で upload --dry-run ready=true）と platform-health の台帳・cp932 修正を受けて main へ取り込む。
-- 本人（完成までに要る操作）: (1) YMM4 でサムネ base テンプレ（.ymmp）を作り、patch 後の画像を書き出す（NLMYTGen の場所は `config/nlmytgen_path.json` で解決済み、12/09）、(2) Google Cloud で OAuth クライアント作成と `youtube-auth` の同意、(3) rights acceptance の判定（scope=private_upload）、(4) private upload の実行指示。任意: 次 episode の source 選定、文字起こし精度の測り方（INT-05）。
+- 本人（完成までに要る操作）: (1) サムネイル画像の作り方を決める（未定。画像ができれば `finalize-thumbnail` で整形・検査できる）、(2) Google Cloud で OAuth クライアント作成と `youtube-auth` の同意、(3) rights acceptance の判定（scope=private_upload）、(4) private upload の実行指示。任意: 次 episode の source 選定、文字起こし精度の測り方（INT-05）。
 - 決定（12/09 本人）: 本番字幕の絵文字は strip（消す）。subtitle-render が profile に反映し OUT-13 全 6 cut を再 render（mp4 sha256 0153c725…、validation passed、glyph fallback 0）。本人が「受け入れる」と回答し、kind=production_render の receipt を記録（verify-production-render で accepted）。
-- 保留（proposed のまま）: OUT-03 visibility 更新（完成条件外）、OUT-04 完全自動サムネ合成・OUT-05 .ymmp ゼロ生成（thumbnail は不承認・保留を推奨。YMM4 手動書き出し＋TH-02 で足りる）、ED-14〜16。
+- 保留（proposed のまま）: OUT-03 visibility 更新（完成条件外）、OUT-04 完全自動サムネ合成、ED-14〜16。
 - 未解決: S2 v1-002 が reject 済みかは本人の記憶に無く、EDITORIAL_FORM_VARIANTS.md（reject 済みと記載）と本書（判定待ち）が食い違う。editorial-forms が出所を調査中。
 - 本人: Recordinator の「回答待ち」で D1・D4 に答える（D5 は 12/09 にチャットで回答済み）。D1 を選ぶ。A なら Thank で S2 package の transfer ZIP と receipt を作り、この端末へ渡す（手順は [docs/PRIVATE_ARTIFACT_TRANSFER.md](docs/PRIVATE_ARTIFACT_TRANSFER.md)）。
 - Claude: D1 の後、verify・manifest・tree digest・MP4 SHA・ffprobe を確かめて review UI を起動する。終了条件: 本人の判定が exact artifact に記録される。

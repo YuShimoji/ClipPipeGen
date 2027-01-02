@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 import struct
 import subprocess
@@ -80,16 +79,6 @@ def test_errors_missing_source_ffmpeg_and_unsupported(tmp_path, monkeypatch):
     monkeypatch.setattr(te.shutil, "which", lambda _n: None)
     r = te.finalize_thumbnail(_png(tmp_path / "s.png", 1920, 1080), tmp_path / "o.jpg")
     assert r["errors"] == ["FFMPEG_NOT_FOUND"]
-
-
-def test_patch_result_readback_binds_ymmp_sha(tmp_path):
-    ymmp = tmp_path / "t.ymmp"
-    ymmp.write_text("{}", encoding="utf-8")
-    pr = tmp_path / "pr.json"
-    pr.write_text(json.dumps({"patch_result": {"output_ymmp_path": str(ymmp), "applied_slots": [{"slot_id": "thumb.text.title"}]}}), encoding="utf-8")
-    r = te.finalize_thumbnail(_png(tmp_path / "s.png", 1280, 720), tmp_path / "o.png", patch_result_path=pr)
-    d = r["derived_from_patch_result"]
-    assert d["output_ymmp_sha256"] == te.sha256_file(ymmp) and d["applied_slots"] == ["thumb.text.title"]
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")

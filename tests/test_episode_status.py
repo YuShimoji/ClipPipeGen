@@ -62,7 +62,7 @@ def test_status_reports_material_registration_next_after_passed_rights(tmp_path:
     assert status["episode_id"] == "ep_ready"
     assert status["rights"]["state"] == "ready"
     assert status["materials"]["state"] == "missing"
-    assert status["next_action"]["action"].startswith("Register thumbnail material")
+    assert status["next_action"]["action"].startswith("Register material")
 
 
 def test_status_reports_edit_pack_next_after_empty_ledger_exists(tmp_path: Path):
@@ -74,7 +74,7 @@ def test_status_reports_edit_pack_next_after_empty_ledger_exists(tmp_path: Path)
     status = build_episode_status(episode_dir=ep_dir, base_dir=tmp_path)
     assert status["editing"]["state"] == "missing"
     # Empty material ledger is still treated as missing before editing can start.
-    assert status["next_action"]["action"].startswith("Register thumbnail material")
+    assert status["next_action"]["action"].startswith("Register material")
 
 
 def test_status_reads_edit_pack_when_present(tmp_path: Path):

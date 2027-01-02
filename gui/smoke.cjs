@@ -39,7 +39,6 @@ for (const id of [
 for (const marker of [
   'data-action-form="set-compliance"',
   'data-action-form="register-material"',
-  'data-action-form="patch-thumbnail"',
   'data-action-form="init-edit-pack"',
   'data-action-form="validate-edit-pack"',
   'data-action-form="add-cut-candidate"',
@@ -322,13 +321,6 @@ const rm = argsBuilders.buildRegisterMaterialArgs({
 if (!rm.includes("--episode-id") || !rm.includes("--intended-use") || !rm.includes("transparent_png")) {
   throw new Error("register-material args missing expected flags");
 }
-
-const pt = argsBuilders.buildPatchThumbnailArgs({ input: "i.json", output_result: "r.json" });
-assertEqual(pt, [
-  "patch-thumbnail",
-  "--input", "i.json",
-  "--output-result", "r.json",
-]);
 
 let threwOnMissing = false;
 try {

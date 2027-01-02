@@ -2863,7 +2863,7 @@ def _font_bbox_provenance(
         "measured_bbox": measured_bbox,
         "human_review_note": (
             "This bbox is measurement support for choosing explicit line breaks. "
-            "It is not a claim that FFmpeg/libass, YMM4, or Premiere will render "
+            "It is not a claim that FFmpeg/libass or Premiere will render "
             "the same glyph bbox."
         ),
     }
@@ -4563,7 +4563,7 @@ def _render_path_decision_card(report: dict[str, Any]) -> dict[str, Any]:
                 "not_accepted": "production render acceptance",
             },
             {
-                "route_id": "nle_or_ymm4_path_probe_later",
+                "route_id": "nle_path_probe_later",
                 "what_it_would_prove": (
                     "whether the accepted policy survives the intended editor/render path"
                 ),

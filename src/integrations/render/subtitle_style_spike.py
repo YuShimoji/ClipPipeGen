@@ -268,7 +268,7 @@ MODE_SPECS: tuple[ModeSpec, ...] = (
         line_height_ratio=1.15,
         anchor="left_badge_first_line_center",
         transfer_risk=(
-            "Badge and text grouping must be revalidated in ASS, YMM4, or Premiere; "
+            "Badge and text grouping must be revalidated in ASS or Premiere; "
             "Pillow bbox is not editor behavior."
         ),
     ),
@@ -299,7 +299,7 @@ MODE_SPECS: tuple[ModeSpec, ...] = (
         line_height_ratio=1.08,
         anchor="lower_center_punchline",
         transfer_risk=(
-            "Punchline treatment may need a distinct ASS/YMM4/Premiere style slot."
+            "Punchline treatment may need a distinct ASS/Premiere style slot."
         ),
     ),
     ModeSpec(
@@ -740,8 +740,8 @@ RENDERER_DECISION_MATRIX = [
         "candidate": "ASS/libass + FFmpeg",
         "use": "burned-in diagnostic proof and timing verification",
         "strength": "already integrated; supports stroke and positioning",
-        "weakness": "ASS units and font fallback differ from YMM4/Premiere",
-        "ymm4_premiere_connection": "indirect translation plus visual QA",
+        "weakness": "ASS units and font fallback differ from Premiere",
+        "premiere_connection": "indirect translation plus visual QA",
         "bbox_measurement": "medium; intended layout known, final glyphs renderer-dependent",
     },
     {
@@ -749,7 +749,7 @@ RENDERER_DECISION_MATRIX = [
         "use": "review-only layout prototype",
         "strength": "fast comparison and contact sheets",
         "weakness": "CSS values must not become production subtitle settings",
-        "ymm4_premiere_connection": "weak; useful only for visual exploration",
+        "premiere_connection": "weak; useful only for visual exploration",
         "bbox_measurement": "medium in browser, weak for production transfer",
     },
     {
@@ -757,23 +757,15 @@ RENDERER_DECISION_MATRIX = [
         "use": "pixel bbox spike and image overlay experiments",
         "strength": "direct generated bitmap bbox readback",
         "weakness": "font shaping and fallback may differ from video editors",
-        "ymm4_premiere_connection": "moderate as pre-rendered overlay, weak as editable subtitle",
+        "premiere_connection": "moderate as pre-rendered overlay, weak as editable subtitle",
         "bbox_measurement": "strong for generated bitmap only",
-    },
-    {
-        "candidate": "YMM4 .ymmp TextItem direct generation or patch",
-        "use": "editable YMM4 project output",
-        "strength": "closest to the YMM4 operation path",
-        "weakness": "needs schema pinning and local editor validation",
-        "ymm4_premiere_connection": "strong for YMM4 after schema is pinned",
-        "bbox_measurement": "strong only after YMM4 render/probe",
     },
     {
         "candidate": "Premiere MOGRT / Essential Graphics / image overlay",
         "use": "Premiere-centered editorial handoff",
         "strength": "can preserve editable graphics after template path exists",
         "weakness": "automation is toolchain-heavy; image overlay loses editability",
-        "ymm4_premiere_connection": "strong for Premiere after template path exists",
+        "premiere_connection": "strong for Premiere after template path exists",
         "bbox_measurement": "weak before Premiere render; good for pre-rendered PNG only",
     },
 ]
@@ -3379,12 +3371,12 @@ def _render_typography_decoration_sample(
         "outline": {
             "stroke_width": stroke_width,
             "stroke_fill": _rgb_hex(candidate.stroke_fill),
-            "renderer_term": "Pillow stroke_width, not ASS/YMM4/Premiere value",
+            "renderer_term": "Pillow stroke_width, not ASS/Premiere value",
         },
         "shadow": {
             "offset_px": shadow_offset,
             "fill": _rgb_hex(candidate.shadow_fill),
-            "renderer_term": "Pillow shadow offset, not ASS/YMM4/Premiere value",
+            "renderer_term": "Pillow shadow offset, not ASS/Premiere value",
         },
         "review_only": True,
         "production_candidate": False,
@@ -4016,12 +4008,12 @@ def _render_sample(
         "outline": {
             "stroke_width": stroke_width,
             "stroke_fill": "#000000",
-            "renderer_term": "Pillow stroke_width, not ASS/YMM4/Premiere value",
+            "renderer_term": "Pillow stroke_width, not ASS/Premiere value",
         },
         "shadow": {
             "offset_px": shadow_offset,
             "fill": "rgba(0,0,0,160)",
-            "renderer_term": "Pillow shadow offset, not ASS/YMM4/Premiere value",
+            "renderer_term": "Pillow shadow offset, not ASS/Premiere value",
         },
         "review_only": True,
         "production_candidate": False,
@@ -5012,7 +5004,7 @@ def _write_html(path: Path, report: dict[str, Any], *, output_dir: Path) -> None
         f"<td>{html.escape(item['use'])}</td>"
         f"<td>{html.escape(item['strength'])}</td>"
         f"<td>{html.escape(item['weakness'])}</td>"
-        f"<td>{html.escape(item['ymm4_premiere_connection'])}</td>"
+        f"<td>{html.escape(item['premiere_connection'])}</td>"
         f"<td>{html.escape(item['bbox_measurement'])}</td>"
         "</tr>"
         for item in report["renderer_decision_matrix"]
@@ -5096,7 +5088,7 @@ def _write_html(path: Path, report: dict[str, Any], *, output_dir: Path) -> None
   <h2>Renderer Decision Matrix</h2>
   <table>
     <thead>
-      <tr><th>candidate</th><th>use</th><th>strength</th><th>weakness</th><th>YMM4/Premiere</th><th>bbox</th></tr>
+      <tr><th>candidate</th><th>use</th><th>strength</th><th>weakness</th><th>Premiere</th><th>bbox</th></tr>
     </thead>
     <tbody>{matrix_rows}</tbody>
   </table>

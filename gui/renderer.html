@@ -365,34 +365,10 @@
         <section id="view-thumbnail" class="view">
           <section class="panel">
             <div class="panel-head">
-              <h3>Thumbnail Patch</h3>
+              <h3>Thumbnail</h3>
               <span id="thumbnail-state" class="badge">unknown</span>
             </div>
             <div id="thumbnail-content" class="detail-list"></div>
-          </section>
-
-          <section class="panel action-panel" data-action="patch-thumbnail">
-            <div class="panel-head">
-              <h3>Run patch-thumbnail</h3>
-              <span class="muted small">rights readback → material → audit → patch → readback</span>
-            </div>
-            <p class="muted small">
-              Requires a YMM4 base template with <code>thumb.*</code> Remarks and a
-              <code>thumbnail_patch_input.json</code> in the episode directory.
-              See <code>docs/walkthrough/SLICE1_WALKTHROUGH.md</code>.
-            </p>
-            <form class="action-form" data-action-form="patch-thumbnail">
-              <div class="field">
-                <label>input <span class="muted small">(thumbnail_patch_input.json)</span></label>
-                <input data-field="input" readonly />
-              </div>
-              <div class="field">
-                <label>output_result</label>
-                <input data-field="output_result" readonly />
-              </div>
-              <button type="submit" class="btn-action">Run</button>
-            </form>
-            <pre class="action-result" data-action-result="patch-thumbnail" hidden></pre>
           </section>
         </section>
 
@@ -407,20 +383,11 @@
 
           <section class="panel">
             <div class="panel-head">
-              <h3>NLMYTGen Bridge</h3>
-              <span id="settings-state" class="badge">unknown</span>
-            </div>
-            <div id="settings-content" class="detail-list"></div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-head">
               <h3>Phase 2 (SH-03b) action policy</h3>
             </div>
             <ul class="muted small">
-              <li>set-compliance / register-material / patch-thumbnail are local CLI calls; each opens a confirmation dialog before running.</li>
+              <li>set-compliance / register-material are local CLI calls; each opens a confirmation dialog before running.</li>
               <li>Upload, asset fetch, and bg-removal API actions are normal future integrations once their CLIs exist.</li>
-              <li>YMM4 base template authoring stays in YMM4.</li>
             </ul>
           </section>
         </section>

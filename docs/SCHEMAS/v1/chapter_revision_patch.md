@@ -109,7 +109,6 @@ Each `revisions[]` entry corresponds to one board chapter and source cut.
 - `rewrite_display_script_layer`
 - `create_render_plan`
 - `regenerate_representative_diagnostic`
-- `create_nlmytgen_handoff`
 - `escalate_rights_review`
 - `mark_reject`
 - `request_operator_clarification`
@@ -120,7 +119,6 @@ Each `revisions[]` entry corresponds to one board chapter and source cut.
 - `subtitle_drafts`
 - `editorial_script`
 - `render_plan`
-- `nlmytgen_handoff`
 - `rights_review`
 - `source_selection`
 - `none`

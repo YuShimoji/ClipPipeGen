@@ -24,12 +24,12 @@
   "decisions": [{"path": "episodes/ep1/review/decisions/render.json", "kind": "production_render", "verdict": "accept", "scope": null, "reviewer": "user:…", "reviewed_at": "…", "state": "current"}],
   "stages": [{"id": "rights", "state": "ready", "implemented": true}],
   "boundary": {"rights_status": "pending", "production_candidate": false, "readback_only": true},
-  "completeness": {"slot_count": 11, "linked_count": 6, "linked": ["…"], "missing": ["…"], "north_star_slots": ["rights_manifest", "material_ledger", "edit_pack", "thumbnail_patch_result", "publish_draft"], "north_star_linked": false, "pipeline_ready_count": 7, "pipeline_stage_count": 11},
+  "completeness": {"slot_count": 9, "linked_count": 6, "linked": ["…"], "missing": ["…"], "north_star_slots": ["rights_manifest", "material_ledger", "edit_pack", "thumbnail_export", "publish_draft"], "north_star_linked": false, "pipeline_ready_count": 7, "pipeline_stage_count": 11},
   "pack_self_sha256": "…"
 }
 ```
 
-- `artifacts` の枠: `rights_manifest` / `material_ledger` / `transcript` / `edit_pack` / `thumbnail_patch_input` / `thumbnail_patch_result` / `thumbnail_export` / `publish_draft` / `upload_receipt`（episode 直下の固定名）と、`render`（`renders/*/*.mp4` の最新）・`nle_export`（`exports/*/nle_cut_list.csv` の最新）
+- `artifacts` の枠: `rights_manifest` / `material_ledger` / `transcript` / `edit_pack` / `thumbnail_export` / `publish_draft` / `upload_receipt`（episode 直下の固定名）と、`render`（`renders/*/*.mp4` の最新）・`nle_export`（`exports/*/nle_cut_list.csv` の最新）
 - `source_media` の sha256 は material_ledger の記録値を写す（長い動画を毎回 hash しない）。通常の検証はサイズと存在、`--deep` で再 hash
 - `north_star_linked` は [INVARIANTS](../../INVARIANTS.md) の Production Value North Star（id・rights・material・edit・thumbnail・publish の連結）
 - `stale` の理由: 連結ファイルの変更・消失、空だった枠にファイルが現れた、decision receipt の状態が変わった（例: current → stale）

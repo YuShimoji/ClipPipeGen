@@ -106,7 +106,6 @@ function renderStatus(status) {
   renderMaterials(status.materials);
   renderEditing(status.editing || {}, status.artifacts?.edit_pack || {});
   renderThumbnail(status.thumbnail);
-  renderSettings(status.settings);
   prefillActionForms(status);
 }
 
@@ -722,8 +721,7 @@ function renderEpisode(status) {
     statusCard("Rights", status.rights.state, status.artifacts.rights_manifest.path),
     statusCard("Materials", status.materials.state, status.artifacts.material_ledger.path),
     statusCard("Editing", status.editing?.state || "missing", status.artifacts.edit_pack?.path),
-    statusCard("Thumbnail", status.thumbnail.state, status.artifacts.thumbnail_patch_input.path),
-    statusCard("Bridge", status.settings.bridge_config.ready ? "ready" : "missing", status.settings.bridge_config.path),
+    statusCard("Thumbnail", status.thumbnail.state, status.artifacts.thumbnail_export.path),
   );
 
   const action = status.next_action || {};
@@ -775,23 +773,10 @@ function renderThumbnail(thumbnail) {
   document.querySelector("#thumbnail-state").textContent = thumbnail.state || "unknown";
   document.querySelector("#thumbnail-state").className = `badge ${stateClass(thumbnail.state)}`;
   const rows = [
-    ["slots_count", thumbnail.slots_count ?? 0],
-    ["input_schema_issues", (thumbnail.input_schema_issues || []).length],
-    ["result_errors", (thumbnail.result_errors || []).length],
+    ["size", thumbnail.width ? `${thumbnail.width}x${thumbnail.height}` : "(none)"],
+    ["errors", (thumbnail.errors || []).join(", ") || "(none)"],
   ];
-  renderDetails("#thumbnail-content", rows, thumbnail.input_schema_issues || []);
-}
-
-function renderSettings(settings) {
-  const bridge = settings.bridge_config || {};
-  document.querySelector("#settings-state").textContent = bridge.ready ? "ready" : "missing";
-  document.querySelector("#settings-state").className = `badge ${stateClass(bridge.ready ? "ready" : "missing")}`;
-  renderDetails("#settings-content", [
-    ["path", bridge.path || ""],
-    ["exists", bridge.exists ? "yes" : "no"],
-    ["ready", bridge.ready ? "yes" : "no"],
-    ["message", bridge.message || ""],
-  ]);
+  renderDetails("#thumbnail-content", rows, []);
 }
 
 function renderPreview(preview) {
@@ -986,7 +971,6 @@ function renderFeedbackPanel() {
 const actionForms = {
   "set-compliance": document.querySelector('[data-action-form="set-compliance"]'),
   "register-material": document.querySelector('[data-action-form="register-material"]'),
-  "patch-thumbnail": document.querySelector('[data-action-form="patch-thumbnail"]'),
   "init-edit-pack": document.querySelector('[data-action-form="init-edit-pack"]'),
   "validate-edit-pack": document.querySelector('[data-action-form="validate-edit-pack"]'),
   "add-cut-candidate": document.querySelector('[data-action-form="add-cut-candidate"]'),
@@ -995,7 +979,6 @@ const actionForms = {
 const actionResults = {
   "set-compliance": document.querySelector('[data-action-result="set-compliance"]'),
   "register-material": document.querySelector('[data-action-result="register-material"]'),
-  "patch-thumbnail": document.querySelector('[data-action-result="patch-thumbnail"]'),
   "init-edit-pack": document.querySelector('[data-action-result="init-edit-pack"]'),
   "validate-edit-pack": document.querySelector('[data-action-result="validate-edit-pack"]'),
   "add-cut-candidate": document.querySelector('[data-action-result="add-cut-candidate"]'),
@@ -1025,19 +1008,12 @@ function prefillActionForms(status) {
   const epRoot = epDir.split(/[\\/]/).slice(0, -1).join("/") || ".";
   const rightsPath = status.artifacts?.rights_manifest?.path || `${epDir}/rights_manifest.json`;
   const editPackPath = status.artifacts?.edit_pack?.path || `${epDir}/edit_pack.json`;
-  const thumbInputPath =
-    status.artifacts?.thumbnail_patch_input?.path || `${epDir}/thumbnail_patch_input.json`;
-  const thumbResultPath = `${epDir}/thumbnail_patch_result.json`;
 
   if (actionForms["set-compliance"]) {
     setFieldValue(actionForms["set-compliance"], "rights_manifest", rightsPath);
   }
   if (actionForms["register-material"]) {
     setFieldValue(actionForms["register-material"], "episode_id", epId);
-  }
-  if (actionForms["patch-thumbnail"]) {
-    setFieldValue(actionForms["patch-thumbnail"], "input", thumbInputPath);
-    setFieldValue(actionForms["patch-thumbnail"], "output_result", thumbResultPath);
   }
   if (actionForms["init-edit-pack"]) {
     setFieldValue(actionForms["init-edit-pack"], "episode_id", epId);
@@ -1166,18 +1142,6 @@ const actionMeta = {
     },
     invoke: (payload) => window.clipPipe.registerMaterial(payload),
   },
-  "patch-thumbnail": {
-    title: "Run patch-thumbnail",
-    reason:
-      "patch-thumbnail reads rights/material records, audits slots, patches the template, and writes readback.",
-    buildPayload(formEl) {
-      return {
-        input: fieldValue(formEl, "input"),
-        output_result: fieldValue(formEl, "output_result"),
-      };
-    },
-    invoke: (payload) => window.clipPipe.patchThumbnail(payload),
-  },
   "init-edit-pack": {
     title: "Run init-edit-pack",
     reason:
@@ -1231,7 +1195,6 @@ function summarisePayload(payload) {
 const optionalFieldsByAction = {
   "set-compliance": new Set(),
   "register-material": new Set(["subkind", "material_id"]),
-  "patch-thumbnail": new Set(),
   "init-edit-pack": new Set(["root", "force"]),
   "validate-edit-pack": new Set(),
   "add-cut-candidate": new Set([

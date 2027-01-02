@@ -6,9 +6,8 @@
 
 ## このリポジトリの位置付け
 
-- 元動画 → 素材取得 → rights 記録 → カット候補 → 字幕案 → サムネ slot patch → upload までを接着する Python ツール群。
+- 元動画 → 素材取得 → rights 記録 → カット候補 → 字幕案 → サムネ → upload までを接着する Python ツール群。
 - 動画レンダリング・字幕焼き込み・音声合成・公開操作は、実装された integration / 外部ツール / GUI 導線で段階的に扱う。
-- [NLMYTGen](https://github.com/YuShimoji/NLMYTGen) とは別リポ。共有は CLI / schema / module 単位のみ。GUI は共有しない。
 
 ## 4レーン
 
@@ -16,8 +15,8 @@
 |---|---|---|
 | Compliance / Rights | 権利・出典・状態の記録 | `rights_manifest.json` |
 | Material Sourcing | 素材取得・背景切り抜き受領・素材台帳（横断レイヤー） | `material_ledger.json` / 透過PNG＋sidecar |
-| Editing | カット候補・字幕案・YMM4/NLE 配置データ | `edit_pack.json` |
-| Thumbnail | YMM4 サムネテンプレ slot patch | patched `.ymmp` |
+| Editing | カット候補・字幕案・NLE 配置データ | `edit_pack.json` |
+| Thumbnail | サムネ画像の検査と整形（作り方は未定） | `thumbnail_export.json` |
 | Publishing | metadata draft・upload | `publish_draft.json` |
 
 詳細: [docs/LANES.md](docs/LANES.md)
@@ -27,7 +26,7 @@
 - rights / material / edit / thumbnail / publishing の情報を episode 単位でつなぎ、制作作業を止めない。
 - 外部素材取得・背景切り抜き・upload は通常の integration 候補として扱う。未実装なら「未実装」と表示し、禁止扱いにしない。
 - 権利・出典・利用条件は readback と判断材料として残す。`pending` / `unverified` / `unknown` などの値だけで local CLI を止めない。
-- YMM4 / 外部 NLE / YouTube など外部ツールとの境界は integration として明示し、必要になった順に実装する。
+- 外部 NLE / YouTube など外部ツールとの境界は integration として明示し、必要になった順に実装する。
 
 詳細: [docs/INVARIANTS.md](docs/INVARIANTS.md) / [docs/AUTOMATION_BOUNDARY.md](docs/AUTOMATION_BOUNDARY.md)
 
@@ -36,13 +35,11 @@
 
 ED-13（S2 evidence-linked comparison）。2026-07-18 と 07-25 の大空スバル通常配信を同時二画面で比較する 3 beat / 63.5 秒の説明動画 `clip-s2-subaru-evidence-linked-comparison-v1-002`（MP4 SHA `a959dc50…c72d00f`）。機械検証は source host で合格済み、人間の編集判定は未記録。review package は ignored の `episodes/` にあり Git では移らないため、判定の前に package の復元が要る。判定は `record-evidence-linked-comparison-decision` で exact artifact に記録する。rights・production・public・upload は未承認。
 
-詳細: [docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md](docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md) / [docs/FIRST_SLICE.md](docs/FIRST_SLICE.md)
+詳細: [docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md](docs/output_layer/S2_EVIDENCE_LINKED_COMPARISON.md)
 
 
 ## 1 episode 通し手順
 
-docs/walkthrough/SLICE1_WALKTHROUGH.md — `init-episode` から `patch-thumbnail` までの 11 ステップ runbook（追跡外。`git show 3f0b56d^:docs/walkthrough/SLICE1_WALKTHROUGH.md` で読める）。
-[docs/walkthrough/YMM4_THUMBNAIL_TEMPLATE_AUTHORING.md](docs/walkthrough/YMM4_THUMBNAIL_TEMPLATE_AUTHORING.md) — YMM4 上で `thumb.*` Remark 付き base template を authoring する手順。
 
 ローカル素材から制作判断面までの最小確認:
 

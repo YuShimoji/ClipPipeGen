@@ -13,15 +13,10 @@ from pathlib import Path
 from typing import Any
 
 from . import material_ledger as ledger_mod
-from . import nlmytgen_bridge as bridge
 from .rights_manifest import (
     evaluate_compliance_auto_fail,
     load_rights_manifest,
     validate_rights_manifest,
-)
-from .thumbnail_patch import (
-    load_thumbnail_patch_input,
-    validate_thumbnail_patch_input,
 )
 from .edit_pack import load_edit_pack, validate_edit_pack
 from .episode_pipeline import build_pipeline_status
@@ -39,7 +34,6 @@ def build_episode_status(
     *,
     episode_dir: str | Path,
     base_dir: str | Path = ".",
-    bridge_config_path: str | Path = bridge.CONFIG_PATH_DEFAULT,
     include_pack: bool = True,
 ) -> dict[str, Any]:
     """Return a compact status object for one episode directory."""
@@ -60,7 +54,6 @@ def build_episode_status(
         "thumbnail": {"state": "missing"},
         "operator_review": {},
         "final_cut_decision": {},
-        "settings": {"bridge_config": _bridge_config_status(bridge_config_path)},
         "next_action": {},
     }
 
@@ -68,16 +61,14 @@ def build_episode_status(
     ledger_path = ep_dir / "material_ledger.json"
     edit_pack_path = ep_dir / "edit_pack.json"
     transcript_path = ep_dir / "transcript.json"
-    thumb_input_path = ep_dir / "thumbnail_patch_input.json"
-    thumb_result_path = ep_dir / "thumbnail_patch_result.json"
+    thumb_export_path = ep_dir / "thumbnail_export.json"
 
     status["artifacts"] = {
         "rights_manifest": _artifact(rights_path, base),
         "material_ledger": _artifact(ledger_path, base),
         "edit_pack": _artifact(edit_pack_path, base),
         "transcript": _artifact(transcript_path, base),
-        "thumbnail_patch_input": _artifact(thumb_input_path, base),
-        "thumbnail_patch_result": _artifact(thumb_result_path, base),
+        "thumbnail_export": _artifact(thumb_export_path, base),
     }
 
     if rights_path.exists():
@@ -87,10 +78,8 @@ def build_episode_status(
     if edit_pack_path.exists():
         _fill_editing_status(status, edit_pack_path)
     _fill_transcript_status(status, transcript_path)
-    if thumb_input_path.exists():
-        _fill_thumbnail_input_status(status, thumb_input_path)
-    if thumb_result_path.exists():
-        _fill_thumbnail_result_status(status, thumb_result_path)
+    if thumb_export_path.exists():
+        _fill_thumbnail_status(status, thumb_export_path)
 
     status["operator_review"] = _operator_review_status(ep_dir, base, status)
     status["final_cut_decision"] = _final_cut_decision_status(ep_dir, base)
@@ -144,28 +133,6 @@ def _display_path(path: Path, base: Path) -> str:
         return str(path.resolve().relative_to(base.resolve())).replace("\\", "/")
     except ValueError:
         return str(path).replace("\\", "/")
-
-
-def _bridge_config_status(config_path: str | Path) -> dict[str, Any]:
-    path = Path(config_path)
-    out: dict[str, Any] = {
-        "path": str(path).replace("\\", "/"),
-        "exists": path.exists(),
-        "ready": False,
-    }
-    try:
-        cfg = bridge.BridgeConfig.load(path)
-    except bridge.BridgeConfigError as exc:
-        out["message"] = str(exc)
-        return out
-    out["ready"] = True
-    out["root_source"] = cfg.root_source
-    out["message"] = (
-        "NLMYTGen bridge config looks ready"
-        if path.exists()
-        else f"NLMYTGen auto-resolved ({cfg.root_source}): {cfg.nlmytgen_root}"
-    )
-    return out
 
 
 def _fill_rights_status(status: dict[str, Any], rights_path: Path) -> None:
@@ -263,29 +230,26 @@ def _fill_transcript_status(status: dict[str, Any], transcript_path: Path) -> No
     status["editing"] = editing
 
 
-def _fill_thumbnail_input_status(status: dict[str, Any], input_path: Path) -> None:
-    payload = load_thumbnail_patch_input(input_path)
-    issues = validate_thumbnail_patch_input(payload)
+def _fill_thumbnail_status(status: dict[str, Any], export_path: Path) -> None:
+    """Read finalize-thumbnail's thumbnail_export.json."""
+    try:
+        export = json.loads(export_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        status["thumbnail"] = {"state": "blocked", "errors": [f"THUMBNAIL_EXPORT_UNREADABLE: {exc}"]}
+        return
+    if not isinstance(export, dict):
+        status["thumbnail"] = {"state": "blocked", "errors": ["THUMBNAIL_EXPORT_NOT_OBJECT"]}
+        return
+    image = export.get("output_image") if isinstance(export.get("output_image"), dict) else {}
+    errors = list(export.get("errors") or [])
+    if not errors and not image:
+        errors.append("THUMBNAIL_EXPORT_HAS_NO_IMAGE")
     status["thumbnail"] = {
-        "state": "ready" if not issues else "blocked",
-        "input_schema_issues": [i.to_dict() for i in issues],
-        "slots_count": len(payload.get("slots") or []),
-        "result_errors": [],
+        "state": "blocked" if errors else "ready",
+        "errors": errors,
+        "width": image.get("width"),
+        "height": image.get("height"),
     }
-
-
-def _fill_thumbnail_result_status(status: dict[str, Any], result_path: Path) -> None:
-    result = json.loads(result_path.read_text(encoding="utf-8"))
-    errors = (result.get("patch_result") or {}).get("errors") or []
-    thumb = status.get("thumbnail") or {}
-    thumb.update(
-        {
-            "state": "ready" if not errors else "blocked",
-            "result_errors": errors,
-            "readback": (result.get("patch_result") or {}).get("applied_slots", []),
-        }
-    )
-    status["thumbnail"] = thumb
 
 
 def _operator_review_status(ep_dir: Path, base: Path, status: dict[str, Any]) -> dict[str, Any]:
@@ -551,20 +515,20 @@ def _choose_next_action(status: dict[str, Any]) -> dict[str, str]:
     if not status["artifacts"]["material_ledger"]["exists"]:
         return {
             "owner": "assistant",
-            "action": "Register thumbnail material with sidecar",
-            "reason": "thumbnail image slots need a ledger material id",
+            "action": "Register material with sidecar",
+            "reason": "source media and images need a ledger material id",
         }
     if status["materials"]["state"] == "missing":
         return {
             "owner": "assistant",
-            "action": "Register thumbnail material with sidecar",
+            "action": "Register material with sidecar",
             "reason": "material_ledger exists but has no registered materials yet",
         }
     if status["materials"]["state"] == "blocked":
         return {
             "owner": "both",
             "action": "Fix material ledger / sidecar issues",
-            "reason": "thumbnail slots need resolvable material files and sidecars",
+            "reason": "downstream lanes need resolvable material files and sidecars",
         }
     if not status["artifacts"]["edit_pack"]["exists"]:
         return {
@@ -602,28 +566,22 @@ def _choose_next_action(status: dict[str, Any]) -> dict[str, str]:
             "action": "Review ED-03 context notes and choose final cuts",
             "reason": "nearby transcript segments may contain setup or continuation context",
         }
-    if not status["artifacts"]["thumbnail_patch_input"]["exists"]:
+    if not status["artifacts"]["thumbnail_export"]["exists"]:
         return {
-            "owner": "assistant",
-            "action": "Create thumbnail_patch_input.json",
-            "reason": "patch-thumbnail needs explicit slot values and output target",
+            "owner": "user",
+            "action": "Choose a thumbnail image, then run finalize-thumbnail",
+            "reason": "how the thumbnail image is made is undecided; finalize-thumbnail accepts any still image",
         }
     if status["thumbnail"]["state"] == "blocked":
         return {
             "owner": "both",
-            "action": "Fix thumbnail input or patch result errors",
-            "reason": "readback / slot patch must be clean before YMM4 review",
-        }
-    if not status["artifacts"]["thumbnail_patch_result"]["exists"]:
-        return {
-            "owner": "assistant",
-            "action": "Run patch-thumbnail after YMM4 base template is ready",
-            "reason": "thumbnail patch has not been executed for this episode",
+            "action": "Fix finalize-thumbnail errors",
+            "reason": "thumbnail_export.json must be clean before the thumbnail is reviewed",
         }
     return {
         "owner": "user",
-        "action": "Open patched .ymmp in YMM4 and perform final visual acceptance",
-        "reason": "composition and final thumbnail judgement happen in the creative tool",
+        "action": "Review the final thumbnail image",
+        "reason": "final thumbnail judgement is made by a person",
     }
 
 

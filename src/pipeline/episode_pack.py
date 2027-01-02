@@ -32,16 +32,14 @@ SELF_SHA_FIELD = "pack_self_sha256"
 DECISIONS_DIR = Path("review") / "decisions"
 
 # North Star (docs/INVARIANTS.md): episode_pack.{id, rights_manifest,
-# material_ledger, edit_pack, thumbnail_patch, publish_draft} all linked.
-NORTH_STAR_SLOTS = ("rights_manifest", "material_ledger", "edit_pack", "thumbnail_patch_result", "publish_draft")
+# material_ledger, edit_pack, thumbnail_export, publish_draft} all linked.
+NORTH_STAR_SLOTS = ("rights_manifest", "material_ledger", "edit_pack", "thumbnail_export", "publish_draft")
 
 FIXED_SLOTS = (
     ("rights_manifest", "rights_manifest.json"),
     ("material_ledger", "material_ledger.json"),
     ("transcript", "transcript.json"),
     ("edit_pack", "edit_pack.json"),
-    ("thumbnail_patch_input", "thumbnail_patch_input.json"),
-    ("thumbnail_patch_result", "thumbnail_patch_result.json"),
     ("thumbnail_export", "thumbnail_export.json"),
     ("publish_draft", "publish_draft.json"),
     ("upload_receipt", "upload_receipt.json"),

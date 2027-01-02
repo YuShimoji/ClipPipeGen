@@ -4,9 +4,8 @@
 
 ## スコープ境界
 
-- **本リポは ClipPipeGen のみを扱う**。NLMYTGen を含む他リポの中身は読まない・書かない（存在の確認と場所の解決は可。詳細は `.claude/CLAUDE.md`）。
+- **本リポは ClipPipeGen のみを扱う**。他リポの中身は読まない・書かない（存在の確認と場所の解決は可。詳細は `.claude/CLAUDE.md`）。
 - ユーザーが cross-project 作業を明示した場合のみ、その明示範囲だけ扱う。
-- 再利用は **CLI subprocess 経由のみ**。NLMYTGen のソースコードを直接 import しない、コピーしない。
 
 ## 再開時の read order（最小）
 
@@ -22,7 +21,6 @@
 
 - [docs/LANES.md](docs/LANES.md) — レーン責務の詳細
 - [docs/FEATURE_REGISTRY.md](docs/FEATURE_REGISTRY.md) — 機能一覧
-- [docs/FIRST_SLICE.md](docs/FIRST_SLICE.md) — 現スライスの実装計画
 - [docs/SCHEMAS/v1/*.md](docs/SCHEMAS/v1/) — schema 詳細
 
 ## 事前確認が必要な操作
@@ -84,7 +82,6 @@
 
 ## やってはいけないこと
 
-- NLMYTGen 側のファイル編集（CLI 呼び出しは可、編集は不可）
 - cross-project 指示なしに他リポのファイルを読む・書く
 - 実装済み CLI/GUI の挙動を docs だけで禁止扱いにする
 
@@ -99,8 +96,6 @@
 | PB-* | Publishing |
 | INT-* | Integrations（外部 API・AI サービス境界） |
 | SH-* | Shared infra（CLI runner・schema validator 等） |
-
-NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。混同しない。
 
 ## 状態遷移
 
@@ -134,7 +129,7 @@ NLMYTGen 側の FEATURE ID（A-* / B-* 等）とは独立。混同しない。
 
 短い Q&A、lookup、方向性の探索質問はこの限りではなく、これまで通り簡潔で良い。
 
-cross-project 作業の冒頭 1 行 scope 宣言 (例: `Scope: NLMYTGen / WritingPage / ClipPipeGen`) は、guardrails の cross-project pattern を満たす最小宣言として使う。毎回再正当化しない。
+cross-project 作業の冒頭 1 行 scope 宣言 (例: `Scope: WritingPage / ClipPipeGen`) は、guardrails の cross-project pattern を満たす最小宣言として使う。毎回再正当化しない。
 
 スライス区切りでは drift を内部チェックする (個別ケース過剰調整 / 工程内最適化 / docs だけ増えて実装に戻れていない / 単発 artifact を統合無しで完了扱い / ユーザーが毎回方向検知を強いられる / 次工程の consumer 不明確)。発火している項目だけ次の一手への影響と合わせて自然文で触れる。発火がなければその旨を一文で済ます。固定見出しを並べる出力はしない。
 

@@ -24,13 +24,11 @@ gui/
 - 通し stage 11 段（rights → source media → transcript → cuts → context → subtitles → render → NLE export → thumbnail → publish draft → private upload receipt）の状態と根拠ファイル、未完了段の次コマンド。`status-episode` の `pipeline` を表示するだけで、承認や gate ではない
 - 1 episode dir の `rights / materials / editing / thumbnail` lane state（ready / blocked / manual_needed / missing）
 - `status-episode` の `next_action`（owner / action / reason）
-- `bridge_config` の readiness（Settings タブ）
 
 ## Phase 2（SH-03b）で追加された実行導線
 
 - `set-compliance` — Rights タブ（status select + checked_by）
 - `register-material` — Materials タブ（kind/subkind/file/sidecar/intended_uses/registered_by/material_id）
-- `patch-thumbnail` — Thumbnail タブ（input / output_result はエピソード状態から自動 prefill）
 
 ## SH-03d・SH-11 で追加された Episode タブの導線
 
@@ -47,7 +45,6 @@ gui/
 - public 化
 - rights_manifest の source_video・talents の入力（入力用 CLI が未実装。Rights 行の「Validate rights」で不足項目は確認できる）
 - 背景切り抜き API 呼び出し
-- `.ymmp` ゼロ生成
 
 これらは必要になった時点で通常の integration / feature として追加する。
 
@@ -85,10 +82,9 @@ $env:CLIPPIPEGEN_WORKSPACE = 'C:\work\ClipPipeGen'; npm start
 
 - Python 3.10+ が PATH 上にあるか、`CLIPPIPEGEN_PYTHON` で指定されている
 - リポ root の `episodes/<id>/` または `samples/episode_example/` が存在する（`renderer` の Episode dir 入力で指定）
-- Settings タブで bridge config の状態が確認できる。`config/nlmytgen_path.json` がない場合は `config/nlmytgen_path.json.example` を参照
 
 ## 関連
 
 - [docs/GUI_MVP_SCOPE.md](../docs/GUI_MVP_SCOPE.md) — MVP 範囲
-- [docs/GUI_CONVENTIONS.md](../docs/GUI_CONVENTIONS.md) — UI 規約（NLMYTGen 整合用、整合-A）
+- [docs/GUI_CONVENTIONS.md](../docs/GUI_CONVENTIONS.md) — UI 規約
 - [CONTINUATION.md](../CONTINUATION.md) — 現在のスライス

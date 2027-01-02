@@ -198,13 +198,12 @@ const STAGE_ACTIONS = [
     label: "Finalize thumbnail image",
     command: "finalize-thumbnail",
     network: "local only (FFmpeg re-encode when needed)",
-    reason: "Checks the YMM4-exported still against YouTube thumbnail requirements and writes thumbnail_export.json.",
+    reason: "Checks the still image against YouTube thumbnail requirements and writes thumbnail_export.json.",
     fixed: [],
     fields: [
-      { name: "image", flag: "--image", type: "text", label: "image exported from YMM4", required: true },
+      { name: "image", flag: "--image", type: "text", label: "still image (.png / .jpg)", required: true },
       { name: "output", flag: "--output", type: "text", default: "{epDir}/thumbnail_final.jpg", required: true },
       { name: "output_result", flag: "--output-result", type: "text", default: "{epDir}/thumbnail_export.json", required: true },
-      { name: "patch_result", flag: "--patch-result", type: "text", default: "{epDir}/thumbnail_patch_result.json" },
     ],
   },
   {
